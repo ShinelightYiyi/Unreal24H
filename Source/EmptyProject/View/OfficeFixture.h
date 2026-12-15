@@ -1,0 +1,24 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Model/ShiftModel.h"
+#include "OfficeFixture.generated.h"
+
+UENUM(BlueprintType)
+enum class EDeskStation : uint8
+{
+    Desk, Clock, Terminal, Board, Phone, Printer, Supplies, Notebook, Home, Pause, Debug, Summary
+};
+
+// A visual station can be replaced by a blueprint with the same Station binding.
+UCLASS(Blueprintable)
+class EMPTYPROJECT_API AOfficeFixture : public AActor
+{
+    GENERATED_BODY()
+public:
+    AOfficeFixture();
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Office") EDeskStation Station = EDeskStation::Desk;
+    UFUNCTION(BlueprintImplementableEvent, Category="Office") void OnDisplayChanged(const FOfficeSnapshot& Snapshot);
+    void Display(const FOfficeSnapshot& Snapshot);
+};

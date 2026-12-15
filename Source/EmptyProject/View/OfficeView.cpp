@@ -1,0 +1,434 @@
+#include "View/OfficeView.h"
+#include "Controller/OfficeController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+
+namespace DeskUI
+{
+using E = EDeskStation;
+using V = EDeskVerb;
+using Widget = TSharedRef<SWidget>;
+using Column = TSharedRef<SVerticalBox>;
+const FLinearColor Ink(.009f,.022f,.026f,.975f), Slate(.026f,.055f,.063f), Bone(.93f,.88f,.72f);
+const FLinearColor Muted(.46f,.61f,.57f), Amber(1.f,.51f,.14f), Cyan(.32f,.89f,.76f), Rust(1.f,.29f,.19f);
+const TCHAR* Places[] = { TEXT("桌面"), TEXT("翻页钟"), TEXT("终端"), TEXT("白板"), TEXT("电话"),
+    TEXT("打印机"), TEXT("补给架"), TEXT("笔记本") };
+const TCHAR* Memories[] = { TEXT("首次值班"), TEXT("工人回忆"), TEXT("终端熟练工") };
+
+FString Hour(int32 H) { return FString::Printf(TEXT("%02d:00"),H); }
+FString Meters(const FShiftVitals& M)
+{
+    return FString::Printf(TEXT("饱食  %02d      水分  %02d      信任  %02d      理智  %02d"),M.Satiety,M.Water,M.Trust,M.Sanity);
+}
+
+Widget Text(const FString& S, int32 Size = 16, FLinearColor Color = Bone, bool bBold = false)
+{
+    return SNew(STextBlock).Text(FText::FromString(S)).AutoWrapText(true)
+        .LineHeightPercentage(1.12f).ColorAndOpacity(Color)
+        .Font(FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size));
+}
+
+Widget Tile(Widget Child, FLinearColor Color, FMargin Pad)
+{
+    static const FSlateColorBrush Brush(FLinearColor::White);
+    return SNew(SBorder).BorderImage(&Brush).BorderBackgroundColor(Color).Padding(Pad)[Child];
+}
+
+void Row(Column C, Widget W, float Space = 7)
+{
+    C->AddSlot().AutoHeight().Padding(0,0,0,Space)[W];
+}
+
+Widget Button(const FString& S, TFunction<void()> Fn, bool bActive = false, bool bEnabled = true, int32 Size = 16)
+{
+    static const FButtonStyle Normal = FButtonStyle()
+        .SetNormal(FSlateColorBrush(Slate)).SetHovered(FSlateColorBrush(FLinearColor(.065f,.16f,.16f)))
+        .SetPressed(FSlateColorBrush(FLinearColor(.09f,.21f,.21f))).SetDisabled(FSlateColorBrush(FLinearColor(.018f,.031f,.032f)));
+    static const FButtonStyle Lit = FButtonStyle()
+        .SetNormal(FSlateColorBrush(Amber)).SetHovered(FSlateColorBrush(Bone))
+        .SetPressed(FSlateColorBrush(Cyan));
+    return SNew(SButton).ButtonStyle(bActive && bEnabled ? &Lit : &Normal).IsEnabled(bEnabled)
+        .ContentPadding(FMargin(14,9)).IsFocusable(false).Cursor(EMouseCursor::Hand)
+        .OnClicked_Lambda([Fn=MoveTemp(Fn)](){ Fn(); return FReply::Handled(); })
+        [Text(S,Size,bActive && bEnabled ? Ink : bEnabled ? Bone : Muted,bActive)];
+}
+
+FString Cost(const FShiftVitals& D)
+{
+    FString S;
+    auto Add = [&](const TCHAR* Name,int32 N){ if (N) S += FString::Printf(TEXT("   %s -%d"),Name,N); };
+    Add(TEXT("饱食"),D.Satiety); Add(TEXT("水分"),D.Water); Add(TEXT("信任"),D.Trust); Add(TEXT("理智"),D.Sanity);
+    return S;
+}
+
+struct FPage
+{
+    AOfficeController* PC;
+    UShiftSession* Session;
+    const FOfficeSnapshot& S;
+    const UShiftSettings* D;
+    Column C = SNew(SVerticalBox);
+    E Screen;
+
+    explicit FPage(AOfficeController* Owner)
+        : PC(Owner),Session(PC->Session),S(Session->Read()),D(Session->Settings()),Screen(PC->Screen) {}
+
+    void Line(const FString& Str, FLinearColor Clr = Bone, int32 Size = 16) { Row(C,Text(Str,Size,Clr)); }
+    void Section(const FString& Str) { Row(C,Text(Str,14,Amber,true),10); }
+    void Link(E Station, const FString& Label) { Row(C,Button(Label,[P=PC,Station]{P->OpenStation(Station);})); }
+    void Command(FName Key, FName Target = NAME_None, FName Clue = NAME_None, FString Label = {}, bool bLit = false)
+    {
+        const auto* A = D->Action(Key);
+        if (!A) return;
+        FDeskRequest Q{Key,Target,Clue,S.Revision};
+        auto Offer = Session->PreviewAction(Q);
+        if (Label.IsEmpty()) Label = A->Label;
+        if (!Offer.Allowed()) Label += TEXT("    /    ") + Offer.Reason;
+        else if (A->Verb != V::Pin)
+        {
+            Label += Offer.Hours ? FString::Printf(TEXT("      %dh  >  %02d:00"),Offer.Hours,Offer.FinishHour) : FString(TEXT("    ·    即时"));
+            Label += Cost(Offer.Cost);
+        }
+        Row(C,Button(Label,[P=PC,Q]{P->Submit(Q);},bLit,Offer.Allowed(),15));
+    }
+    void Action(V Verb, FName Target = NAME_None, FName Clue = NAME_None, FString Label = {}, bool bLit = false)
+    {
+        for (FName Id : D->Actions->GetRowNames())
+            if (D->Action(Id)->Verb == Verb) Command(Id,Target,Clue,Label,bLit);
+    }
+    void Roster()
+    {
+        auto People = SNew(SHorizontalBox);
+        for (FName Id : S.People)
+        {
+            if (!D->Person(Id)) continue;
+            People->AddSlot().FillWidth(1).Padding(0,0,5,0)
+                [Button(D->Person(Id)->Label,[P=PC,Id]{ P->SelectPerson(Id); }, PC->SelectedPerson == Id,true,14)];
+        }
+        Row(C,People,12);
+        if (const auto* P = D->Person(PC->SelectedPerson)) Line(P->Profile,Muted,15);
+    }
+    void Log(int32 Max)
+    {
+        for (int32 I=0; I<FMath::Min(Max,S.Journal.Num()); ++I)
+            Row(C,Tile(Text(S.Journal[I],15,I == 0 ? Cyan : Bone),Slate,FMargin(12,9)));
+    }
+    void StartPage()
+    {
+        auto* P = PC;
+        Line(TEXT("N E U S T E R    /    T V     1 1"),Amber,14);
+        Row(C,Text(TEXT("24 小时"),46,Bone,true),0);
+        Line(TEXT("THE LAST SURVIVOR     •     领奖室"),Muted,15);
+        Row(C,Text(TEXT("“请 11 号选手留在座位上。”"),20,Cyan),15);
+        if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
+        if (!D || !D->CheckRules().IsEmpty()) return;
+        Line(TEXT("第二发电站的交接记录被调换了。核对纸联，找出当晚到过西门的人，在交班前打电话举报。"),Bone,16);
+        Line(FString::Printf(TEXT("00:00 — %02d:00    /    已值班 %d 次    ·    留存 %d 份"),
+            D->EndHour,Session->History().Completed,Session->History().Keepsakes.Num()),Muted,14);
+        if (Session->CanResume())
+        {
+            Row(C,Button(TEXT("继续上次值班"),[P]{P->ContinueShift();},true));
+            Line(TEXT("选择下方任一记忆重新开始将覆盖本轮进度。"),Amber,14);
+        }
+        Row(C,Button(TEXT("01    首次值班      /    未携带记忆"),[P]{P->BeginShift(EShiftMemory::None);},!Session->CanResume()));
+        Row(C,Button(TEXT("02    工人回忆      /    识别卡纸背面的压痕"),[P]{P->BeginShift(EShiftMemory::Worker);}));
+        Row(C,Button(TEXT("03    终端熟练工   /    调取旧打印队列"),[P]{P->BeginShift(EShiftMemory::Operator);}));
+        Line(TEXT("测试班次   •   可直接切换记忆对照同一事件"),Muted,13);
+    }
+    void ConfirmPage()
+    {
+        auto* P = PC;
+        auto Q = P->Pending;
+        auto O = Session->PreviewAction(Q);
+        const auto* R = D->Action(Q.Action);
+        Section(TEXT("CONFIRM    /    确认行动"));
+        Line(R->Label, Bone,26);
+        if (const auto* Person = D->Person(Q.Subject)) Line(Person->Label,Cyan,20);
+        Line(Hour(S.Hour) + TEXT("    >    ") + Hour(O.FinishHour) + Cost(O.Cost),Amber,18);
+        Line(TEXT("预计余量  /  仅计确定消耗"),Muted,14);
+        Line(Meters(O.After),Bone,15);
+        if (!O.Warning.IsEmpty()) Line(O.Warning,Rust);
+        for (auto& T : S.Promises) Line(T,Muted,14);
+        Row(C,Button(TEXT("确认执行"),[P]{ P->Confirm(); },true));
+        Row(C,Button(TEXT("返回调整"),[P]{ P->Back(); }));
+    }
+    void Work()
+    {
+        const FName Id = PC->SelectedPerson;
+        const auto* Person = D->Person(Id);
+        const auto* Event = D->Event(S.ActiveEvent);
+        if (Screen == E::Terminal || Screen == E::Board || Screen == E::Phone) Roster();
+        if (Event && Screen != E::Printer && Screen != E::Phone) Link(E::Printer,TEXT("现场待办  /  ") + Event->Title);
+        switch (Screen)
+        {
+        case E::Clock:
+            Line(Hour(S.Hour) + TEXT("    /    ") + Hour(S.EndHour),Cyan,25);
+            Line(TEXT("每小时") + Cost(D->HourlyCost),Muted);
+            if (D->IsDehydrated(S.Vitals.Water)) Line(TEXT("缺水，费力行动额外耗时一小时。"),Rust);
+            for (const FString& T : S.Promises) Line(T,Cyan,15);
+            Action(V::Wait);
+            Section(TEXT("本班记录    /    LATEST"));
+            Log(4);
+            break;
+        case E::Supplies:
+            if (!S.bBagOpen)
+            {
+                Line(TEXT("一只密封的纸袋。夹层里露出蓝色的复写纸。"));
+                Action(V::OpenBag,NAME_None,NAME_None,{},true);
+            }
+            for (FName Key : D->Items->GetRowNames())
+            {
+                const auto& Item = *D->Item(Key);
+                FString Info = FString::Printf(TEXT("%s   × %d    "),*Item.Label,S.Stock.FindRef(Key));
+                Info += Cost(Item.Restore).Replace(TEXT("-"),TEXT("+"));
+                Action(V::UseItem,Key,NAME_None,Info);
+            }
+            if (S.bBagOpen) Link(E::Terminal,TEXT("去终端核验纸联   >"));
+            break;
+        case E::Terminal:
+            if (!Person) break;
+            if (!S.bBagOpen) Link(E::Supplies,TEXT("先去补给架拆袋   >"));
+            if (!S.PendingConsult.IsEmpty()) Line(S.PendingConsult,Cyan,15);
+            Action(V::Verify,Id);
+            Action(V::Search,Id);
+            Action(V::Hypothesis,Id);
+            Link(E::Board,TEXT("整理证据   >   白板"));
+            if (S.bRosterOpen)
+            {
+                Section(TEXT("RESONANCE    /    监听异常信号"));
+                int32 Depth = S.Depth.FindRef(Id);
+                if (!Depth) Action(V::Listen,Id);
+                else
+                {
+                    Line(TEXT("待查  /  ") + Person->Voice,Cyan);
+                    if (Depth < 2) Action(V::Deepen,Id);
+                    else
+                    {
+                        Line(Person->Memory,Amber);
+                        Action(V::Original,Id);
+                    }
+                    Action(V::Consult,Id);
+                }
+            }
+            else Line(TEXT("收到班表后可开启共鸣。"),Muted,14);
+            break;
+        case E::Board:
+            Line(TEXT("选人后点材料挂证或撤下。同一来源只计一次。"),Muted,14);
+            if (!S.Evidence.Num()) Link(E::Supplies,TEXT("先拆开纸袋，寻找第一份材料。"));
+            for (int32 I=S.Evidence.Num()-1; I>=0; --I)
+            {
+                const FName Key = S.Evidence[I];
+                if (const auto* CRow = D->Clue(Key))
+                {
+                    bool bPin = S.Pinned(Id,Key);
+                    if (CRow->bCanPin)
+                        Action(V::Pin,Id,Key,(bPin ? TEXT("●  已挂  /  ") : TEXT("＋  挂证  /  ")) + CRow->Label,bPin);
+                    else Line(CRow->Label,Amber);
+                    Line(CRow->Body, Bone,15);
+                    Line(TEXT("来源    ") + CRow->SourceId.ToString(),Muted,12);
+                }
+            }
+            Link(E::Phone,TEXT("去电话复核举报   >"));
+            break;
+        case E::Phone:
+        case E::Printer:
+            if (Event)
+            {
+                Section(Event->Title);
+                Line(Event->Message);
+                if (S.Remaining) Line(TEXT("当前行动尚未结束，请选择即时回应。"),Amber);
+                for (FName Key : Event->Choices)
+                {
+                    const auto* Opt = D->Choice(Key);
+                    Command(Opt->Action,Key);
+                    if (!Opt->Warning.IsEmpty()) Line(Opt->Warning,Muted,14);
+                }
+            }
+            else if (Screen == E::Printer)
+            {
+                Line(TEXT("出纸口安静了。已收到的材料可在白板或笔记本中查阅。"));
+                Link(E::Board,TEXT("查看收到的材料   >"));
+                Log(3);
+            }
+            else if (Person)
+            {
+                Section(TEXT("指控材料    /    ") + Person->Label);
+                for (const auto& Pin : S.Pins) if (Pin.Person == Id) Line(D->Clue(Pin.Clue)->Label);
+                Link(E::Board,TEXT("返回白板选择材料"));
+                Action(V::Report,Id);
+                Line(TEXT("本班次回执"),Muted,14);
+                for (const auto& Pair : S.Reports)
+                    Line(D->Person(Pair.Key)->Label + (Pair.Value ? TEXT("    正确") : TEXT("    误报")),Pair.Value ? Cyan : Rust);
+            }
+            break;
+        case E::Notebook:
+            for (const FString& T : S.Promises) Line(T,Cyan);
+            Log(S.Journal.Num());
+            break;
+        default: break;
+        }
+    }
+    void DebugPanel()
+    {
+        auto* P = PC;
+        Line(TEXT("修改后自动隔离，不覆盖正常存档。跳时会清空在途行动与待办。"),Amber,14);
+        auto Pair = [&](const TCHAR* Title, FName Key, int32 N, int32 Step, FName Item = NAME_None)
+        {
+            Row(C,SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("%s    %d"),Title,N))]
+                +SHorizontalBox::Slot().AutoWidth()[Button(TEXT(" − "),[=]{ P->Debug(Key,-Step,Item); })]
+                +SHorizontalBox::Slot().AutoWidth().Padding(5,0)[Button(TEXT(" + "),[=]{ P->Debug(Key,Step,Item); })]);
+        };
+        Pair(TEXT("小时"),"Hour",S.Hour,1);
+        Pair(TEXT("饱食"),"Food",S.Vitals.Satiety,10); Pair(TEXT("水分"),"Water",S.Vitals.Water,10);
+        Pair(TEXT("信任"),"Trust",S.Vitals.Trust,10); Pair(TEXT("理智"),"Sanity",S.Vitals.Sanity,10);
+        for (const auto& It : S.Stock) Pair(*D->Item(It.Key)->Label,"Item",It.Value,1,It.Key);
+        Pair(TEXT("种子"),"Seed",Session->Seed(),1);
+        Row(C,Button(FString(TEXT("切换记忆    /    ")) + Memories[int32(S.Memory)],[P]{P->Debug("Memory",0);}));
+        Row(C,Button(TEXT("按当前种子和记忆重开测试"),[P]{P->RestartTest();}));
+        Row(C,Button(TEXT("校验表格引用与时限"),[P]{P->Debug("Check",0);}));
+        for (auto Key : D->Events->GetRowNames())
+            Row(C,Button(TEXT("触发    /    ")+D->Event(Key)->Title,[P,Key]{P->Debug("Event",0,Key);}));
+        Section(TEXT("待处理"));
+        for (const auto& T : S.Promises) Line(T);
+    }
+    Widget Panel()
+    {
+        auto* P = PC;
+        if (PC->bConfirm) ConfirmPage();
+        else if (Screen == E::Home) StartPage();
+        else
+        {
+            auto Title = Screen == E::Summary ? TEXT("交班档案") : Screen == E::Pause ? TEXT("暂停值班") :
+                Screen == E::Debug ? TEXT("调试台") : Places[int32(Screen)];
+            Row(C,SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().FillWidth(1)[Text(Title,26,Bone,true)]
+                +SHorizontalBox::Slot().AutoWidth()[Button(Screen == E::Summary ? TEXT("下一轮") : TEXT("返回  ×"),[P]{P->Back();},false,true,14)],16);
+            if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
+            if (Screen == E::Summary)
+            {
+                Line(S.bDead ? TEXT("遗体未归") : S.CorrectReports() ? TEXT("举报已确认") : TEXT("交班时仍有疑点"),Amber,24);
+                Line(FString::Printf(TEXT("%s    /    正确 %d    误报 %d    材料 %d"),*Hour(S.Hour),
+                    S.CorrectReports(),S.Reports.Num()-S.CorrectReports(),S.Evidence.Num()));
+                Line(TEXT("换一段记忆再听一次打印机。你愿意错过那通电话吗？"),Muted,15);
+                Log(S.Journal.Num());
+            }
+            else if (Screen == E::Pause)
+            {
+                Line(Session->IsSandbox() ? TEXT("调试状态不写入正常存档。") : TEXT("每次确认和跨时后自动保存。"));
+                Row(C,Button(TEXT("继续值班"),[P]{P->Back();},true));
+                Row(C,Button(TEXT("返回班次选择"),[P]{P->ReturnHome();}));
+                Row(C,Button(TEXT("退出试玩"),[P]{P->ConsoleCommand(TEXT("quit"));}));
+            }
+            else if (Screen == E::Debug) DebugPanel();
+            else Work();
+        }
+        auto Scroller = SNew(SScrollBox) + SScrollBox::Slot().Padding(4,2,12,0)[C];
+        return Tile(Tile(Scroller,Ink,FMargin(26,23,14,20)),Amber,FMargin(3,0,0,0));
+    }
+    Widget Layout()
+    {
+        auto Stack = SNew(SOverlay);
+        if (Screen != E::Home)
+        {
+            const FString H = Hour(S.Hour) + TEXT("    /    ") + FString(Memories[int32(S.Memory)]) +
+                (Session->IsSandbox() ? TEXT("    ·    TEST") : TEXT(""));
+            Stack->AddSlot().VAlign(VAlign_Top).Padding(32,24,32,0)
+            [Tile(SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth()[Text(TEXT("11     /     ")+H,19,Amber,true)]
+                +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Text(Meters(S.Vitals),18,Cyan)]
+                +SHorizontalBox::Slot().AutoWidth().Padding(48,0,4,0)[Text(TEXT("P   暂停     F1   调试"),15,Muted)],Ink,FMargin(20,14))];
+            if (Screen != E::Summary)
+            {
+                auto Nav = SNew(SHorizontalBox);
+                for (int32 I=1; I<=7; ++I)
+                {
+                    FString Title = FString::Printf(TEXT("  %02d     %s"),I,Places[I]);
+                    if ((I==5 && !S.ActiveEvent.IsNone()) || (I==6 && !S.bBagOpen)) Title += TEXT("   ●");
+                    if (I==7 && PC->NewRecords) Title += FString::Printf(TEXT("  (%d)"), PC->NewRecords);
+                    Nav->AddSlot().FillWidth(1).Padding(2,0)[Button(Title,[P=PC,I]{P->OpenStation(E(I));},Screen == E(I), !PC->bConfirm,17)];
+                }
+                Stack->AddSlot().VAlign(VAlign_Bottom).Padding(30,0,30,24)[Tile(Nav,Ink,FMargin(9))];
+            }
+            if (Screen != E::Summary && Screen != E::Debug)
+            {
+                auto Notice = SNew(SVerticalBox);
+                Row(Notice,SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ColorAndOpacity(Amber)
+                    .Text_Lambda([P=PC]{
+                        if (P->Screen != E::Desk) return FText::FromString(TEXT("右键返回桌面    /    数字键切换"));
+                        if (P->Hover == E::Desk) return FText::FromString(TEXT("左键查看物件    /    移至边缘转头"));
+                        return FText::FromString(FString(TEXT("查看    >    ")) + Places[int32(P->Hover)]);
+                    }));
+                Row(Notice,Text(PC->Feedback.Left(112),17,Bone),0);
+                if (!S.PendingConsult.IsEmpty()) Row(Notice,Text(S.PendingConsult,15,Cyan),0);
+                if (!Session->Issue().IsEmpty()) Row(Notice,Text(Session->Issue(),14,Rust),0);
+                Stack->AddSlot().VAlign(VAlign_Bottom).HAlign(HAlign_Left).Padding(32,0,0,100)
+                    [SNew(SBox).WidthOverride(720)[Tile(Notice,Ink,FMargin(20,14))]];
+            }
+        }
+        if (Screen != E::Desk || PC->bConfirm)
+        {
+            const bool Home = Screen == E::Home;
+            Stack->AddSlot().HAlign(Home ? HAlign_Left : HAlign_Right).VAlign(VAlign_Center)
+                .Padding(Home ? 78 : 30,0,32,0)
+                [SNew(SBox).WidthOverride(Home ? 540 : 600).HeightOverride(Home ? 622 : 672)[Panel()]];
+        }
+        return Stack;
+    }
+};
+}
+
+TSharedRef<SWidget> UOfficeView::RebuildWidget()
+{
+    return SNew(SScaleBox).Visibility(EVisibility::SelfHitTestInvisible).Stretch(EStretch::ScaleToFit)
+        [SAssignNew(Root,SBox).WidthOverride(1600).HeightOverride(900)];
+}
+
+void UOfficeView::NativeConstruct()
+{
+    Super::NativeConstruct();
+    if (auto* PC = Cast<AOfficeController>(GetOwningPlayer()))
+    {
+        PC->OnDisplay.AddUniqueDynamic(this,&UOfficeView::Refresh);
+        if (PC->Session) PC->Session->OnHourResolved.AddUniqueDynamic(this,&UOfficeView::HourSound);
+    }
+    Refresh();
+}
+
+void UOfficeView::NativeDestruct()
+{
+    if (auto* PC = Cast<AOfficeController>(GetOwningPlayer()))
+    {
+        PC->OnDisplay.RemoveDynamic(this,&UOfficeView::Refresh);
+        if (PC->Session) PC->Session->OnHourResolved.RemoveDynamic(this,&UOfficeView::HourSound);
+    }
+    Super::NativeDestruct();
+}
+
+void UOfficeView::HourSound(int32 Hour)
+{
+    const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
+    if (Mode && Mode->HourCue && !Mode->HourCue->IsLooping())
+        UGameplayStatics::PlaySound2D(this,Mode->HourCue,.14f,.65f);
+}
+
+void UOfficeView::Refresh()
+{
+    auto* PC = Cast<AOfficeController>(GetOwningPlayer());
+    if (Root && PC && PC->Session) Root->SetContent(DeskUI::FPage(PC).Layout());
+}
+
+void UOfficeView::ReleaseSlateResources(bool bReleaseChildren)
+{
+    Super::ReleaseSlateResources(bReleaseChildren);
+    Root.Reset();
+}

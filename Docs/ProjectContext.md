@@ -1,17 +1,45 @@
 # 《24小时 — The Last Survivor》项目上下文
 
+## 阅读顺序
+
+| 需要做什么 | 对应入口 |
+| --- | --- |
+| 理解前两轮为什么不同 | [01 · 玩法与故事](GameDesign.md) |
+| 布置办公室、选镜头和找实机图 | [02 · 美术与交互参考](ArtDirection.md) |
+| 设计 C++、蓝图与配置的边界 | [03 · 开发框架与验收](DevelopmentFramework.md) |
+| 直接试玩、调表、换镜头或换界面 | [04 · 办公室原型使用指南](Prototype.md) |
+
+日常开发按任务只打开对应的一份。详细数值回查[策划案 v0.9](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)，操作节奏可对照[文字试玩 05](https://chatgpt.com/space/page_ab672684d7648191a1395e0f2327c09f)。
+
 ## 工程基线
 
-2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`，起点为 `d3857ee`。当前只有 UE 模板和开发接入文件，游戏系统仍在策划和 HTML 原型阶段。
+2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**办公室原型 v0.1 可试玩。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。添加 C++ 模块前打开的编辑器须先保存自己的工作并重启，再编辑新地图。
 
 | 位置 | 核验结果 |
 | --- | --- |
 | [EmptyProject.uproject](../EmptyProject.uproject) | 关联 5.9。运行中的编辑器、引擎 `Build.version` 和 MCP 均为 **5.9.0，CL 61469031**。本机引擎目录为 `D:\UE\UE_5.9\Engine`。 |
-| 工程类型 | Top Down 蓝图模板。未声明 C++ 模块，根目录无 `Source/`、`Plugins/`。项目显式启用 ModelingToolsEditorMode（仅编辑器）、GameplayStateTree、ControlRig 和 FullBodyIK。 |
+| 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
-| [Content/TopDown](../Content/TopDown) | 角色、控制器、游戏模式蓝图及点击和触摸移动输入。整个 Content 当时有 1 张地图、243 个 uasset，另含模板角色、光标、原型关卡素材及外部 Actor 和对象。 |
+| [Content/Survivor](../Content/Survivor) | 独立地图 `Maps/L_OfficePrototype` 局部覆写 `BP_OfficeMode`。桌面物件使用 `BP_Station`。一份 `DA_GameSettings` 引用六张 DataTable。模板资产未改。 |
 
-**C++ 开工前的环境缺口**　启动时 `Saved/Logs/AutoSDKInfo.txt` 报告 Win64 找不到有效 SDK，`buildable: False`。本机日志给出的最低版本为 `10.0.22621.0`。未检测到常规 Visual Studio C++ 工具链。先复核 MSVC、Windows SDK 和 UE 的 Win64 检测结果，再创建首个 C++ 模块并验证 Editor 构建。此次未编译。
+## C++ 编译环境
+
+2026-12-15 安装 [Visual Studio 2022 Build Tools](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022) 17.14.47。使用 MSVC v143 x64/x86、ATL、Windows 11 SDK 10.0.26100.0、.NET Framework 4.8 SDK 及 Targeting Pack。未安装完整 IDE。UBT 使用引擎随附的 .NET 10。缺少 .NET Framework SDK 时，平台检查仍可能通过，但编辑器构建在 `SwarmInterface` 处失败。
+
+| 实测项目 | 结果 |
+| --- | --- |
+| 本仓库 `EmptyProject.uproject` | UBT 报告 `Win64 VALID 10.0.26100.0` 和 `buildable: True`，Turnkey 报告 `Status=Valid`、`Sdk_HasBestVersion`。安装前打开的编辑器日志可能保留旧结果。 |
+| 独立测试工程 `SurvivalProbe` | 继承相同的项目插件声明。UBT 选用 MSVC **14.44.35230**，Win64 Development Editor 和 Game 均生成反射代码、编译并链接成功，已清理主要构建产物。 |
+| 本工程编译 | `EmptyProjectEditor` 和 `EmptyProject` 均已通过 Win64 Development 编译链接。引擎 Fab 插件未声明 ToolsetRegistry 依赖的警告未阻塞构建。未烘焙或打包发行版。 |
+| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。通过 [自动化脚本](../Tools/Test-Prototype.ps1) 验证 5 组模型与存档测试及 1 组真实地图交互测试。 |
+
+在仓库根目录用 PowerShell 复查 SDK。以输出里的 `Win64 VALID` 为准。
+
+```powershell
+$engine = 'D:\UE\UE_5.9\Engine'
+$project = (Resolve-Path .\EmptyProject.uproject).Path
+& "$engine\Build\BatchFiles\Build.bat" -Mode=ValidatePlatforms -Platforms=Win64 -OutputSDKs "-Project=$project"
+```
 
 ## 连接检查
 
@@ -30,27 +58,6 @@ Codex 通过[项目配置](../.codex/config.toml)使用 `unreal`，本机地址�
 - **连接失败或工程不匹配**　先停下写入。核对编辑器进程和 `Saved/Logs/EmptyProject.log` 中的 `Starting MCP server`、`Created new HttpListener`。多开时以目标实例为准，端口变化后同步项目配置并重测。保持本机回环地址。
 - **命令启动即报 Windows 1385**　先用 `Get-Location` 确认工作区能启动 PowerShell，再查 MCP。本次未复现上一工作区的错误，未更改系统权限。
 
-## 玩法与资料
+## 当前范围
 
-- [完整策划案 v0.9 · 试玩 05 修订稿](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)　按章节查阅。§3 场景，§4 时间与资源，§5–8 案件、共鸣和事件，§9–11 局间与七种结局，§15 制作顺序和验收，附录 A/B 配置与待定项。
-- [HTML 文字试玩 05](https://chatgpt.com/space/page_ab672684d7648191a1395e0f2327c09f)　页面中的 `Survivor24H.html` 可对照共鸣操作。独立片段从 01:00 开始，可比较听到脚步就收手和再听三秒两条路径。片段与正篇存档隔离。
-
-**体验目标**　1980 年代冷战谍报、半写实电影质感，结合模拟信号恐怖和超现实心理悬疑。玩家坐在办公室，通过物件观察和点击。每次拨动时间都带来值得查看的变化。有限物资迫使玩家取舍，多轮记忆让生存管理逐步让位于案件调查。
-
-**已定循环**　演播室限时抢答取得物资 → 办公室生存 24 小时 → 逐步发现嫌疑人与地点，通过白板推理、核验、搜查和举报追查案件 → 结算后进入心灵空间，选择记忆、拼接真相，再次开始。整点事件及延迟反馈贯穿一轮。共鸣允许透支资源换调查机会。正式目标包含七种结局。
-
-### v0.9 试行规则与回归重点
-
-以下用于原型验收，具体数值、剧情示例与冲突优先级仍可调整。
-
-| 机制 | 需要保持的行为 |
-| --- | --- |
-| 时钟 | 阅读和连线免费。确认时校验期限并只扣一次成本。多小时行动逐个整点结算，先消耗饱食和水分并判死亡，再兑现到期结果，最后更新事件和情报。23:00 提交的一小时行动可在 24:00 收到回执，午夜不再派新任务。 |
-| 生存 | 饱食归零死亡，缺水延长费力动作，政府信任影响搜查和支援，理智影响信息质量。自动补给只能用现有库存。零答对也要留有生存路线。 |
-| 调查 | 班次和调查进度共同解锁新地点。核验与假设共用咨询机会，下一整点回信。区分事件发生时间和材料取得时间，同源副本只算一次。关键证据受干扰时保留替代入口。 |
-| 共鸣 | 不推进时钟。贴近后可停手等调阅，深入可凭柜号立即取一份原件。主观笔记不能作证。回听不重复扣费，读档不重复取件，普通调查也能成立。 |
-| 存档 | 本轮时钟、资源、案件、白板和待回执与跨轮记忆、已知地点、能力、真相拼图和结局分开。续局恢复原选择和待办，新一轮不能用旧证据直接举报。 |
-
-## 下一步候选
-
-按策划案 §15.1，先验证一个桌面上的 **6 个可重复测试小时**。用时钟、终端、笔记、电话和一次打印机卡纸，让玩家能预判回信、看懂时间成本、说出错过了什么。后续先扩展到完整 24 小时，再验证下一轮携带记忆如何改变同一次卡纸的选择。此顺序供开发者排期，尚未开始实现。
+[阶段 A](DevelopmentFramework.md#阶段-a) 已有 00:00 到 06:00 的单案件试玩。对照三个开局选项，检查 03:00 取纸与接电话的取舍、04:00 补件和 06:00 回访。时钟支持 24:00，演播室、完整全天内容、局间成长和七种结局仍在后续范围。
