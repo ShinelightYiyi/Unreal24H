@@ -1,0 +1,3 @@
+# UE 5.9 的内置 Unreal MCP。编辑器可能分配其他端口，操作前核对工程路径。
+[mcp_servers.unreal]
+url = "http://127.0.0.1:8000/mcp"
