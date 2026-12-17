@@ -11,7 +11,7 @@ bool FShiftModel::Compatible(const FShiftArchive& Candidate) const
 bool FShiftModel::Compatible(const FShiftRun& R) const
 {
     const auto& S = R.State;
-    if (!Data || Data->RulesVersion != R.RulesVersion || S.EndHour != Data->EndHour ||
+    if (!Data || Data->RulesVersion != R.RulesVersion || S.EndHour != (S.bFullDay ? 24 : Data->EndHour) ||
         !S.RunId.IsValid() || S.CommitNo < 0 || S.Revision <= 0 || R.NextDeliveryId < 1 ||
         S.Hour < 0 || S.Hour > S.EndHour || S.People.IsEmpty() ||
         S.bEnded != (S.bDead || S.Hour == S.EndHour) || S.bDead != (S.Vitals.Satiety == 0) ||
@@ -31,9 +31,19 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         if (!S.People.Contains(Entry.Key) || Entry.Value < 1 || Entry.Value > 2) return false;
     for (const auto& Entry : S.Stock) if (!Data->Item(Entry.Key) || Entry.Value < 0) return false;
     for (const auto& Entry : S.Reports) if (!S.People.Contains(Entry.Key)) return false;
+    if (!R.Grid.IsValid(Data->Power)) return false;
+    TSet<FName> Matched, Pinned;
+    for (FName Id : S.MatchedClues)
+    {
+        if (!S.Evidence.Contains(Id) || !Data->Clue(Id)->bCanPin || Matched.Contains(Id)) return false;
+        Matched.Add(Id);
+    }
     for (const auto& Pin : S.Pins)
-        if (!S.People.Contains(Pin.Person) || !S.Evidence.Contains(Pin.Clue) || !Data->Clue(Pin.Clue)->bCanPin)
-            return false;
+    {
+        if (!S.People.Contains(Pin.Person) || !Matched.Contains(Pin.Clue) || Pinned.Contains(Pin.Clue) ||
+            !Data->Clue(Pin.Clue)->MatchPersonIds.Contains(Pin.Person)) return false;
+        Pinned.Add(Pin.Clue);
+    }
 
     int32 PreviousId = 0;
     TArray<FString> Promises;

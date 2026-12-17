@@ -4,10 +4,10 @@
 #include "ShiftResult.generated.h"
 
 // These are committed gameplay facts, independent of the presentation hooks that may consume them.
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta=(ScriptName="ShiftFactKind"))
 enum class EShiftFact : uint8
 {
-    ActionCommitted, HourAdvanced, DeliveryArrived, ClueReceived, EventTriggered, ShiftEnded
+    ActionCommitted, HourAdvanced, DeliveryArrived, ClueReceived, EventTriggered, ShiftEnded, ClueMatched, PowerLost, PowerRestored, ChoiceFailed
 };
 
 UENUM(BlueprintType)
@@ -25,6 +25,7 @@ struct FShiftFact
     UPROPERTY(BlueprintReadOnly) FName Id;
     UPROPERTY(BlueprintReadOnly) FName Subject;
     UPROPERTY(BlueprintReadOnly) int32 Hour = 0;
+    UPROPERTY(BlueprintReadOnly) int32 SanityGained = 0;
     UPROPERTY(BlueprintReadOnly) int32 DeliveryId = 0;
     UPROPERTY(BlueprintReadOnly) EDeliveryKind DeliveryKind = EDeliveryKind::Action;
 };

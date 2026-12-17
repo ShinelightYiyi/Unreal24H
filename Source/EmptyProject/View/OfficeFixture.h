@@ -8,7 +8,7 @@
 UENUM(BlueprintType)
 enum class EDeskStation : uint8
 {
-    Desk, Clock, Terminal, Board, Phone, Printer, Supplies, Notebook, Home, Pause, Debug, Summary
+    Desk, Clock, Terminal, Board, Phone, Printer, Supplies, Notebook, Home, Pause, Debug, Summary, Power
 };
 
 // A visual station can be replaced by a blueprint with the same Station binding.
@@ -23,4 +23,9 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Office") FName TargetZone;
     UFUNCTION(BlueprintImplementableEvent, Category="Office") void OnDisplayChanged(const FOfficeSnapshot& Snapshot);
     void Display(const FOfficeSnapshot& Snapshot, bool bEventHere);
+
+private:
+    void ApplyBlackout(bool bBlackout);
+    bool bWasBlackout = false;
+    TArray<TWeakObjectPtr<USceneComponent>> SwitchedOff;
 };

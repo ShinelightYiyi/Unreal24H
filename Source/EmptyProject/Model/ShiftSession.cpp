@@ -74,13 +74,13 @@ bool UShiftSession::LeaveToMenu(UShiftSettings* InSettings)
     return true;
 }
 
-bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftResult* Opening)
+bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftResult* Opening, FShiftOpening Options)
 {
     if (bProcessing || bUnsaved || (HasRun() && !bTest) || !Check() || Memory > EShiftMemory::Operator) return false;
     TGuardValue<bool> Guard(bProcessing,true);
     bSandbox = bTest;
     ConsumedCues.Reset();
-    auto Initial = Model.Start(Memory, InSeed);
+    auto Initial = Model.Start(Memory, InSeed, Options);
     Initial.SaveStatus = Save();
     if (Opening) *Opening = MoveTemp(Initial);
     return true;
@@ -95,6 +95,7 @@ bool UShiftSession::Resume()
     bSandbox = false;
     SaveSerial = Old->SaveSerial;
     Model.Run = Old->Run;
+    Model.RefreshPower();
     Model.Archive = Old->Archive;
     ConsumedCues = Old->ConsumedCues;
     Model.Run.State.Revision = FMath::Max(LastRevision,Read().Revision) + 1;
@@ -196,5 +197,6 @@ void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
     }
     if (Field == "Memory") S.Memory = EShiftMemory((int32(S.Memory)+1)%3);
     if (Field == "Seed") Run.Seed += Amount;
+    Model.RefreshPower();
 #endif
 }

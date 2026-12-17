@@ -28,7 +28,8 @@ $expected = @(
     'Survivor.Model.PrinterBranches', 'Survivor.Model.Investigation', 'Survivor.Model.TimeAndSave',
     'Survivor.Model.RandomSignals', 'Survivor.Model.DiskRoundTrip', 'Survivor.Model.CommitContract',
     'Survivor.Model.SessionLifecycle', 'Survivor.Presentation.Routing', 'Survivor.Play.Walkthrough',
-    'Survivor.Play.CueIntegration'
+    'Survivor.Play.CueIntegration', 'Survivor.Model.PowerGrid', 'Survivor.Model.BoardAndRisk',
+    'Survivor.Model.SurvivalDay'
 )
 $passed = @(
     foreach ($result in $results) {

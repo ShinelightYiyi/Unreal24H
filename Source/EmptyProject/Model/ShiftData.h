@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "Engine/DataTable.h"
+#include "Model/ShiftPower.h"
 #include "ShiftData.generated.h"
 
 UENUM(BlueprintType)
@@ -11,7 +12,7 @@ enum class EShiftMemory : uint8 { None, Worker, Operator };
 UENUM(BlueprintType)
 enum class EDeskVerb : uint8
 {
-    Wait, OpenBag, UseItem, Verify, Hypothesis, Pin, Search, Report, Listen, Deepen, Original, Consult, Option
+    Wait, OpenBag, UseItem, Verify, Hypothesis, Pin, Search, Report, Listen, Deepen, Original, Consult, Option, AdjustVoltage
 };
 
 USTRUCT(BlueprintType)
@@ -60,6 +61,7 @@ struct FPersonRow : public FTableRowBase
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Profile;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FString> Tags;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bOnFirstCard = false;
     UPROPERTY(EditAnywhere) bool bTarget = false;
     UPROPERTY(EditAnywhere) FName VerifyClue;
@@ -77,6 +79,8 @@ struct FCaseClueRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Body;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FName SourceId;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bCanPin = true;
+    // Who the clue concerns. A true association may even be an alibi.
+    UPROPERTY(EditAnywhere) TArray<FName> MatchPersonIds;
     // For assessment only. Never expose the case solution in the player snapshot.
     UPROPERTY(EditAnywhere) TArray<FName> Supports;
 };
@@ -87,6 +91,9 @@ struct FDeskChoiceRow : public FTableRowBase
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Action;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Warning;
+    UPROPERTY(EditAnywhere) bool bSanityRisk = false;
+    UPROPERTY(EditAnywhere) bool bNeedsPower = false;
+    UPROPERTY(EditAnywhere) FString FailureText;
     UPROPERTY(EditAnywhere) FString Result;
     UPROPERTY(EditAnywhere) FName GrantClue;
     UPROPERTY(EditAnywhere) FName FollowUp;
@@ -109,17 +116,36 @@ struct FDeskEventRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> Choices;
 };
 
+// A single timed opening question for the demo. Set Seconds to zero to skip the studio.
+USTRUCT(BlueprintType)
+struct FStudioQuestion
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0, ClampMax=120)) int32 Seconds = 15;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine=true)) FString Prompt =
+        TEXT("安全范围为 215 至 225 V。\n一号 220 V，二号 230 V，三号 215 V。\n哪条线路需要降压？");
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FString> Answers = { TEXT("一号线路"), TEXT("二号线路"), TEXT("三号线路") };
+    UPROPERTY(EditAnywhere, meta=(ClampMin=0)) int32 CorrectIndex = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Prize = TEXT("Bread");
+};
+
 UCLASS(BlueprintType)
 class EMPTYPROJECT_API UShiftSettings : public UDataAsset
 {
     GENERATED_BODY()
 public:
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FStudioQuestion Quiz;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=1, ClampMax=24)) int32 EndHour = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 Seed = 240011;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {40, 48, 50, 80};
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals HourlyCost = {4, 3, 0, 0};
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 DryBelow = 24;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FPowerRules Power;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 MatchSanity = 15;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 LowSanity = 45;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 LowFailPercent = 45;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 CriticalFailPercent = 75;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") int32 LowTrust = 30;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=24)) int32 BackupRosterHour = 4;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") int32 CorrectTrust = 15;

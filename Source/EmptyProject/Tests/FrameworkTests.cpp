@@ -16,9 +16,9 @@ bool FShiftCommitContract::RunTest(const FString&)
     M.Data = Settings;
     M.Start(EShiftMemory::Worker,240011);
     const auto& S = M.View();
-    auto Request = [&](FName Action, FName Subject = NAME_None)
+    auto Request = [&](FName Action, FName Subject = NAME_None, FName Evidence = NAME_None)
     {
-        return FDeskRequest{Action,Subject,NAME_None,S.Revision,S.RunId};
+        return FDeskRequest{Action,Subject,Evidence,S.Revision,S.RunId};
     };
 
     auto Bag = Request("OpenBag");
@@ -56,8 +56,12 @@ bool FShiftCommitContract::RunTest(const FString&)
         Received.Facts[2].Type == EShiftFact::DeliveryArrived && Received.Facts[2].Id == "Verify" &&
         Received.Facts[2].DeliveryId == Id && Received.Facts[2].Subject == "Elena" &&
         Received.Facts[3].Type == EShiftFact::ClueReceived && S.PendingConsult.IsEmpty());
+    TestTrue(TEXT("match both clues before the blackout"),
+        M.Execute(Request("Pin","Elena","Ticket")).bAccepted &&
+        M.Execute(Request("Pin","Elena","Log17")).bAccepted);
     M.Execute(Request("Wait"));
     M.Execute(Request("Wait"));
+    TestTrue(TEXT("test the guaranteed success path"), S.Vitals.Sanity >= Settings->LowSanity);
     const auto Sheet = M.Execute(Request("TakeSheet","TakeSheet"));
     TArray<int32> Arrivals;
     for (const auto& Fact : Sheet.Facts)

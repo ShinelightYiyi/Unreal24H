@@ -29,7 +29,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Survivor") FShiftArchive GetArchive() const { return History(); }
     UFUNCTION(BlueprintPure, Category="Survivor") FString GetIssue() const { return Problem; }
     UFUNCTION(BlueprintPure, Category="Survivor") UShiftSettings* GetSettings() const { return Rules; }
-    bool Start(EShiftMemory Memory, int32 Seed, bool bTest = false, FShiftResult* Opening = nullptr);
+    bool Start(EShiftMemory Memory, int32 Seed, bool bTest = false, FShiftResult* Opening = nullptr, FShiftOpening Options = {});
     bool Resume();
     FShiftResult Execute(const FDeskRequest& Request);
     bool HasConsumedCue(FName CueId) const { return ConsumedCues.Contains(CueId); }
@@ -48,8 +48,8 @@ private:
     friend class FSessionLifecycle;
     bool bFailSaveForTest = false;
 #endif
-    static constexpr int32 CurrentSchema = 2;
-    FString OfficeSaveSlot = TEXT("Survivor_Office_02");
+    static constexpr int32 CurrentSchema = 3;
+    FString OfficeSaveSlot = TEXT("Survivor_Office_03");
     TSet<FName> ConsumedCues;
     UPROPERTY() TObjectPtr<UShiftSettings> Rules;
     FShiftModel Model;

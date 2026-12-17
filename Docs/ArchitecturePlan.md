@@ -2,9 +2,9 @@
 
 **2026-12-17 · 初版设计基线**　基线为 `main` 的 `ec83534`、本地[密室玩法](GameplayLoop.md)与[演绎需求](DevelopmentFramework.md#可配置演绎)。本次静态检查覆盖工程描述、运行时 C++、资产目录、蓝图公开入口和自动化用例。没有打开蓝图内部图表、运行 UE 或重新构建。下文除现状栏外均为拟议设计，类型和资产名供实现时对照。
 
-[项目上下文](ProjectContext.md) · [当前实现](DevelopmentFramework.md) · [六小时试玩](Prototype.md) · [放大查看架构图](Architecture.svg)
+[项目上下文](ProjectContext.md) · [当前实现](DevelopmentFramework.md) · [密室试玩](Prototype.md) · [放大查看架构图](Architecture.svg)
 
-> **实施进度**　阶段 0、1 已完成。阶段 2 已有机位、事件入口和可配置演绎接口，尚未加入拖放匹配、理智风险与电压误读。第 1 节保留重构前审查记录，后文按[新版线索板与理智](GameplayLoop.md#线索板与理智)更新目标设计。实际字段、配置和验证方式见[当前框架](DevelopmentFramework.md)。
+> **实施进度**　阶段 0、1 已完成。已有机位、事件入口和可配置演绎接口。试玩也已接入单题抢答、线索拖放、理智风险、三路供电和仪表误读。第 1 节保留重构前审查记录，后文按[新版线索板与理智](GameplayLoop.md#线索板与理智)更新目标设计。实际字段、配置和验证方式见[当前框架](DevelopmentFramework.md)。
 
 ## 结论
 
@@ -16,7 +16,7 @@
 
 ## 1 · 现有工程审查
 
-[UE 5.9 工程](../EmptyProject.uproject)当前只有 [EmptyProject 运行时模块](../Source/EmptyProject/EmptyProject.Build.cs)。保留 [L_OfficePrototype](../Content/Survivor/Maps/L_OfficePrototype.umap) 局部模式、[两份蓝图](../Content/Survivor/Blueprints)、[一份设置和六张表](../Content/Survivor/Data)、原模板与默认地图。当前可玩范围为一个固定案件、四名人物、十六份材料、00:00 至 06:00。将终点设为 24 只能改变时钟上限。
+[UE 5.9 工程](../EmptyProject.uproject)当前只有 [EmptyProject 运行时模块](../Source/EmptyProject/EmptyProject.Build.cs)。保留 [L_OfficePrototype](../Content/Survivor/Maps/L_OfficePrototype.umap) 局部模式、[两份蓝图](../Content/Survivor/Blueprints)、[一份设置和六张表](../Content/Survivor/Data)、原模板与默认地图。审查时可玩范围为一个固定案件、四名人物、十六份材料、00:00 至 06:00。将终点设为 24 只能改变时钟上限。
 
 | 优先级 | 已检查到的实现 | 对新玩法的影响与处理 |
 | --- | --- | --- |
@@ -85,14 +85,14 @@
 
 ### 线索、理智和信任
 
-**新的结算条件。** 玩家将下方线索拖至上方嫌疑人卡，匹配正确后恢复部分理智。人物卡显示已知标签。匹配无需经过额外的「登记」按钮。以下字段和接口均为下一阶段建议，当前六小时样例继续使用点击挂证。
+**新的结算条件。** 玩家将下方线索拖至上方嫌疑人卡，匹配正确后恢复部分理智。人物卡显示已知标签。匹配无需经过额外的「登记」按钮。试玩已支持拖放和依次点击，正式版仍可扩展标签的分步揭示。
 
 | MVC 位置 | 拟议职责 | 约束 |
 | --- | --- | --- |
 | Model · 人物与线索 | 人物行配置班次、车辆等标签，本轮按已知信息公开。线索行可配 `MatchPersonIds`，表示该线索实际关联的人物 | 标签供玩家推断，未知属性与否定属性分开。仅在正式提交时核对归属。禁止用 `Supports` 或 `bTarget` 推导正确归属 |
-| Controller · 拖放 | 拖起时保留线索 ID、本轮 ID 和状态版本，松手落在人物上时提交 `MatchClue(ClueId, PersonId)` | 取消、落空、拖过人物卡均不结算。沿用请求版本检查，预览只校验材料已获得、人物已知和操作是否可用 |
+| Controller · 拖放 | 拖起时保留线索 ID、本轮 ID 和状态版本，松手落在人物上时提交 `MakeRequest(Pin, PersonId, ClueId)` | 取消、落空、拖过人物卡均不结算。沿用请求版本检查，预览只校验材料已获得、人物已知和操作是否可用 |
 | Model · 结算与存档 | 正确时写入关联，建议本轮按 `ClueId` 首次匹配恢复理智。将已奖励集合与可撤销的连线分开保存 | 理智已满时也记一次。误配不恢复理智，也不消耗首次奖励机会。重复提交、换人、摘挂及读档不能再领。正确归属只由案情决定，不受低理智随机判定影响 |
-| View · 界面与演绎 | 快照提供已知人物、公开标签、线索描述和已建立关系。拟新增 `ClueMatched` 事实，携带线索、人物、是否首次和实际恢复量 | 只响应成功提交。悬停不高亮正确人选。收件 `ClueReceived`、重绘和演绎回调均不能发放奖励 |
+| View · 界面与演绎 | 快照提供已知人物、公开标签、线索描述和已建立关系。仅在首次匹配后发出 `ClueMatched` 事实，携带线索、人物和实际恢复量 | 只响应成功提交。悬停不高亮正确人选。收件 `ClueReceived`、重绘和演绎回调均不能发放奖励 |
 
 **保留原有调查边界。** `bCanPin` 决定能否举证，`SourceId` 去重独立来源，`Supports` 判断材料能否支持指控，`bTarget` 判定真实举报结果。归属正确的材料可能为某人洗清嫌疑。新匹配不能直接更改目标身份或增加政府信任。跨轮副本仍只用于引导调查。
 

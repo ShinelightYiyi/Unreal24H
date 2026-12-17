@@ -2,7 +2,7 @@
 
 [项目上下文](ProjectContext.md) · [玩法与故事](GameDesign.md) · [美术与交互](ArtDirection.md) · [试玩与调表](Prototype.md)
 
-**2026-12-17 · 底层框架首版。** 继续运行六小时样例，已完成[密室版架构计划](ArchitecturePlan.md)阶段 0、1 和部分阶段 2 接口。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
+**2026-12-17 · 密室玩法 Demo。** [试玩指南](Prototype.md)支持六小时快玩和全天生存。阶段划分见[密室版架构计划](ArchitecturePlan.md)。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
 
 ## MVC 边界
 
@@ -29,11 +29,14 @@
 | 时机 | 匹配 ID 示例 | 何时触发 |
 | --- | --- | --- |
 | `ZoneEntered` | `Door` | 玩家主动成功切换到不同固定机位 |
-| `StationOpened` | `Board` | 主动打开白板等操作面板。原面板重复点击和暂停返回不重播 |
+| `StationOpened` | `Board` | 主动打开线索板等操作面板。原面板重复点击和暂停返回不重播 |
 | `ActionCommitted` | `OpenBag` | 行动成功受理并已完成整笔结算。拒绝、预览和取消不触发 |
 | `HourAdvanced` | `03` | 进入指定整点，使用两位数字 |
 | `DeliveryArrived` | `Verify`、`Union` | 来源为行动行名或回访、补发对应的事件行名 |
 | `ClueReceived` | `Ticket` | 本轮第一次取得材料。后续拖到正确人物才回理智，收件本身无奖励 |
+| `ClueMatched` | `Ticket` | 每份线索每局首次正确匹配。事实中 `Subject` 是人物，`SanityGained` 是实际恢复量，包含满值时的 0 |
+| `PowerLost`、`PowerRestored` | 留空、`Line3` | 进入停电、最后一路调回安全区。恢复时可按最后调节的线路过滤 |
+| `ChoiceFailed` | `TakeSheet` | 风险选项提交后判定失败，相关奖励和回访取消 |
 | `EventTriggered`、`BeforeOptions` | `EVT_PRINT_03` | 事件触发后，若有待选项再进入第二个时机。新局 00 点事件也走此流程 |
 | `ShiftEnded` | `Death`、`EndHour` | 结算完成，显示总结前 |
 
@@ -44,42 +47,46 @@
 ## 从一次点击到下一整点
 
 1. 在 03:00 点击回拨。通过 `Session.MakeRequest(CallDuty, CallDuty, None)` 构造请求，自动携带当前 `RunId` 与 `Revision`。自制控件在显示可用操作时生成请求，确认时提交同一份。不要在确认时重新补上最新版本号。
-2. `PreviewAction` 返回 `FDeskOffer`，用 `Reason`、`Hours`、`FinishHour`、`Cost`、`After` 和 `Warning` 显示条件与成本。预览不抽签。`Submit` 决定是否确认，`Confirm` 提交，`Back` 撤销。
+2. `PreviewAction` 返回 `FDeskOffer`，用 `Reason`、`Hours`、`FinishHour`、`Cost`、`After`、`FailPercent` 和 `Warning` 显示条件与成本。预览不抽签。`Submit` 决定是否确认，`Confirm` 提交，`Back` 撤销。
 3. `UShiftSession::Execute` 调用 `FShiftModel::Execute` 复核请求。即时行动结算当前结果。耗时行动只推进一小时，先扣生存消耗，饱食归零先判死。存活后先兑现承诺，到终点只归档，普通整点继续投递材料并抽取事件。
-4. 在 04:00 回拨证词和缺页补件分别兑现。会话保存完整结果后广播 `OnCommitted`。一次成功提交只有一份 [FShiftResult](../Source/EmptyProject/Model/ShiftResult.h)，包含 `CommitNo`、按发生顺序排列的 `Facts`、反馈和存档状态。用 `RunId + CommitNo + 数组序号` 区分同小时多条事实。仅推进小时的行动会再通知旧接口 `OnHourResolved`。两处不要重复播放。
+4. 若回拨成功，04:00 证词和缺页补件分别兑现。会话保存完整结果后广播 `OnCommitted`。一次成功提交只有一份 [FShiftResult](../Source/EmptyProject/Model/ShiftResult.h)，包含 `CommitNo`、按发生顺序排列的 `Facts`、反馈和存档状态。用 `RunId + CommitNo + 数组序号` 区分同小时多条事实。仅推进小时的行动会再通知旧接口 `OnHourResolved`。两处不要重复播放。
 5. 控制器依序将事实交给演绎调度器，队列清空后刷新界面与物件。续局、重绘、重新绑定场景只恢复快照，已提交行动不重演。零点开局结果由新局入口单独交给控制器，提交号从 0 开始。
 
 ## 状态与数据
 
 - **配置**　[DA_GameSettings](../Content/Survivor/Data/DA_GameSettings.uasset) 持有基础数值、版本、随机种子和六张玩法表。演绎表由关卡模式独立引用。编辑器里回菜单后重新加载规则，切机位或重绑关卡不会清空本轮。
-- **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。终端离线与门口领取尚未实现。
-- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。新结构为版本 2。`Survivor_Office_02` 和 `Survivor_Office_02_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 `Survivor_Office_01` 保留原文件，不自动导入。
+- **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。独立门口领取待开发。
+- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。新结构为版本 3。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
 - **边界**　`BindScene` 只在没有活动局时初始化。`Start` 新建局 ID，`Resume` 恢复已完成的提交，`LeaveToMenu` 才主动离开。调试局隔离，场景重绑保留隔离状态。
 
-## 阶段 A
+## 自动化验证
 
-[自动化脚本](../Tools/Test-Prototype.ps1) 逐项检查以下十个用例与进程退出码，均以 `Survivor.` 开头。
+[自动化脚本](../Tools/Test-Prototype.ps1) 逐项检查以下13 个用例与进程退出码，均以 `Survivor.` 开头。
 
 | 测试 | 覆盖范围 |
 | --- | --- |
 | `Model.PrinterBranches`、`Model.Investigation` | 三种记忆、低水分 04 点取纸、06 点回访、共鸣与来源去重 |
 | `Model.TimeAndSave`、`Model.RandomSignals` | 0/1 小时约束、午夜死亡优先、整点抽取及种子复现 |
 | `Model.DiskRoundTrip`、`Model.SessionLifecycle` | 隔离双槽、场景重绑、过期确认、重复续局、模拟写入失败与回退、规则变化和跨轮记录 |
+| `Model.BoardAndRisk`、`Model.PowerGrid` | 误配、首次奖励、存档恢复、三路波动、断电与复电、黑暗损失、极低理智误读和选项失败 |
+| `Model.SurvivalDay` | 抢答正误、跳过、模式校验、逐小时维护与食水补给。存活到 24 点和未进食提前死亡两条路线 |
 | `Model.CommitContract` | 即时与跨时事实顺序、双击拒绝、无效任务、零点事件与终点回访 |
 | `Presentation.Routing` | 通配、排序、播放去重、跳过、超时收尾、取消、缺素材 |
 | `Play.CueIntegration` | 测试地图中临时创建门口机位与演绎表，检查接管输入、跳过、即时收件和待选项恢复 |
-| `Play.Walkthrough` | 投影时钟物件并模拟真实点击，走完拆袋、核验、举报和交班 |
+| `Play.Walkthrough` | 离屏窗口中点击抢答、桌钟、补给架和电箱，拖放线索，验证错配、停电、复电、举报与交班 |
 
 ## 线索板与理智的开发约定
 
-**目标设计，尚未接入试玩。** 现有样例仍以点击挂证为准。后续交互遵循[线索板与理智](GameplayLoop.md#线索板与理智)和[架构中的匹配流程](ArchitecturePlan.md#线索理智和信任)。
+**已接入试玩。** 规则与试行参数见[试玩指南](Prototype.md)。[目标设计](GameplayLoop.md#线索板与理智)还包含未制作的扩展。
 
-- **正确归属才恢复理智。** 上方为已知嫌疑人和已知标签，下方为候选线索。松手到人物卡时才提交。模型核对归属，建议按本轮同一线索首次正确匹配发放。现有 `Pin` 可反复撤销，不能直接用它发奖。`Supports`、`bTarget` 与标签可见性分别处理，界面不能预告答案。
-- **风险由模型计算。** 理智过低时提高多种事件选项的失败率。`DT_Events.Chance` 继续表示事件出现率。提交前只预览，提交后固定判定结果。播放演绎不参与抽签。
-- **维修时可看错读数。** 极低理智时模型将实际电压转换为玩家可见读数。View 只画量表。调压、失衡与停电计时使用真实电压。重复打开界面、读档或跳过演绎不刷新偏差。
+- **开局。** 控制器 `ChooseDuration` 选择班次，`BeginShift` 启动一道限时题，`AnswerQuiz` 提交从 0 开始的答案。超时或跳过传 `INDEX_NONE`。模型按 `FShiftOpening` 结算一次，奖品直接进库存。进入密室才开始计时与存档。快玩取 `EndHour`，全天为 24，续局恢复存档中的模式。
+- **线索板。** [ClueBoard](../Source/EmptyProject/View/ClueBoard.cpp) 只显示已知人物、标签和线索。拖动开始记录版本，释放时提交 `Pin / 人物 ID / 线索 ID`，也可依次点选。模型只在提交时检查 `MatchPersonIds`。同一线索同时只能挂给一个人，重复提交同一对可撤下。可撤下的 `Pins` 和本轮已奖励的 `MatchedClues` 分开保存。`Supports` 用于印证，`bTarget` 用于举报。
+- **事件。** `DT_Events.Chance` 控制出现率。`DT_EventOptions.bSanityRisk` 启用选项失败率。预览按当前理智显示概率，确认前可返回整理线索。正式提交按种子、小时和选项行名独立判定。失败仍消耗时间和成本，已承诺的补件照常送达。免费退出不能有风险或依赖供电。
+- **调压。** 控制器 `SelectLine(0..2)` 和 `AdjustVoltage(bRaise)` 提交 `AdjustVoltage / Line1..Line3 / Raise 或 Lower`。[ShiftPower](../Source/EmptyProject/Model/ShiftPower.cpp) 持有真实偏移，跨时先按刚度过的一小时扣黑暗损耗，再判断旧失衡是否跳闸，最后生成新波动。首次跨时至少一路失衡。三路调好即复电。
+- **读数。** [PowerPanel](../Source/EmptyProject/View/PowerPanel.cpp) 只读快照 `Power`。极低理智时固定一路偏一格，总警报始终可信。真值随局保存，读数在结算、调试与续局后重建。演绎和重绘无权修改它们。
 
 ## 后续顺序
 
-以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。先做线索拖放匹配、理智判定、正式演绎样例、密室机位与电箱，再接抢答、全天调查和多周目。热更新素材不能改变玩法结算。
+以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。继续补正式演绎样例、密室机位、特殊电路故障与应急道具，再扩展抢答赛、全天调查和多周目。热更新素材不能改变玩法结算。
 
 Web 配置器与 `data` 分支属于后续设想。当前只维护 UE 内的一份配置。具体规则和测试回查[策划案 §4、§8、§10、§13、§15 与附录 A](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)。

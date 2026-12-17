@@ -42,14 +42,32 @@ struct FCase
         auto* Result = Cast<UOfficeSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
         if (!Result || !M.Compatible(Result->Run)) return false;
         M.Run = Result->Run;
+        M.RefreshPower();
         M.Archive = Result->Archive;
         return true;
+    }
+    void RestorePower()
+    {
+        const auto& Meter = M.View().Power;
+        const auto& Rules = M.Data->Power;
+        const FName Lines[] = {"Line1", "Line2", "Line3"};
+        if (!Test.TestTrue(TEXT("three clear gauges"), Meter.Volts.Num() == 3 && !Meter.bDistorted)) return;
+        for (int32 Line = 0; Line < 3; ++Line)
+        {
+            const int32 Steps = (Meter.Volts[Line] - Rules.NominalVolts) / Rules.StepVolts;
+            for (int32 N = FMath::Abs(Steps); N > 1; --N)
+                Do("AdjustVoltage", Lines[Line], Steps > 0 ? "Lower" : "Raise");
+        }
+        Test.TestTrue(TEXT("terminal online"), !Meter.bBlackout && !Meter.bWarning);
     }
     void Morning()
     {
         Do("OpenBag");
+        Do("Pin","Elena","Ticket");
         Do("Verify","Elena");
-        Do("Wait"); Do("Wait"); Do("Wait");
+        Do("Wait"); Do("Wait");
+        RestorePower();
+        Do("Wait");
     }
 };
 }
@@ -107,7 +125,8 @@ bool FOfficeInvestigation::RunTest(const FString&)
     C.Do("Hear","Elena");
     TestFalse(TEXT("one voice"),M.Execute(C.Q("Hear","Aaron")).bAccepted);
     C.Do("Deep","Elena");
-    TestTrue(TEXT("resonance cost only"),S.Hour==1 && S.Vitals.Satiety==16 && S.Vitals.Water==30 && S.Vitals.Sanity==60);
+    TestTrue(TEXT("resonance cost only"),S.Hour==1 && S.Vitals.Satiety==16 && S.Vitals.Water==30 &&
+        S.Vitals.Sanity==M.Data->Initial.Sanity-20);
     TestFalse(TEXT("subjective note is not proof"),M.Execute(C.Q("Pin","Elena","Voice")).bAccepted);
     C.Do("Fetch","Elena");
     TestTrue(TEXT("resume after payout"),C.Reload());
@@ -137,6 +156,7 @@ bool FOfficeBoundary::RunTest(const FString&)
     auto& S=M.Run.State;
     C.Do("OpenBag");
     C.Do("Wait"); C.Do("Wait");
+    C.RestorePower();
     S.Vitals.Water=12;
     TestEqual(TEXT("low water search preview"),M.Preview(C.Q("Search","Elena")).Hours,1);
     C.Do("Search","Elena");
@@ -172,11 +192,15 @@ bool FOfficeBoundary::RunTest(const FString&)
     C.Do("OpenBag");
     C.Do("Use","Bottle"); C.Do("Use","Bottle");
     TestFalse(TEXT("inventory cannot go negative"),M.Execute(C.Q("Use","Bottle")).bAccepted);
-    C.Do("Pin","Aaron","Ticket");
+    C.Do("Verify","Aaron");
+    C.Do("Wait");
+    C.Do("Pin","Aaron","Log23");
     C.Do("Report","Aaron");
     TestEqual(TEXT("mistake penalty"),S.Vitals.Trust,25);
+    C.RestorePower();
+    S.Vitals.Trust=M.Data->Initial.Trust;
+    TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear","Elena")).Allowed());
     S.Vitals.Satiety=8;
-    S.bRosterOpen=true;
     TestFalse(TEXT("resonance cannot pay last point"),M.Execute(C.Q("Hear","Elena")).bAccepted);
     ++LongCase->RulesVersion;
     TestFalse(TEXT("mismatched save version"),M.Compatible(M.Run));
@@ -218,6 +242,69 @@ bool FOfficeBoundary::RunTest(const FString&)
     TestTrue(TEXT("restored rules"),LongCase->CheckRules().IsEmpty());
     LongCase->BagClue="Missing";
     TestTrue(TEXT("bad link detected"),LongCase->CheckRules().Num()>0);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOfficeBoardRisk,"Survivor.Model.BoardAndRisk",EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::ProductFilter)
+bool FOfficeBoardRisk::RunTest(const FString&)
+{
+    ShiftTest::FCase C(*this);
+    if (!C.Setup(EShiftMemory::Worker)) return false;
+    auto& M = C.M;
+    const auto& S = M.View();
+    C.Do("OpenBag");
+    const int32 Start = S.Vitals.Sanity;
+    const auto Stale = C.Q("Pin","Elena","Ticket");
+    TestTrue(TEXT("no answer leaked on preview"),M.Preview(C.Q("Pin","Aaron","Ticket")).Allowed() && M.Preview(Stale).Allowed());
+    C.Do("Pin","Aaron","Ticket");
+    TestTrue(TEXT("miss leaves ticket available"),S.Pins.IsEmpty() && S.MatchedClues.IsEmpty() && S.Vitals.Sanity==Start);
+    TestFalse(TEXT("reject drag from stale board"),M.Execute(Stale).bAccepted);
+    auto Match = M.Execute(C.Q("Pin","Elena","Ticket"));
+    TestTrue(TEXT("first match fact"),Match.Facts.Num()==2 && Match.Facts[1].Type==EShiftFact::ClueMatched &&
+        Match.Facts[1].Id=="Ticket" && Match.Facts[1].Subject=="Elena" && Match.Facts[1].SanityGained==M.Data->MatchSanity);
+    C.Do("Pin","Elena","Ticket");
+    TestTrue(TEXT("detached reward persists"),C.Reload() && S.Pins.IsEmpty() && S.MatchedClues.Contains("Ticket"));
+    C.Do("Pin","Elena","Ticket");
+    TestTrue(TEXT("no farming"),S.Hour==0 && S.Vitals.Sanity==Start+M.Data->MatchSanity);
+    auto Invalid = M.Run;
+    Invalid.State.Pins[0].Person = "Aaron";
+    TestFalse(TEXT("invalid saved association rejected"),M.Compatible(Invalid));
+    TestFalse(TEXT("unknown line denied"),M.Preview(C.Q("AdjustVoltage","Line4","Raise")).Allowed());
+
+    M.Start(EShiftMemory::Worker,240011);
+    C.Do("OpenBag");
+    C.Do("Wait");
+    C.Do("Wait");
+    TestTrue(TEXT("trip does not charge retroactive darkness"),S.Power.bBlackout && S.Vitals.Sanity==Start);
+    TestFalse(TEXT("offline at model boundary"),M.Preview(C.Q("Verify","Elena")).Allowed());
+    const auto After = M.Preview(C.Q("Wait")).After;
+    C.Do("Wait");
+    TestTrue(TEXT("one dark hour matches preview"),S.Vitals.Sanity==Start-M.Data->Power.DarkSanityCost &&
+        After.Sanity==S.Vitals.Sanity && S.Power.bDistorted);
+    const auto Volts = S.Power.Volts;
+    TestTrue(TEXT("power and distortion survive save"),C.Reload() && S.Power.Volts==Volts && S.Power.bBlackout);
+    TestTrue(TEXT("free exit has no risk"),M.Preview(C.Q("Leave","Leave")).FailPercent==0);
+    auto Risk = [&](){return M.Preview(C.Q("TakeSheet","TakeSheet")).FailPercent;};
+    TestTrue(TEXT("critical risk stable on preview"),Risk()==M.Data->CriticalFailPercent && Risk()==M.Data->CriticalFailPercent);
+    const auto Before = M.Run;
+    C.Do("Pin","Elena","Ticket");
+    TestTrue(TEXT("recover clear gauges while power still out"),!S.Power.bDistorted && S.Power.bBlackout && Risk()==M.Data->LowFailPercent);
+    C.Do("Pin","Elena","Gate");
+    TestTrue(TEXT("recovered before choosing"),S.Hour==3 && Risk()==0 && !S.ActiveEvent.IsNone());
+    C.RestorePower();
+    C.Do("TakeSheet","TakeSheet");
+    TestTrue(TEXT("successful option includes callback"),S.Evidence.Contains("Third") && !S.Promises.IsEmpty());
+
+    auto* Forced = DuplicateObject<UShiftSettings>(M.Data,GetTransientPackage());
+    Forced->CriticalFailPercent=100;
+    M.Data=Forced;
+    M.Run=Before;
+    const auto Request = C.Q("TakeSheet","TakeSheet");
+    const auto Failure = M.Execute(Request);
+    TestTrue(TEXT("failure spends hour without reward or callback"),Failure.bAccepted && S.Hour==4 &&
+        S.ActiveEvent.IsNone() && !S.Evidence.Contains("Third") && S.Evidence.Contains("Boots") && S.Promises.IsEmpty() &&
+        Failure.Facts.ContainsByPredicate([](const FShiftFact& F){return F.Type==EShiftFact::ChoiceFailed && F.Id=="TakeSheet";}));
+    TestTrue(TEXT("failure is final"),!M.Execute(Request).bAccepted && C.Reload() && !S.Evidence.Contains("Third"));
     return true;
 }
 

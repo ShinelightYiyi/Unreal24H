@@ -44,6 +44,9 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Screen = EDeskStation::Home;
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Hover = EDeskStation::Desk;
     UPROPERTY(BlueprintReadOnly, Category="Office") FName SelectedPerson;
+    UPROPERTY(BlueprintReadOnly, Category="Office") int32 SelectedLine = 0;
+    UFUNCTION(BlueprintCallable, Category="Office") void SelectLine(int32 Line);
+    UFUNCTION(BlueprintCallable, Category="Office") void AdjustVoltage(bool bRaise);
     UPROPERTY(BlueprintReadOnly, Category="Office") FString Feedback;
     UPROPERTY(BlueprintReadOnly, Category="Office") int32 NewRecords = 0;
     UPROPERTY(BlueprintReadOnly, Category="Office") bool bConfirm = false;
@@ -58,6 +61,11 @@ public:
     UFUNCTION(BlueprintCallable, Category="Office") void RetrySave();
     UFUNCTION(BlueprintCallable, Category="Office") void OpenStation(EDeskStation Station);
     UFUNCTION(BlueprintCallable, Category="Office") void SelectPerson(FName Person);
+    UPROPERTY(BlueprintReadOnly, Category="Office") bool bFullDay = false;
+    UPROPERTY(BlueprintReadOnly, Category="Office") bool bInStudio = false;
+    UFUNCTION(BlueprintCallable, Category="Office") void ChooseDuration(bool bSurvival);
+    UFUNCTION(BlueprintPure, Category="Office") int32 QuizSecondsLeft() const;
+    UFUNCTION(BlueprintCallable, Category="Office") void AnswerQuiz(int32 Index);
     UFUNCTION(BlueprintCallable, Category="Office") void BeginShift(EShiftMemory Memory);
     UFUNCTION(BlueprintCallable, Category="Office") void ContinueShift();
     UFUNCTION(BlueprintCallable, Category="Office") void Submit(FDeskRequest Request);
@@ -76,6 +84,9 @@ private:
     UPROPERTY() TArray<TObjectPtr<AOfficeFixture>> Props;
     EDeskStation Previous = EDeskStation::Desk;
     bool bStarted = false;
+    EShiftMemory StartingMemory = EShiftMemory::None;
+    double QuizDeadline = 0;
+    void StartOffice(int32 Answer);
     void Changed();
     void Enter(const FShiftResult* Opening = nullptr);
     void Commit(FDeskRequest Request);

@@ -36,7 +36,7 @@ bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fra
 }
 
 // Inject into this offscreen Slate window only. No OS cursor movement or global key injection.
-bool Click(AOfficeController* P, FVector2D Fraction)
+bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo = {})
 {
     auto* G = P->GetWorld()->GetGameViewport();
     auto Window = G->GetWindow();
@@ -54,6 +54,18 @@ bool Click(AOfficeController* P, FVector2D Fraction)
     SlateApp.RoutePointerMoveEvent(Path, Mouse(EKeys::Invalid), false);
     Buttons.Add(EKeys::LeftMouseButton);
     SlateApp.RoutePointerDownEvent(Path,Mouse(EKeys::LeftMouseButton));
+    if (DragTo.IsSet())
+    {
+        const FVector2D Start = Point;
+        const FVector2D Target = Geometry.LocalToAbsolute(DragTo.GetValue() * FVector2D(Geometry.GetLocalSize()));
+        for (int32 I = 1; I <= 10; ++I)
+        {
+            const FVector2D Previous = Point;
+            Point = FMath::Lerp(Start,Target,I / 10.0);
+            Path = SlateApp.LocateWindowUnderMouse(Point,Windows,false);
+            SlateApp.RoutePointerMoveEvent(Path,FPointerEvent(0,Point,Previous,Buttons,EKeys::Invalid,0,FModifierKeysState()),false);
+        }
+    }
     Buttons.Reset();
     SlateApp.RoutePointerUpEvent(Path,Mouse(EKeys::LeftMouseButton));
     return true;
@@ -89,11 +101,35 @@ public:
         switch (Step++)
         {
         case 0: Shot(TEXT("Start.png")); break;
-        case 1: P->RestartTest(); break;
+        case 1:
+            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
+            {
+                P->ChooseDuration(true);
+                Test->TestTrue(TEXT("select survival"),P->bFullDay);
+                P->ChooseDuration(false);
+                P->BeginShift(EShiftMemory::None);
+                Test->TestTrue(TEXT("independent opening clock"),P->bInStudio && P->QuizSecondsLeft()>0 && !P->Session->HasRun());
+            }
+            else P->RestartTest();
+            break;
         case 2:
-            Shot(TEXT("Desk.png"));
+            if (P->bInStudio) Shot(TEXT("Studio.png"));
             break;
         case 3:
+            if (P->bInStudio)
+            {
+                const auto& Quiz = P->Session->Settings()->Quiz;
+                Click(P,{.19,.53});
+                Test->TestFalse(TEXT("answer by clicking second option"),P->bInStudio);
+                P->AnswerQuiz(Quiz.CorrectIndex);
+                Test->TestTrue(TEXT("prize exactly once before hour zero"), S.Hour == 0 && !P->bInStudio &&
+                    S.Stock.FindRef(Quiz.Prize)==P->Session->Settings()->Item(Quiz.Prize)->Initial+1);
+            }
+            break;
+        case 4:
+            Shot(TEXT("Desk.png"));
+            break;
+        case 5:
         {
             if (!P->Session->IsSandbox()) { Test->AddError(TEXT("No test isolation")); return true; }
             const auto Before = S.CommitNo;
@@ -112,26 +148,98 @@ public:
             Test->TestEqual(TEXT("clock inspection is free"),S.Hour,0);
             break;
         }
-        case 4:
+        case 6:
             if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
             {
-                Click(P,{.77,.93});
+                Click(P,{.68,.93});
                 Test->TestTrue(TEXT("click supplies in footer"),P->Screen==K::Supplies);
             }
-            P->OpenStation(K::Supplies); Submit("OpenBag"); P->OpenStation(K::Terminal); break;
-        case 5: Shot(TEXT("Terminal.png")); Submit("Verify","Elena"); Submit("Wait"); break;
-        case 6: Test->TestTrue(TEXT("roster"), S.bRosterOpen); P->OpenStation(K::Board); break;
-        case 7: Shot(TEXT("Board.png")); break;
-        case 8: Submit("Pin","Elena","Gate"); Submit("Wait"); Submit("Wait"); break;
-        case 9:
+            P->OpenStation(K::Supplies); Submit("OpenBag"); P->OpenStation(K::Board); break;
+        case 7:
+            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
+            {
+                const auto Before = S.CommitNo;
+                Click(P,{268./1600,605./900});
+                Test->TestEqual(TEXT("selection is free"),S.CommitNo,Before);
+                Click(P,{1155./1600,283./900});
+                Test->TestTrue(TEXT("click fallback rejects wrong person without losing clue"),
+                    S.CommitNo==Before+1 && S.MatchedClues.IsEmpty() && S.Pins.IsEmpty() && S.Hour==0);
+            }
+            P->OpenStation(K::Terminal);
+            break;
+        case 8: Shot(TEXT("Terminal.png")); Submit("Verify","Elena"); Submit("Wait"); break;
+        case 9: Test->TestTrue(TEXT("roster"), S.bRosterOpen); P->OpenStation(K::Board); break;
+        case 10: Shot(TEXT("Board.png")); break;
+        case 11:
+        {
+            const int32 Before = S.Vitals.Sanity;
+            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
+            {
+                Test->TestTrue(TEXT("drag ticket from tray to first suspect"),
+                    Click(P,{268./1600,605./900},FVector2D(268./1600,283./900)));
+            }
+            else Submit("Pin","Elena","Ticket");
+            Test->TestTrue(TEXT("drag restores sanity once"), S.Pinned("Elena","Ticket") &&
+                S.Vitals.Sanity == Before + P->Session->Settings()->MatchSanity && S.Hour == 1);
+            Shot(TEXT("Matched.png"));
+            break;
+        }
+        case 12:
+            Test->TestTrue(TEXT("first fluctuation gives one hour of warning"),S.Power.bWarning && !S.Power.bBlackout);
+            P->OpenStation(K::Power);
+            break;
+        case 13: Shot(TEXT("Power.png")); break;
+        case 14:
+            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
+            {
+                Click(P,{360./1600,475./900});
+                Test->TestEqual(TEXT("select line 2"),P->SelectedLine,1);
+            }
+            else P->SelectLine(1);
+            break;
+        case 15:
+        {
+            const int32 Old = S.Power.Volts[1];
+            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks"))) Click(P,{624./1600,383./900});
+            else P->AdjustVoltage(true);
+            Test->TestTrue(TEXT("button adjusts one line immediately"),S.Hour == 1 &&
+                S.Power.Volts[1] == Old + P->Session->Settings()->Power.StepVolts);
+            P->AdjustVoltage(false);
+            Submit("Wait");
+            break;
+        }
+        case 16:
+            Test->TestTrue(TEXT("dark at 02:00"),S.Power.bBlackout && S.Hour == 2);
+            Shot(TEXT("Blackout.png"));
+            break;
+        case 17: P->OpenStation(K::Terminal); break;
+        case 18: Shot(TEXT("Offline.png")); break;
+        case 19: Submit("Wait"); break;
+        case 20:
             Test->TestTrue(TEXT("sample event is at the configured printer"), S.Hour == 3 &&
                 S.ActiveEvent == "EVT_PRINT_03" && P->Screen == K::Printer);
             Shot(TEXT("Printer.png"));
             break;
-        case 10: Submit("CallDuty","CallDuty"); break;
-        case 11: Test->TestTrue(TEXT("callback"),S.Evidence.Contains("Roster")); P->OpenStation(K::Phone); Submit("Report","Elena"); break;
-        case 12: Test->TestEqual(TEXT("receipt"),S.CorrectReports(),1); Submit("Wait"); break;
-        case 13: Test->TestTrue(TEXT("end"),S.bEnded); Shot(TEXT("Summary.png")); break;
+        case 21:
+        {
+            P->OpenStation(K::Board);
+            Submit("Pin","Elena","Gate");
+            P->OpenStation(K::Power);
+            const auto& Rules = P->Session->Settings()->Power;
+            for (int32 I=0; I<3; ++I)
+            {
+                P->SelectLine(I);
+                for (int32 N=0; N<3 && FMath::Abs(S.Power.Volts[I]-Rules.NominalVolts)>Rules.StepVolts; ++N)
+                    P->AdjustVoltage(S.Power.Volts[I]<Rules.NominalVolts);
+            }
+            Test->TestTrue(TEXT("restore power while event pending"),!S.Power.bBlackout && S.Hour==3 && !S.ActiveEvent.IsNone());
+            P->OpenStation(K::Printer);
+            break;
+        }
+        case 22: Submit("CallDuty","CallDuty"); break;
+        case 23: Test->TestTrue(TEXT("callback"),S.Evidence.Contains("Roster")); P->OpenStation(K::Phone); Submit("Report","Elena"); break;
+        case 24: Test->TestEqual(TEXT("receipt"),S.CorrectReports(),1); Submit("Wait"); break;
+        case 25: Test->TestTrue(TEXT("end"),S.bEnded); Shot(TEXT("Summary.png")); break;
         default: P->ReturnHome(); return true;
         }
         return false;

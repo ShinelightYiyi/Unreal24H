@@ -6,6 +6,12 @@
 #include "GameFramework/SaveGame.h"
 #include "ShiftModel.generated.h"
 
+struct FShiftOpening
+{
+    bool bFullDay = false;
+    int32 Answer = INDEX_NONE;
+};
+
 USTRUCT(BlueprintType)
 struct FDeskRequest
 {
@@ -26,6 +32,7 @@ struct FDeskOffer
     UPROPERTY(BlueprintReadOnly) FShiftVitals Cost;
     UPROPERTY(BlueprintReadOnly) FShiftVitals After;
     UPROPERTY(BlueprintReadOnly) FString Warning;
+    UPROPERTY(BlueprintReadOnly) int32 FailPercent = 0;
     UPROPERTY(BlueprintReadOnly) int32 FinishHour = 0;
     bool Allowed() const { return Reason.IsEmpty(); }
 };
@@ -47,12 +54,15 @@ struct FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) int32 CommitNo = 0;
     UPROPERTY(BlueprintReadOnly) int32 Hour = 0;
     UPROPERTY(BlueprintReadOnly) int32 EndHour = 0;
+    UPROPERTY(BlueprintReadOnly) bool bFullDay = false;
     UPROPERTY(BlueprintReadOnly) EShiftMemory Memory = EShiftMemory::None;
     UPROPERTY(BlueprintReadOnly) FShiftVitals Vitals;
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> Stock;
     UPROPERTY(BlueprintReadOnly) TArray<FName> People;
     UPROPERTY(BlueprintReadOnly) TArray<FName> Evidence;
     UPROPERTY(BlueprintReadOnly) TArray<FDeskPin> Pins;
+    UPROPERTY(BlueprintReadOnly) TArray<FName> MatchedClues;
+    UPROPERTY(Transient, BlueprintReadOnly) FPowerReadout Power;
     UPROPERTY(BlueprintReadOnly) TMap<FName, bool> Reports;
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> Depth;
     UPROPERTY(BlueprintReadOnly) TArray<FString> Journal;
@@ -91,6 +101,7 @@ struct FShiftRun
 {
     GENERATED_BODY()
     UPROPERTY() FOfficeSnapshot State;
+    UPROPERTY() FShiftPower Grid;
     UPROPERTY() int32 RulesVersion = 0;
     UPROPERTY() int32 Seed = 0;
     UPROPERTY() FName HeardThisHour;
@@ -129,21 +140,23 @@ public:
     FShiftRun Run;
     FShiftArchive Archive;
     const FOfficeSnapshot& View() const { return Run.State; }
-    FShiftResult Start(EShiftMemory Memory, int32 Seed);
+    FShiftResult Start(EShiftMemory Memory, int32 Seed, FShiftOpening Options = {});
     FDeskOffer Preview(const FDeskRequest& Request) const;
     FShiftResult Execute(const FDeskRequest& Request);
+    void RefreshPower();
     bool Compatible(const FShiftRun& Candidate) const;
     bool Compatible(const FShiftArchive& Candidate) const;
 #if !UE_BUILD_SHIPPING
     void DebugTrigger(FName Id);
 #endif
 private:
+    FShiftVitals HourlyCost() const;
     void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
     void Step(FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);
     void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);
-    void Resolve(FShiftResult& Out);
+    FString Resolve(FShiftResult& Out);
     void RefreshPromises();
     void Trigger(FName Id, FShiftResult& Out);
     void Arrive(FShiftResult& Out);

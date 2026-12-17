@@ -5,21 +5,21 @@
 | 需要做什么 | 对应入口 |
 | --- | --- |
 | 回查每次开发的改动、验证和对应版本 | [开发日志](DevelopmentLog.md) · 开发结束后随代码自动提交到本地 Git |
-| 查看人物标签、拖放线索、理智风险与电压误读 | [最新线索板设计](GameplayLoop.md#线索板与理智) · [开发约定](DevelopmentFramework.md#线索板与理智的开发约定) · 待实现 |
-| 查看最新密室设计、资源与事件循环 | [06 · 密室版玩法与资源循环](GameplayLoop.md) · 现有地图为六小时样例 |
-| 评审密室版 MVC 重构顺序、演绎与验收 | [07 · 底层架构与开发计划](ArchitecturePlan.md) · [关系图](Architecture.svg) · 已实现阶段 0、1 和部分阶段 2 接口 |
+| 查看人物标签、拖放线索、理智风险与电压误读 | [最新线索板设计](GameplayLoop.md#线索板与理智) · [开发约定](DevelopmentFramework.md#线索板与理智的开发约定) · 已接入试玩 |
+| 查看最新密室设计、资源与事件循环 | [06 · 密室版玩法与资源循环](GameplayLoop.md) · 六小时快玩与全天生存共用同一案件 |
+| 评审密室版 MVC 重构顺序、演绎与验收 | [07 · 底层架构与开发计划](ArchitecturePlan.md) · [关系图](Architecture.svg) · 分阶段目标，实施情况以开发框架为准 |
 | 理解前两轮为什么不同 | [01 · 玩法与故事](GameDesign.md) |
 | 布置办公室、选镜头和找实机图 | [02 · 美术与交互参考](ArtDirection.md) |
 | 设计 C++、蓝图与配置的边界 | [03 · 开发框架与验收](DevelopmentFramework.md) |
 | 优化底层架构或为交互插入切景、动画、特效 | [可配置演绎](DevelopmentFramework.md#可配置演绎) · 已有蓝图入口与自动化，正式演绎内容待制作 |
-| 直接试玩、调表、换镜头或换界面 | [04 · 办公室原型使用指南](Prototype.md) |
+| 直接试玩、调表、换镜头或换界面 | [04 · 密室试玩指南](Prototype.md) |
 | 对照《心灵杀手 2》制作灯光、材质和心理特效 | [05 · 美术制作方案](ArtProduction.md) · [24 张实机参考与灯位](ArtBoard.html) |
 
 日常开发按任务只打开对应的一份。详细数值回查[策划案 v0.9](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)，操作节奏可对照[文字试玩 05](https://chatgpt.com/space/page_ab672684d7648191a1395e0f2327c09f)。
 
 ## 工程基线
 
-2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**当前内容为六小时办公室样例。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。C++ 反射类型修改后，旧编辑器仍持有旧模块。退出该工程的编辑器后运行 [Test-Prototype.ps1](../Tools/Test-Prototype.ps1) 重新构建并验证，再打开工程。
+2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**当前支持六小时快玩和 24 小时生存。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。C++ 反射类型修改后，旧编辑器仍持有旧模块。退出该工程的编辑器后运行 [Test-Prototype.ps1](../Tools/Test-Prototype.ps1) 重新构建并验证，再打开工程。
 
 | 位置 | 核验结果 |
 | --- | --- |
@@ -37,7 +37,7 @@
 | 本仓库 `EmptyProject.uproject` | UBT 报告 `Win64 VALID 10.0.26100.0` 和 `buildable: True`，Turnkey 报告 `Status=Valid`、`Sdk_HasBestVersion`。安装前打开的编辑器日志可能保留旧结果。 |
 | 独立测试工程 `SurvivalProbe` | 继承相同的项目插件声明。UBT 选用 MSVC **14.44.35230**，Win64 Development Editor 和 Game 均生成反射代码、编译并链接成功，已清理主要构建产物。 |
 | 本工程编译 | `EmptyProjectEditor` 和 `EmptyProject` 均已通过 Win64 Development 编译链接。引擎 Fab 插件未声明 ToolsetRegistry 依赖的警告未阻塞构建。未烘焙或打包发行版。 |
-| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。通过 [自动化脚本](../Tools/Test-Prototype.ps1) 验证 5 组模型与存档测试及 1 组真实地图交互测试。 |
+| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。目前通过[自动化脚本](../Tools/Test-Prototype.ps1)验证 13 组模型、存档、演绎和地图交互测试。 |
 
 在仓库根目录用 PowerShell 复查 SDK。以输出里的 `Win64 VALID` 为准。
 
@@ -66,6 +66,6 @@ Codex 通过[项目配置](../.codex/config.toml)使用 `unreal`，本机地址�
 
 ## 当前范围
 
-**2026-12-17 更新。** 单一运行时模块已接入统一结算、每项行动即时或一小时、独立机位与事件入口、交替存档和可配置演绎。详见[当前接口与测试](DevelopmentFramework.md)。原工程 Game 构建通过，等同源码与内容的隔离副本 Editor 构建及十组测试通过。旧 `Survivor_Office_01` 存档保留，不自动迁移。新局使用 `Survivor_Office_02` 和 `Survivor_Office_02_B`。未修改现有地图或资产。
+**2026-12-17 更新。** [密室试玩](Prototype.md)在原办公室地图接入单题抢答、人物标签和拖放匹配、理智风险、三路电压及停复电。保留统一结算、演绎与双槽存档。新局写入 `Survivor_Office_03` 和 `Survivor_Office_03_B`，01、02 旧档保留且不自动迁移。案件集中在前六小时，正式演播室、独立门口和沙发机位、应急道具与后半天叙事待制作。详见[当前接口与测试](DevelopmentFramework.md)。
 
-[阶段 A](DevelopmentFramework.md#阶段-a) 已有 00:00 到 06:00 的单案件试玩。对照三个开局选项，检查 03:00 取纸与接电话的取舍、04:00 补件和 06:00 回访。时钟支持 24:00，演播室、完整全天内容、局间成长和七种结局仍在后续范围。
+[自动化验证](DevelopmentFramework.md#自动化验证)覆盖抢答、03:00 取纸与来电、04:00 补件、06:00 回访和 24 小时生存。局间成长和七种结局仍在后续范围。

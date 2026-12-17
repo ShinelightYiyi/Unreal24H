@@ -19,8 +19,9 @@ void FShiftModel::RefreshPromises()
     }
 }
 
-void FShiftModel::Resolve(FShiftResult& Out)
+FString FShiftModel::Resolve(FShiftResult& Out)
 {
+    FString Outcome;
     auto& S = Run.State;
     for (int32 I = 0; I < Run.Queue.Num();)
     {
@@ -42,8 +43,11 @@ void FShiftModel::Resolve(FShiftResult& Out)
         }
         Give(D.Clue, Out);
         Note(D.Text, Out);
+        if ((D.Kind == EDeliveryKind::Action || D.Kind == EDeliveryKind::Report) && !D.Text.IsEmpty())
+            Outcome = Out.Feedback;
     }
     RefreshPromises();
+    return Outcome;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -98,7 +102,7 @@ void FShiftModel::Arrive(FShiftResult& Out)
             Held.OriginId = Hit;
             Held.Due = S.Hour + 1;
             Held.Clue = Brief;
-            Held.Text = TEXT("缺件已经补发，见白板。");
+            Held.Text = TEXT("缺件已经补发，见线索板。");
             Held.Promise = FString::Printf(TEXT("%02d:00  缺件补发"),Held.Due);
             Schedule(Held);
         }

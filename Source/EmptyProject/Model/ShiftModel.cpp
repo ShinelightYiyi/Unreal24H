@@ -1,4 +1,39 @@
 #include "Model/ShiftModel.h"
+#include "Misc/Crc.h"
+
+namespace
+{
+int32 RequestedLine(FName Id)
+{
+    if (Id == "Line1") return 0;
+    if (Id == "Line2") return 1;
+    return Id == "Line3" ? 2 : INDEX_NONE;
+}
+
+int32 RequestedStep(FName Id)
+{
+    return Id == "Raise" ? 1 : Id == "Lower" ? -1 : 0;
+}
+
+bool UsesTerminal(EDeskVerb Verb)
+{
+    return Verb == EDeskVerb::Verify || Verb == EDeskVerb::Search || Verb == EDeskVerb::Hypothesis ||
+        Verb == EDeskVerb::Listen || Verb == EDeskVerb::Deepen || Verb == EDeskVerb::Original || Verb == EDeskVerb::Consult;
+}
+}
+
+FShiftVitals FShiftModel::HourlyCost() const
+{
+    auto Cost = Data->HourlyCost;
+    if (Run.Grid.bBlackout) Cost.Sanity += Data->Power.DarkSanityCost;
+    return Cost;
+}
+
+void FShiftModel::RefreshPower()
+{
+    auto& S = Run.State;
+    S.Power = Run.Grid.Read(Run.Seed,S.Hour,S.Vitals.Sanity,Data->Power);
+}
 
 bool FOfficeSnapshot::Pinned(FName P, FName C) const
 {
@@ -38,10 +73,10 @@ void FShiftModel::Roster(FShiftResult& Out)
     if (View().bRosterOpen) return;
     Run.State.bRosterOpen = true;
     for (FName Id : Data->Characters->GetRowNames()) Run.State.People.AddUnique(Id);
-    Note(TEXT("调档完成。两张替班工卡已送达，白板已更新。"), Out);
+    Note(TEXT("调档完成。两张替班工卡已送达，线索板已更新。"), Out);
 }
 
-FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed)
+FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening Options)
 {
     if (!Data || Memory > EShiftMemory::Operator) return {};
     const int32 Next = View().Revision + 1;
@@ -55,12 +90,24 @@ FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed)
     Out.bAccepted = true;
     Out.RunId = S.RunId;
     S.Vitals = Data->Initial;
-    S.EndHour = Data->EndHour;
+    S.bFullDay = Options.bFullDay;
+    S.EndHour = S.bFullDay ? 24 : Data->EndHour;
     S.Memory = Memory;
+    RefreshPower();
     for (FName Id : Data->Items->GetRowNames()) S.Stock.Add(Id, Data->Item(Id)->Initial);
     for (FName Id : Data->Characters->GetRowNames())
         if (Data->Person(Id)->bOnFirstCard) S.People.Add(Id);
-    Note(TEXT("11 号，找出偷换交接记录的人。先拆开补给袋，再到终端核验纸联。"), Out);
+    Note(TEXT("门被反锁了。11 号，撑到交班，查出谁偷换了西门记录并打电话举报。"), Out);
+    const auto& Quiz = Data->Quiz;
+    if (Quiz.Seconds && Quiz.Answers.IsValidIndex(Options.Answer))
+    {
+        if (Options.Answer == Quiz.CorrectIndex)
+        {
+            ++S.Stock.FindChecked(Quiz.Prize);
+            Note(TEXT("抢答正确，获得 ") + Data->Item(Quiz.Prize)->Label + TEXT(" × 1。"),Out);
+        }
+        else Note(TEXT("答错了。正确答案是") + Quiz.Answers[Quiz.CorrectIndex] + TEXT("。保留基础补给。"),Out);
+    }
     Arrive(Out);
     return Out;
 }
@@ -91,15 +138,27 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     O.Cost = A->Cost;
     O.Hours = A->Hours;
     O.FinishHour = S.Hour + O.Hours;
+    const TCHAR* Offline = TEXT("停电，先去配电箱恢复供电");
+    if (Run.Grid.bBlackout && UsesTerminal(V)) return Deny(Offline);
+    if (V == EDeskVerb::AdjustVoltage && !Run.Grid.CanAdjust(RequestedLine(Q.Subject),RequestedStep(Q.Evidence)))
+        return Deny(TEXT("无法调节，请检查线路和调节方向"));
     if (V == EDeskVerb::Option)
     {
         const auto* Event = Data->Event(S.ActiveEvent);
         const auto* C = Data->Choice(Q.Subject);
         if (!C || !Event || !Event->Choices.Contains(Q.Subject) || Q.Action != C->Action)
             return Deny(TEXT("现场已改变"));
+        if (Run.Grid.bBlackout && C->bNeedsPower) return Deny(Offline);
         O.Warning = C->Warning;
+        if (C->bSanityRisk)
+        {
+            O.FailPercent = S.Vitals.Sanity < Data->Power.CriticalSanity ? Data->CriticalFailPercent :
+                S.Vitals.Sanity < Data->LowSanity ? Data->LowFailPercent : 0;
+            if (O.FailPercent)
+                O.Warning += FString::Printf(TEXT("  理智偏低，失败率 %d%%。失败仍消耗时间，拿不到该材料。"),O.FailPercent);
+        }
     }
-    else if (!S.ActiveEvent.IsNone() && V != EDeskVerb::UseItem && V != EDeskVerb::Pin)
+    else if (!S.ActiveEvent.IsNone() && V != EDeskVerb::UseItem && V != EDeskVerb::Pin && V != EDeskVerb::AdjustVoltage)
         return Deny(TEXT("请先处理当前事件"));
     if (A->Memory != EShiftMemory::None && A->Memory != S.Memory)
         return Deny(A->Memory == EShiftMemory::Worker ? TEXT("需要工人回忆") : TEXT("需要终端熟练工"));
@@ -109,7 +168,7 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     if (V == EDeskVerb::OpenBag && S.bBagOpen) return Deny(TEXT("纸袋已打开"));
     if (V == EDeskVerb::UseItem && (!Data->Item(Q.Subject) || S.Stock.FindRef(Q.Subject) <= 0))
         return Deny(TEXT("库存不足"));
-    if (V != EDeskVerb::Wait && V != EDeskVerb::OpenBag && V != EDeskVerb::UseItem && V != EDeskVerb::Option)
+    if (V != EDeskVerb::Wait && V != EDeskVerb::OpenBag && V != EDeskVerb::UseItem && V != EDeskVerb::Option && V != EDeskVerb::AdjustVoltage)
     {
         if (!S.bBagOpen) return Deny(TEXT("先在补给架拆开纸袋"));
         const auto* P = Data->Person(Q.Subject);
@@ -122,13 +181,15 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
             if (V == EDeskVerb::Verify && Run.Verified.Contains(Q.Subject)) return Deny(TEXT("已核验此人纸联"));
             if (V == EDeskVerb::Consult && (!Depth || S.Evidence.Contains(P->LockerClue)))
                 return Deny(TEXT("需先共鸣且未取得原件"));
-            if (V == EDeskVerb::Hypothesis && Sources(Q.Subject, false) == 0) return Deny(TEXT("先在白板挂上材料"));
+            if (V == EDeskVerb::Hypothesis && Sources(Q.Subject, false) == 0) return Deny(TEXT("先在线索板挂上材料"));
             O.Warning = TEXT("下个整点回信，可继续其他行动");
         }
         if (V == EDeskVerb::Pin)
         {
             const auto* C = Data->Clue(Q.Evidence);
             if (!C || !C->bCanPin || !S.Evidence.Contains(Q.Evidence)) return Deny(TEXT("无法作为证据"));
+            if (S.Pins.ContainsByPredicate([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence && Pin.Person != Q.Subject; }))
+                return Deny(TEXT("请先从原人物卡撤下这份线索"));
         }
         if (V == EDeskVerb::Search && S.Evidence.Contains(P->SearchClue)) return Deny(TEXT("该项材料已取得"));
         if (V == EDeskVerb::Report)
@@ -136,7 +197,7 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
             if (S.Reports.Contains(Q.Subject)) return Deny(TEXT("本轮已举报"));
             const int32 Required = S.Vitals.Trust < Data->LowTrust ? 2 : 1;
             if (Sources(Q.Subject, false) < Required)
-                return Deny(Required == 2 ? TEXT("低信任需两份独立原件") : TEXT("需要在白板挂一份原件"));
+                return Deny(Required == 2 ? TEXT("低信任需两份独立原件") : TEXT("需要在线索板挂一份原件"));
             O.Warning = FString::Printf(TEXT("不可撤回。误报信任 %+d，当事人本轮不再受理。"), Data->WrongTrust);
         }
         if (V == EDeskVerb::Listen || V == EDeskVerb::Deepen)
@@ -152,7 +213,14 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     }
     O.After = S.Vitals;
     O.After.Add(O.Cost,-1);
-    if (O.Hours) O.After.Add(Data->HourlyCost,-1);
+    if (O.Hours)
+    {
+        O.After.Add(HourlyCost(),-1);
+        if (Run.Grid.bBlackout)
+            O.Warning += FString::Printf(TEXT("  黑暗中度过一小时，理智 -%d。"),Data->Power.DarkSanityCost);
+        else if (S.Power.bWarning)
+            O.Warning += TEXT("  电压失衡，继续将停电。可以返回先调压。");
+    }
     if (!O.After.Satiety)
         O.Warning = TEXT("警告：本行动将使饱食归零。") + O.Warning;
     return O;
@@ -173,6 +241,7 @@ FShiftResult FShiftModel::Execute(const FDeskRequest& Q)
     Apply(Q, Offer, Out);
     if (Offer.Hours) Step(Out);
     else Resolve(Out);
+    RefreshPower();
     return Out;
 }
 
@@ -193,7 +262,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         for (FName Key : Data->Items->GetRowNames()) S.Stock.FindOrAdd(Key) += Data->Item(Key)->InBag;
         S.bBagOpen = true;
         Give(Data->BagClue, Out);
-        Note(TEXT("纸袋底有张蓝色纸联。去终端选人核验，再拨动时钟。"), Out);
+        Note(TEXT("拿到蓝色纸联。去 3 线索板，按班次和用车情况把纸联拖给对应的人。"), Out);
         break;
     case EDeskVerb::UseItem:
         --S.Stock.FindChecked(Id);
@@ -201,11 +270,44 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         Note(TEXT("使用  /  ") + Data->Item(Id)->Label, Out);
         break;
     case EDeskVerb::Pin:
-        Out.Feedback = TEXT("白板关系已更新。");
+    {
+        const auto& Clue = *Data->Clue(Q.Evidence);
         if (S.Pinned(Id,Q.Evidence))
-            S.Pins.RemoveAll([&](const FDeskPin& Pin){return Pin.Person == Id && Pin.Clue == Q.Evidence;});
-        else S.Pins.Add(FDeskPin{Id,Q.Evidence});
+        {
+            S.Pins.RemoveAll([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence; });
+            Out.Feedback = TEXT("已撤下线索。再次匹配不重复恢复理智。");
+        }
+        else if (!Clue.MatchPersonIds.Contains(Id))
+            Out.Feedback = TEXT("线索与此人不符。再核对标签、工号或时间。");
+        else
+        {
+            S.Pins.Add(FDeskPin{Id,Q.Evidence});
+            if (S.MatchedClues.Contains(Q.Evidence))
+            {
+                Out.Feedback = TEXT("关联已恢复。本轮已领取这条线索的奖励。");
+                break;
+            }
+            S.MatchedClues.Add(Q.Evidence);
+            const int32 Gain = FMath::Min(100-S.Vitals.Sanity,Data->MatchSanity);
+            S.Vitals.Sanity += Gain;
+            Out.Add(EShiftFact::ClueMatched,S.Hour,Q.Evidence,Id).SanityGained = Gain;
+            Note(FString::Printf(TEXT("%s → %s   理智 +%d。关联不代表有罪，去终端核验。"), *Clue.Label,*P->Label,Gain),Out);
+        }
         break;
+    }
+    case EDeskVerb::AdjustVoltage:
+    {
+        const bool bWasOut = Run.Grid.bBlackout;
+        Run.Grid.Adjust(RequestedLine(Id),RequestedStep(Q.Evidence));
+        if (bWasOut && !Run.Grid.bBlackout)
+        {
+            Out.Add(EShiftFact::PowerRestored,S.Hour,Id);
+            Note(TEXT("三路电压已恢复平衡。灯亮了，终端可以使用。"),Out);
+        }
+        else Out.Feedback = FString::Printf(TEXT("%d 号线路   %+d V    /    调压不消耗时间"),
+            RequestedLine(Id)+1,RequestedStep(Q.Evidence)*Data->Power.StepVolts);
+        break;
+    }
     case EDeskVerb::Listen:
     case EDeskVerb::Deepen:
         Run.HeardThisHour = Id;
@@ -227,7 +329,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
             Run.Verified.Add(Id);
             D.bRoster = true;
             D.Clue = P->VerifyClue;
-            D.Text = TEXT("纸联核验已回，去白板比对原件。");
+            D.Text = TEXT("纸联核验已回，去线索板比对原件。");
         }
         else if (A.Verb == EDeskVerb::Consult) D.Clue = P->LockerClue;
         else
@@ -257,6 +359,19 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     {
         const auto& C = *Data->Choice(Id);
         S.ActiveEvent = NAME_None;
+        if (O.FailPercent > 0)
+        {
+            // Stable across reloads and independent of the hourly event and electrical streams.
+            const uint32 Key = HashCombine(uint32(Run.Seed) ^ 0x5249534Bu, uint32(S.Hour));
+            FRandomStream Roll(int32(HashCombine(Key,FCrc::StrCrc32(*Id.ToString()))));
+            if (Roll.RandRange(1,100) <= O.FailPercent)
+            {
+                Out.Add(EShiftFact::ChoiceFailed,S.Hour,Id);
+                D.Text = TEXT("判定失败  /  ") + C.FailureText;
+                Schedule(D);
+                break;
+            }
+        }
         D.Clue = C.GrantClue;
         D.Text = C.Result;
         Schedule(D);
@@ -284,11 +399,24 @@ void FShiftModel::Step(FShiftResult& Out)
     ++S.Hour;
     Out.Add(EShiftFact::HourAdvanced, S.Hour);
     Run.HeardThisHour = NAME_None;
-    S.Vitals.Add(Data->HourlyCost,-1);
+    const bool bInDark = Run.Grid.bBlackout;
+    S.Vitals.Add(HourlyCost(),-1);
+    if (bInDark) Note(FString::Printf(TEXT("黑暗持续一小时，理智 -%d。"),Data->Power.DarkSanityCost),Out);
+    Run.Grid.Advance(Run.Seed,S.Hour,S.Hour < S.EndHour && S.Vitals.Satiety > 0);
+    if (!bInDark && Run.Grid.bBlackout)
+    {
+        Out.Add(EShiftFact::PowerLost,S.Hour);
+        Note(TEXT("电路跳闸，终端离线。检查配电箱，调回安全区即可复电。"),Out);
+    }
     if (!S.Vitals.Satiety) { End(true, Out); return; }
-    Resolve(Out);
+    const FString Outcome = Resolve(Out);
     if (S.Hour == S.EndHour) End(false, Out);
-    else Arrive(Out);
+    else
+    {
+        Arrive(Out);
+        // Prioritize the player's decision over incidental mail arriving in the same hour.
+        if (!Outcome.IsEmpty() && S.ActiveEvent.IsNone()) Out.Feedback = Outcome;
+    }
 }
 
 void FShiftModel::End(bool bDied, FShiftResult& Out)

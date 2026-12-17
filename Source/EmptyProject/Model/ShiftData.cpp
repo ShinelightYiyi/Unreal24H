@@ -53,6 +53,14 @@ TArray<FString> UShiftSettings::CheckRules() const
     if (EndHour < 1 || EndHour > 24 || !Valid(Initial) || !Initial.Satiety || !Valid(HourlyCost)
         || !FMath::IsWithinInclusive(LowTrust,0,100) || !FMath::IsWithinInclusive(DryBelow,0,100))
         Errors.Add(TEXT("请检查终点、资源初值、每小时消耗与阈值"));
+    if (!Power.IsValid() || !FMath::IsWithinInclusive(MatchSanity,0,100) ||
+        !FMath::IsWithinInclusive(LowSanity,Power.CriticalSanity,100) ||
+        !FMath::IsWithinInclusive(LowFailPercent,0,100) || !FMath::IsWithinInclusive(CriticalFailPercent,LowFailPercent,100))
+        Errors.Add(TEXT("检查电压、理智奖励、风险阈值与失败率"));
+    if (Quiz.Seconds < 0 || Quiz.Seconds > 120 || (Quiz.Seconds && (Quiz.Prompt.IsEmpty() ||
+        Quiz.Answers.Num()<2 || !Quiz.Answers.IsValidIndex(Quiz.CorrectIndex) || !Item(Quiz.Prize) ||
+        Quiz.Answers.ContainsByPredicate([](const FString& Answer){ return Answer.IsEmpty(); }))))
+        Errors.Add(TEXT("请检查抢答时间、题目、备选答案、正确选项序号与奖品"));
     if (!Clue(BagClue) || !Item(RewardItem)) Errors.Add(TEXT("基础纸联或奖励物资 ID 无效"));
     for (FName Id : HourlyClues)
         if (!Id.IsNone() && !Clue(Id)) Errors.Add(TEXT("例行材料不存在  ") + Id.ToString());
@@ -75,6 +83,8 @@ TArray<FString> UShiftSettings::CheckRules() const
     {
         const auto& R = *Clue(Id);
         if (R.SourceId.IsNone()) Errors.Add(TEXT("缺少来源  ") + Id.ToString());
+        if (R.bCanPin && R.MatchPersonIds.IsEmpty()) Errors.Add(TEXT("可匹配材料缺少归属  ") + Id.ToString());
+        for (FName P : R.MatchPersonIds) if (!Person(P)) Errors.Add(TEXT("线索归属人物不存在  ") + Id.ToString());
         for (FName P : R.Supports) if (!Person(P)) Errors.Add(TEXT("材料关联人物不存在  ") + Id.ToString());
     }
     TSet<EDeskVerb> Verbs;
@@ -82,6 +92,8 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Actions->GetRowNames())
     {
         const auto& R = *Action(Id);
+        if (Id == "Pin" && (R.Verb != EDeskVerb::Pin || !R.Unrestricted()))
+            Errors.Add(TEXT("线索板需保留免费 Pin 行动"));
         if (!R.HasValidDuration())
             Errors.Add(TEXT("DT_Actions 行动时长无效，等待、搜查和举报固定 1 小时，事件选项可选 0 或 1，其他行动即时  ") + Id.ToString());
         if (!Valid(R.Cost) || R.MinTrust < 0 || R.MinTrust > 100)
@@ -90,12 +102,17 @@ TArray<FString> UShiftSettings::CheckRules() const
         if (R.Verb == EDeskVerb::Wait && R.HasValidDuration() && R.Unrestricted())
             bCanWaitOneHour = true;
     }
+    if (!Action("Pin")) Errors.Add(TEXT("缺少线索板 Pin 行动"));
+    const auto* Voltage = Action("AdjustVoltage");
+    if (!Voltage || Voltage->Verb != EDeskVerb::AdjustVoltage || !Voltage->Unrestricted())
+        Errors.Add(TEXT("需保留免费调压行动 AdjustVoltage"));
     if (!bCanWaitOneHour) Errors.Add(TEXT("需保留一项无需记忆、无额外成本的单小时等待，避免最后一小时无法交班"));
     for (auto V : {EDeskVerb::OpenBag, EDeskVerb::UseItem, EDeskVerb::Pin, EDeskVerb::Verify, EDeskVerb::Report})
         if (!Verbs.Contains(V)) Errors.Add(TEXT("缺少基础行动  ") + StaticEnum<EDeskVerb>()->GetNameStringByValue(int64(V)));
     for (FName Id : Options->GetRowNames())
     {
         const auto& R = *Choice(Id);
+        if (R.bSanityRisk && R.FailureText.IsEmpty()) Errors.Add(TEXT("风险选项缺少失败反馈  ") + Id.ToString());
         if (!Action(R.Action) || Action(R.Action)->Verb != EDeskVerb::Option ||
             (!R.GrantClue.IsNone() && !Clue(R.GrantClue)) ||
             (!R.FollowUp.IsNone() && (!Event(R.FollowUp) || !Event(R.FollowUp)->Choices.IsEmpty()
@@ -116,7 +133,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             const auto* C = Choice(Key);
             if (!C || !Action(C->Action)) { Errors.Add(TEXT("缺少事件选项  ") + Key.ToString()); continue; }
             const auto& A = *Action(C->Action);
-            if (!A.Hours && A.Unrestricted()) bExit = true;
+            if (!A.Hours && A.Unrestricted() && !C->bSanityRisk && !C->bNeedsPower) bExit = true;
             if (!C->FollowUp.IsNone() && int64(R.Hour) + A.Hours > C->FollowHour)
                 Errors.Add(TEXT("回访可能早于完成时间  ") + Key.ToString());
         }
