@@ -1,7 +1,5 @@
 #include "View/OfficeView.h"
 #include "Controller/OfficeController.h"
-#include "Kismet/GameplayStatics.h"
-#include "Sound/SoundBase.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -89,7 +87,7 @@ struct FPage
     {
         const auto* A = D->Action(Key);
         if (!A) return;
-        FDeskRequest Q{Key,Target,Clue,S.Revision};
+        const auto Q = Session->MakeRequest(Key,Target,Clue);
         auto Offer = Session->PreviewAction(Q);
         if (Label.IsEmpty()) Label = A->Label;
         if (!Offer.Allowed()) Label += TEXT("    /    ") + Offer.Reason;
@@ -166,14 +164,26 @@ struct FPage
         const FName Id = PC->SelectedPerson;
         const auto* Person = D->Person(Id);
         const auto* Event = D->Event(S.ActiveEvent);
+        if (Event && Screen == PC->EventStation())
+        {
+            Section(Event->Title);
+            Line(Event->Message);
+            for (FName Key : Event->Choices)
+            {
+                const auto* Opt = D->Choice(Key);
+                Command(Opt->Action,Key);
+                if (!Opt->Warning.IsEmpty()) Line(Opt->Warning,Muted,14);
+            }
+            return;
+        }
         if (Screen == E::Terminal || Screen == E::Board || Screen == E::Phone) Roster();
-        if (Event && Screen != E::Printer && Screen != E::Phone) Link(E::Printer,TEXT("现场待办  /  ") + Event->Title);
+        if (Event) Link(PC->EventStation(),TEXT("现场待办  /  ") + Event->Title);
         switch (Screen)
         {
         case E::Clock:
             Line(Hour(S.Hour) + TEXT("    /    ") + Hour(S.EndHour),Cyan,25);
             Line(TEXT("每小时") + Cost(D->HourlyCost),Muted);
-            if (D->IsDehydrated(S.Vitals.Water)) Line(TEXT("缺水，费力行动额外耗时一小时。"),Rust);
+            if (D->IsDehydrated(S.Vitals.Water)) Line(TEXT("水分偏低，注意补充饮水。"),Rust);
             for (const FString& T : S.Promises) Line(T,Cyan,15);
             Action(V::Wait);
             Section(TEXT("本班记录    /    LATEST"));
@@ -241,19 +251,7 @@ struct FPage
             break;
         case E::Phone:
         case E::Printer:
-            if (Event)
-            {
-                Section(Event->Title);
-                Line(Event->Message);
-                if (S.Remaining) Line(TEXT("当前行动尚未结束，请选择即时回应。"),Amber);
-                for (FName Key : Event->Choices)
-                {
-                    const auto* Opt = D->Choice(Key);
-                    Command(Opt->Action,Key);
-                    if (!Opt->Warning.IsEmpty()) Line(Opt->Warning,Muted,14);
-                }
-            }
-            else if (Screen == E::Printer)
+            if (Screen == E::Printer)
             {
                 Line(TEXT("出纸口安静了。已收到的材料可在白板或笔记本中查阅。"));
                 Link(E::Board,TEXT("查看收到的材料   >"));
@@ -314,6 +312,7 @@ struct FPage
                 +SHorizontalBox::Slot().FillWidth(1)[Text(Title,26,Bone,true)]
                 +SHorizontalBox::Slot().AutoWidth()[Button(Screen == E::Summary ? TEXT("下一轮") : TEXT("返回  ×"),[P]{P->Back();},false,true,14)],16);
             if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
+            if (Session->HasUnsavedChanges()) Row(C,Button(TEXT("重试保存"),[P]{P->RetrySave();},true));
             if (Screen == E::Summary)
             {
                 Line(S.bDead ? TEXT("遗体未归") : S.CorrectReports() ? TEXT("举报已确认") : TEXT("交班时仍有疑点"),Amber,24);
@@ -324,10 +323,13 @@ struct FPage
             }
             else if (Screen == E::Pause)
             {
-                Line(Session->IsSandbox() ? TEXT("调试状态不写入正常存档。") : TEXT("每次确认和跨时后自动保存。"));
+                Line(Session->IsSandbox() ? TEXT("调试状态不写入正常存档。") : TEXT("每次行动结算后自动保存。"));
                 Row(C,Button(TEXT("继续值班"),[P]{P->Back();},true));
                 Row(C,Button(TEXT("返回班次选择"),[P]{P->ReturnHome();}));
-                Row(C,Button(TEXT("退出试玩"),[P]{P->ConsoleCommand(TEXT("quit"));}));
+                Row(C,Button(TEXT("退出试玩"),[P]{
+                    P->RetrySave();
+                    if (!P->Session->HasUnsavedChanges()) P->ConsoleCommand(TEXT("quit"));
+                }));
             }
             else if (Screen == E::Debug) DebugPanel();
             else Work();
@@ -353,7 +355,7 @@ struct FPage
                 for (int32 I=1; I<=7; ++I)
                 {
                     FString Title = FString::Printf(TEXT("  %02d     %s"),I,Places[I]);
-                    if ((I==5 && !S.ActiveEvent.IsNone()) || (I==6 && !S.bBagOpen)) Title += TEXT("   ●");
+                    if (E(I)==PC->EventStation() || (E(I)==E::Supplies && !S.bBagOpen)) Title += TEXT("   ●");
                     if (I==7 && PC->NewRecords) Title += FString::Printf(TEXT("  (%d)"), PC->NewRecords);
                     Nav->AddSlot().FillWidth(1).Padding(2,0)[Button(Title,[P=PC,I]{P->OpenStation(E(I));},Screen == E(I), !PC->bConfirm,17)];
                 }
@@ -365,6 +367,8 @@ struct FPage
                 Row(Notice,SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ColorAndOpacity(Amber)
                     .Text_Lambda([P=PC]{
                         if (P->Screen != E::Desk) return FText::FromString(TEXT("右键返回桌面    /    数字键切换"));
+                        if (!P->HoverZone.IsNone()) return FText::FromString(TEXT("左键切换位置"));
+                        if (P->ActiveZone != "Desk" && P->Hover == E::Desk) return FText::FromString(TEXT("左键查看物件    /    右键返回桌面"));
                         if (P->Hover == E::Desk) return FText::FromString(TEXT("左键查看物件    /    移至边缘转头"));
                         return FText::FromString(FString(TEXT("查看    >    ")) + Places[int32(P->Hover)]);
                     }));
@@ -399,7 +403,6 @@ void UOfficeView::NativeConstruct()
     if (auto* PC = Cast<AOfficeController>(GetOwningPlayer()))
     {
         PC->OnDisplay.AddUniqueDynamic(this,&UOfficeView::Refresh);
-        if (PC->Session) PC->Session->OnHourResolved.AddUniqueDynamic(this,&UOfficeView::HourSound);
     }
     Refresh();
 }
@@ -409,16 +412,8 @@ void UOfficeView::NativeDestruct()
     if (auto* PC = Cast<AOfficeController>(GetOwningPlayer()))
     {
         PC->OnDisplay.RemoveDynamic(this,&UOfficeView::Refresh);
-        if (PC->Session) PC->Session->OnHourResolved.RemoveDynamic(this,&UOfficeView::HourSound);
     }
     Super::NativeDestruct();
-}
-
-void UOfficeView::HourSound(int32 Hour)
-{
-    const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
-    if (Mode && Mode->HourCue && !Mode->HourCue->IsLooping())
-        UGameplayStatics::PlaySound2D(this,Mode->HourCue,.14f,.65f);
 }
 
 void UOfficeView::Refresh()

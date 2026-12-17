@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Model/ShiftData.h"
+#include "Model/ShiftResult.h"
 #include "GameFramework/SaveGame.h"
 #include "ShiftModel.generated.h"
 
@@ -13,6 +14,7 @@ struct FDeskRequest
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Subject;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Evidence;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Revision = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FGuid RunId;
 };
 
 USTRUCT(BlueprintType)
@@ -41,6 +43,8 @@ struct FOfficeSnapshot
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) int32 Revision = 0;
+    UPROPERTY(BlueprintReadOnly) FGuid RunId;
+    UPROPERTY(BlueprintReadOnly) int32 CommitNo = 0;
     UPROPERTY(BlueprintReadOnly) int32 Hour = 0;
     UPROPERTY(BlueprintReadOnly) int32 EndHour = 0;
     UPROPERTY(BlueprintReadOnly) EShiftMemory Memory = EShiftMemory::None;
@@ -57,7 +61,6 @@ struct FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) bool bRosterOpen = false;
     UPROPERTY(BlueprintReadOnly) bool bDead = false;
     UPROPERTY(BlueprintReadOnly) bool bEnded = false;
-    UPROPERTY(BlueprintReadOnly) int32 Remaining = 0;
     UPROPERTY(BlueprintReadOnly) FString PendingConsult;
     UPROPERTY(BlueprintReadOnly) TArray<FString> Promises;
 
@@ -69,15 +72,17 @@ USTRUCT()
 struct FShiftDelivery
 {
     GENERATED_BODY()
+    UPROPERTY() int32 DeliveryId = 0;
+    UPROPERTY() FName OriginId;
+    UPROPERTY() FName Subject;
+    UPROPERTY() EDeliveryKind Kind = EDeliveryKind::Action;
     UPROPERTY() int32 Due = 0;
     UPROPERTY() FName Clue;
     UPROPERTY() FString Text;
-    UPROPERTY() FName Report;
     UPROPERTY() bool bCorrect = false;
     UPROPERTY() int32 TrustChange = 0;
     UPROPERTY() FName Reward;
     UPROPERTY() bool bRoster = false;
-    UPROPERTY() bool bConsult = false;
     UPROPERTY() FString Promise;
 };
 
@@ -92,6 +97,7 @@ struct FShiftRun
     UPROPERTY() TArray<FName> Seen;
     UPROPERTY() TArray<FName> Verified;
     UPROPERTY() TArray<FName> Redeemed;
+    UPROPERTY() int32 NextDeliveryId = 1;
     UPROPERTY() TArray<FShiftDelivery> Queue;
 };
 
@@ -108,6 +114,9 @@ class UOfficeSave : public USaveGame
 {
     GENERATED_BODY()
 public:
+    UPROPERTY() int32 SchemaVersion = 0;
+    UPROPERTY() int64 SaveSerial = 0;
+    UPROPERTY() TSet<FName> ConsumedCues;
     UPROPERTY() FShiftRun Run;
     UPROPERTY() FShiftArchive Archive;
 };
@@ -120,20 +129,25 @@ public:
     FShiftRun Run;
     FShiftArchive Archive;
     const FOfficeSnapshot& View() const { return Run.State; }
-    void Start(EShiftMemory Memory, int32 Seed);
+    FShiftResult Start(EShiftMemory Memory, int32 Seed);
     FDeskOffer Preview(const FDeskRequest& Request) const;
-    bool Accept(const FDeskRequest& Request);
-    bool Step();
-    bool NeedsStep() const;
+    FShiftResult Execute(const FDeskRequest& Request);
     bool Compatible(const FShiftRun& Candidate) const;
-    void Trigger(FName Id);
-    void Note(const FString& Text);
+    bool Compatible(const FShiftArchive& Candidate) const;
+#if !UE_BUILD_SHIPPING
+    void DebugTrigger(FName Id);
+#endif
 private:
-    void Give(FName Id);
-    void Roster();
+    void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
+    void Step(FShiftResult& Out);
+    void Give(FName Id, FShiftResult& Out);
+    void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);
-    void Resolve();
-    void Arrive();
-    void End(bool bDied);
+    void Resolve(FShiftResult& Out);
+    void RefreshPromises();
+    void Trigger(FName Id, FShiftResult& Out);
+    void Arrive(FShiftResult& Out);
+    void End(bool bDied, FShiftResult& Out);
+    void Note(const FString& Text, FShiftResult& Out);
     int32 Sources(FName Person, bool bOnlySupporting) const;
 };

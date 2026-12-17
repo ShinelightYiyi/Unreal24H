@@ -5,6 +5,7 @@
 
 class ACameraActor;
 class APlayerController;
+class USoundBase;
 
 // Tunable in BP_OfficeMode. The physical seat and FOV come from the level camera.
 USTRUCT(BlueprintType)
@@ -25,10 +26,13 @@ class FOfficeCameraView
 {
 public:
     void Begin(APlayerController& Owner, const FOfficeCameraStyle& Settings);
-    void OnClockChanged(APlayerController& Owner);
+    bool FocusZone(APlayerController& Owner, FName Zone);
+    void OnClockChanged(APlayerController& Owner, USoundBase* Cue);
+    void CancelFade(APlayerController& Owner);
     void Update(APlayerController& Owner, float Dt, bool bAtDesk, float TurnAxis, const AActor* Focus);
 private:
     TWeakObjectPtr<ACameraActor> Camera;
+    TWeakObjectPtr<ACameraActor> FixedZone;
     FOfficeCameraStyle Style;
     FVector Seat = FVector::ZeroVector;
     FRotator Forward = FRotator::ZeroRotator;

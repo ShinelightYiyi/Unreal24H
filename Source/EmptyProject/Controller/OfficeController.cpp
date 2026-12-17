@@ -1,5 +1,6 @@
 #include "Controller/OfficeController.h"
 #include "View/OfficeView.h"
+#include "Controller/PresentationDirector.h"
 #include "EngineUtils.h"
 #include "InputKeyEventArgs.h"
 #include "Sound/SoundBase.h"
@@ -12,6 +13,7 @@ AOfficeMode::AOfficeMode()
     PlayerControllerClass = AOfficeController::StaticClass();
     DefaultPawnClass = nullptr;
     InterfaceClass = UOfficeView::StaticClass();
+    EventStations.Add("EVT_PRINT_03", EStation::Printer);
     static ConstructorHelpers::FObjectFinderOptional<USoundBase> Ping(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
     HourCue = Ping.Get();
 }
@@ -29,7 +31,12 @@ void AOfficeController::BeginPlay()
     const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
     if (!Mode) return;
     Session = GetGameInstance()->GetSubsystem<UShiftSession>();
-    Session->Configure(Mode->Settings);
+    Session->BindScene(Mode->Settings);
+    Director = NewObject<UPresentationDirector>(this);
+    Director->Initialize(this,Mode->PresentationCues);
+    Director->WasConsumed.BindUObject(Session.Get(), &UShiftSession::HasConsumedCue);
+    Director->MarkConsumed.BindUObject(Session.Get(), &UShiftSession::ConsumeCue);
+    Director->OnIdle.BindUObject(this, &AOfficeController::OnPresentationIdle);
     for (TActorIterator<AOfficeFixture> It(GetWorld()); It; ++It) Props.Add(*It);
     CameraView.Begin(*this,Mode->CameraStyle);
     SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
@@ -38,53 +45,139 @@ void AOfficeController::BeginPlay()
         Interface = CreateWidget<UUserWidget>(this, Mode->InterfaceClass);
         if (Interface) Interface->AddToViewport();
     }
+    if (Session->HasRun()) Enter();
+    else Changed();
+}
+
+void AOfficeController::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Director)
+    {
+        Director->OnIdle.Unbind();
+        Director->Reset();
+    }
+    if (Interface) Interface->RemoveFromParent();
+    Super::EndPlay(Reason);
+}
+
+bool AOfficeController::IsPresenting() const
+{
+    return Director && Director->IsBlocking();
+}
+
+void AOfficeController::SkipPresentation()
+{
+    if (Director && !bDispatching) Director->Skip();
+}
+
+void AOfficeController::OnPresentationIdle()
+{
+    if (bDispatching) return; // Synchronous clips finish inside a batch.
+    SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+    bShowMouseCursor = true;
     Changed();
 }
 
 void AOfficeController::Changed()
 {
+    if (Interface) Interface->SetVisibility(IsPresenting() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+    if (IsPresenting()) { CameraView.CancelFade(*this); return; }
+    TGuardValue<bool> Guard(bDispatching,true);
     if (Session)
-        for (AOfficeFixture* Prop : Props) if (IsValid(Prop)) Prop->Display(Session->Read());
+    {
+        const auto Target = EventStation();
+        for (AOfficeFixture* Prop : Props)
+            if (IsValid(Prop)) Prop->Display(Session->Read(), Target == Prop->Station);
+    }
     OnDisplay.Broadcast();
 }
 
-void AOfficeController::Enter()
+EStation AOfficeController::EventStation() const
 {
+    if (!Session || Session->Read().ActiveEvent.IsNone()) return EStation::Desk;
+    if (const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>())
+    {
+        const auto Value = Mode->EventStations.FindRef(Session->Read().ActiveEvent);
+        if (Value >= EStation::Clock && Value <= EStation::Notebook) return Value;
+    }
+    return EStation::Notebook;
+}
+
+void AOfficeController::Enter(const FShiftResult* Opening)
+{
+    Director->Reset();
+    CameraView.FocusZone(*this, "Desk");
+    ActiveZone = "Desk";
+    HoverZone = NAME_None;
     bStarted = true;
     NewRecords = 0;
     bConfirm = false;
     const auto& S = Session->Read();
     SelectedPerson = S.People.IsEmpty() ? NAME_None : S.People[0];
-    Screen = S.bEnded ? EStation::Summary : S.ActiveEvent.IsNone() ? EStation::Desk : EStation::Printer;
+    Screen = S.bEnded ? EStation::Summary : EventStation();
     Feedback = S.bBagOpen ? TEXT("本班次已恢复，查看笔记确认待办。") : TEXT("先点击补给架，拆开密封纸袋。");
+    if (Opening)
+    {
+        TGuardValue<bool> Guard(bDispatching,true);
+        Present(*Opening);
+    }
     Changed();
 }
 
 void AOfficeController::BeginShift(EShiftMemory Memory)
 {
-    if (Screen != EStation::Home) return;
-    if (Session->Settings() && Session->Start(Memory,Session->Settings()->Seed)) Enter();
+    if (!CanInteract() || Screen != EStation::Home) return;
+    FShiftResult Opening;
+    if (Session->Settings() && Session->Start(Memory,Session->Settings()->Seed,false,&Opening)) Enter(&Opening);
     else Changed();
 }
 
 void AOfficeController::ContinueShift()
 {
-    if (Screen != EStation::Home) return;
+    if (!CanInteract() || Screen != EStation::Home) return;
     if (Session->Resume()) Enter();
     else Changed();
 }
 
 void AOfficeController::ReturnHome()
 {
-    if (const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>()) Session->Configure(Mode->Settings);
+    if (!CanInteract()) return;
+    const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
+    if (!Mode || !Session->LeaveToMenu(Mode->Settings)) { Changed(); return; }
+    Director->Reset();
+    CameraView.FocusZone(*this,"Desk");
+    ActiveZone = "Desk";
     bStarted = bConfirm = false;
     Screen = EStation::Home;
     Changed();
 }
 
+void AOfficeController::RetrySave()
+{
+    if (!CanInteract() || !Session) return;
+    Session->RetrySave();
+    Changed();
+}
+
+bool AOfficeController::FocusZone(FName Zone)
+{
+    if (!CanInteract() || !bStarted || bConfirm || Session->Read().bEnded || Zone == ActiveZone ||
+        Screen == EStation::Pause || Screen == EStation::Debug || !CameraView.FocusZone(*this,Zone)) return false;
+    ActiveZone = Zone;
+    HoverZone = NAME_None;
+    Screen = Hover = EStation::Desk;
+    {
+        TGuardValue<bool> Guard(bDispatching,true);
+        Director->Enqueue(EPresentationHook::ZoneEntered,Zone);
+    }
+    Changed();
+    return true;
+}
+
 void AOfficeController::OpenStation(EStation NewScreen)
 {
-    if (!bStarted || bConfirm || Session->Read().bEnded || NewScreen == EStation::Home || NewScreen == EStation::Summary) return;
+    if (!CanInteract() || !bStarted || bConfirm || Screen == NewScreen ||
+        NewScreen > EStation::Summary || Session->Read().bEnded || NewScreen == EStation::Home || NewScreen == EStation::Summary) return;
 #if UE_BUILD_SHIPPING
     if (NewScreen == EStation::Debug) return;
 #endif
@@ -92,14 +185,22 @@ void AOfficeController::OpenStation(EStation NewScreen)
     {
         if (Screen != EStation::Pause && Screen != EStation::Debug) Previous = Screen;
     }
+    const bool bRestoring = (Screen == EStation::Pause || Screen == EStation::Debug) && Previous == NewScreen;
     Screen = NewScreen;
     if (Screen == EStation::Notebook) NewRecords = 0;
-    if (Screen != EStation::Desk) { Hover = EStation::Desk; CurrentMouseCursor = EMouseCursor::Default; }
-    OnDisplay.Broadcast();
+    if (Screen != EStation::Desk) { HoverZone = NAME_None; Hover = EStation::Desk; CurrentMouseCursor = EMouseCursor::Default; }
+    if (!bRestoring && Screen >= EStation::Clock && Screen <= EStation::Notebook)
+    {
+        TGuardValue<bool> Guard(bDispatching,true);
+        Director->Enqueue(EPresentationHook::StationOpened, FName(*StaticEnum<EDeskStation>()->GetNameStringByValue(int64(Screen))));
+    }
+    Changed();
 }
 
 void AOfficeController::Back()
 {
+    if (!CanInteract()) return;
+    if (Screen == EStation::Desk && ActiveZone != "Desk" && !bConfirm) { FocusZone("Desk"); return; }
     if (bConfirm) { bConfirm = false; OnDisplay.Broadcast(); return; }
     if (Screen == EStation::Summary) { ReturnHome(); return; }
     if (Screen == EStation::Home) return;
@@ -108,14 +209,14 @@ void AOfficeController::Back()
 
 void AOfficeController::SelectPerson(FName Person)
 {
-    if (!Session->Read().People.Contains(Person)) return;
+    if (!CanInteract() || !bStarted || bConfirm || !Session->Read().People.Contains(Person)) return;
     SelectedPerson = Person;
     OnDisplay.Broadcast();
 }
 
 void AOfficeController::Submit(FDeskRequest Request)
 {
-    if (bConfirm || !bStarted) return;
+    if (!CanInteract() || bConfirm || !bStarted || Screen == EStation::Pause || Screen == EStation::Debug) return;
     auto Offer = Session->PreviewAction(Request);
     if (!Offer.Allowed()) { Feedback = Offer.Reason; OnDisplay.Broadcast(); return; }
     if (Offer.Hours || !Offer.Warning.IsEmpty() || !Offer.Cost.IsZero())
@@ -129,35 +230,63 @@ void AOfficeController::Submit(FDeskRequest Request)
 
 void AOfficeController::Confirm()
 {
-    if (!bConfirm) return;
+    if (!CanInteract() || !bConfirm) return;
     bConfirm = false;
     Commit(Pending);
 }
 
 void AOfficeController::Commit(FDeskRequest Q)
 {
-    const int32 Before = Session->Read().Hour;
-    const int32 PriorCount = Session->Read().Journal.Num();
-    if (!Session->Execute(Q)) { Feedback = TEXT("状态已改变，请重新选择。"); Changed(); return; }
+    TGuardValue<bool> Guard(bDispatching,true);
+    const FShiftResult Result = Session->Execute(Q);
+    if (!Result.bAccepted) { Feedback = Result.Reason; Changed(); return; }
+    Feedback = Result.Feedback;
+    NewRecords += Result.NewRecords;
+    Present(Result);
+    Changed();
+}
+
+void AOfficeController::Present(const FShiftResult& Result)
+{
+    using EHook = EPresentationHook;
     const auto& S = Session->Read();
-    const int32 Added = S.Journal.Num() - PriorCount;
-    Feedback = Added > 0 ? S.Journal[0] : TEXT("白板关系已更新。");
-    NewRecords += Added;
-    if (S.Hour != Before)
+    bool bAdvanced = false;
+    for (const auto& Fact : Result.Facts)
     {
-        CameraView.OnClockChanged(*this);
-        Screen = S.ActiveEvent.IsNone() ? EStation::Desk : EStation::Printer;
+        switch (Fact.Type)
+        {
+        case EShiftFact::ActionCommitted: Director->Enqueue(EHook::ActionCommitted, Fact.Id); break;
+        case EShiftFact::ClueReceived: Director->Enqueue(EHook::ClueReceived, Fact.Id); break;
+        case EShiftFact::DeliveryArrived: Director->Enqueue(EHook::DeliveryArrived, Fact.Id); break;
+        case EShiftFact::EventTriggered:
+            Director->Enqueue(EHook::EventTriggered, Fact.Id);
+            if (S.ActiveEvent == Fact.Id) Director->Enqueue(EHook::BeforeOptions, Fact.Id);
+            break;
+        case EShiftFact::HourAdvanced:
+            bAdvanced = true;
+            Director->Enqueue(EHook::HourAdvanced,FName(*FString::Printf(TEXT("%02d"),Fact.Hour)));
+            break;
+        case EShiftFact::ShiftEnded: Director->Enqueue(EHook::ShiftEnded,Fact.Id); break;
+        }
+    }
+    if (bAdvanced)
+    {
+        Screen = EventStation();
+        if (!IsPresenting())
+        {
+            const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
+            CameraView.OnClockChanged(*this,Mode ? Mode->HourCue.Get() : nullptr);
+        }
     }
     if (S.bEnded) Screen = EStation::Summary;
-    Changed();
 }
 
 void AOfficeController::Debug(FName Field, int32 Amount, FName Key)
 {
 #if !UE_BUILD_SHIPPING
-    if (Screen != EStation::Debug) return;
+    if (!CanInteract() || Screen != EStation::Debug) return;
     Session->DebugEdit(Field, Amount, Key);
-    if (Field == "Event") Screen = EStation::Printer;
+    if (Field == "Event") Screen = EventStation();
     Changed();
 #endif
 }
@@ -165,18 +294,19 @@ void AOfficeController::Debug(FName Field, int32 Amount, FName Key)
 void AOfficeController::RestartTest()
 {
 #if !UE_BUILD_SHIPPING
-    if (Session->Start(Session->Read().Memory, Session->Seed(),true)) Enter();
+    FShiftResult Opening;
+    if (CanInteract() && Session->Start(Session->Read().Memory, Session->Seed(),true,&Opening)) Enter(&Opening);
 #endif
 }
 
-EStation AOfficeController::Trace() const
+const AOfficeFixture* AOfficeController::Trace() const
 {
     FHitResult Hit;
     if (GetHitResultUnderCursor(ECC_Visibility,false,Hit))
     {
-        if (const auto* Item = Cast<AOfficeFixture>(Hit.GetActor())) return Item->Station;
+        return Cast<AOfficeFixture>(Hit.GetActor());
     }
-    return EStation::Desk;
+    return nullptr;
 }
 
 bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
@@ -184,6 +314,11 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
     if (Session && Args.Event == IE_Pressed)
     {
         const FKey K = Args.Key;
+        if (IsPresenting())
+        {
+            if (K == EKeys::Escape || K == EKeys::SpaceBar) SkipPresentation();
+            return true;
+        }
         if (K == EKeys::RightMouseButton) { Back(); return true; }
         if (K == EKeys::Escape || K == EKeys::P)
         {
@@ -194,8 +329,11 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
         if (K == EKeys::F1) { if (Screen == EStation::Debug) Back(); else OpenStation(EStation::Debug); return true; }
         if (Screen == EStation::Desk && K == EKeys::LeftMouseButton && !bConfirm)
         {
-            const EStation Hit = Trace();
-            if (Hit != EStation::Desk) OpenStation(Hit);
+            if (const AOfficeFixture* Hit = Trace())
+            {
+                if (!Hit->TargetZone.IsNone()) FocusZone(Hit->TargetZone);
+                else if (Hit->Station != EStation::Desk) OpenStation(Hit->Station);
+            }
             return true;
         }
         const FKey Keys[] = {EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
@@ -208,21 +346,19 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
 void AOfficeController::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
-    if (!Session) return;
+    if (!Session || IsPresenting()) return;
     float TurnAxis = 0.f;
     const AOfficeFixture* Focus = nullptr;
     if (Screen == EStation::Desk)
     {
-        const auto NewHover = Trace();
-        if (Hover != NewHover)
-        {
-            Hover = NewHover;
-            CurrentMouseCursor = Hover == EStation::Desk ? EMouseCursor::Default : EMouseCursor::Hand;
-        }
+        const auto* Item = Trace();
+        Hover = Item ? Item->Station : EStation::Desk;
+        HoverZone = Item ? Item->TargetZone : NAME_None;
+        CurrentMouseCursor = Hover == EStation::Desk && HoverZone.IsNone() ? EMouseCursor::Default : EMouseCursor::Hand;
         float X,Y;
         int32 W,H;
         GetViewportSize(W,H);
-        if (GetMousePosition(X,Y) && W && H && Y > .14f*H && Y < .80f*H && (X < .04f*W || X > .96f*W))
+        if (GetMousePosition(X,Y) && W && H && X >= 0 && X < W && Y > .14f*H && Y < .80f*H && (X < .04f*W || X > .96f*W))
             TurnAxis = X < .5f*W ? -1.f : 1.f;
     }
     else if (Screen >= EStation::Clock && Screen <= EStation::Notebook)

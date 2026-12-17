@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>24小时 · 领奖室 ｜ 美术参考与灯光拆解</title>
+<style>
+:root{color-scheme:dark;--base:#101314;--paper:#f1eadb;--cold:#a6cdc5;--dim:#b2b7b2;--ember:#f5ae6a;--line:#36403f;--panel:#191f20;--mono:Consolas,'SFMono-Regular',monospace;--display:Georgia,'Songti SC',SimSun,serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--paper);font:16px/1.75 system-ui,'Microsoft YaHei',sans-serif;letter-spacing:.01em}
+a{color:var(--cold);text-underline-offset:.26em}
+button,input{font:inherit;color:inherit;cursor:pointer}
+button{border:0;border-radius:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--ember);outline-offset:3px}
+button:hover,a:hover{color:var(--ember)}
+.wrap{width:min(1328px,92%);margin:auto}
+nav{border-bottom:1px solid var(--line)}
+nav .wrap,.line,.controls,.links,.mast,footer{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+nav .wrap{min-height:68px}
+.brand,.meta,.no,.tag,.stamp,.kicker,.unit{font:600 13px/1.45 var(--mono);letter-spacing:.11em}
+.brand{color:var(--paper);display:flex;align-items:center;gap:14px}
+.brand b{font:700 26px/1 Georgia,serif;background:var(--ember);color:var(--base);padding:5px 10px 6px}
+.links{font-size:14px;gap:26px}
+.links a{color:var(--dim);text-decoration:none}
+.links a:hover{color:var(--ember)}
+.mast{padding:32px 0 26px;align-items:flex-end}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.24}
+h1{font-size:clamp(38px,3.9vw,62px);letter-spacing:.04em}
+.mast p{color:var(--dim);max-width:33em;font-size:15px}
+.meta,.kicker,.no,.unit{color:var(--ember)}
+.kicker{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.kicker:before{content:"";width:7px;height:7px;background:#df593c;border-radius:50%}
+.tab,.zone,.hours{display:flex;flex-wrap:wrap;gap:6px}
+.tab button,.zone button,.hours button,.step,.mini{padding:7px 14px;border:1px solid var(--line);font-size:14px}
+.tab button[aria-pressed=true],.zone button[aria-pressed=true],.hours button[aria-pressed=true]{background:var(--paper);color:#111719;border-color:var(--paper);font-weight:650}
+.controls{margin-bottom:14px;gap:10px}
+.small,.note{color:var(--dim);font-size:13px}
+.split{display:grid;grid-template-columns:2.08fr 1fr;align-items:stretch;background:var(--panel)}
+.picture,.comparison{position:relative;aspect-ratio:16/9;background:#080b0c;overflow:hidden;align-self:center;width:100%;display:block}
+img{display:block;width:100%;height:100%;object-fit:contain}
+#zoom{cursor:zoom-in}
+.stamp,.tag{position:absolute;color:#eee5d6;background:#080b0cce;padding:6px 10px;font-weight:400;font-size:12px}
+.stamp{bottom:14px;right:14px}
+.summary{padding:clamp(18px,2.25vw,38px);display:flex;flex-direction:column;gap:13px;justify-content:center;min-width:0}
+.summary h3{font-size:clamp(23px,2vw,32px);line-height:1.33}
+.summary p{font-size:15px;color:#d6d7cf}
+.summary p>b{color:var(--cold);letter-spacing:.02em}
+.details{font-size:13px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.step{padding:6px 15px;font-size:17px}
+.steps{display:flex;gap:6px}
+#strip{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:14px 0 0}
+.thumb{display:block;text-align:left;min-width:0}
+.thumb .still{display:block;background:#070809;aspect-ratio:16/9;position:relative}
+.thumb .no{position:absolute;left:0;top:0;padding:3px 7px;background:#0b0d0de0;font-size:11px;color:var(--paper)}
+.thumb[aria-pressed=true] .still{outline:2px solid var(--ember);outline-offset:-2px}
+.thumb[aria-pressed=true] .no{background:var(--ember);color:#151211}
+.thumb .title{display:block;font-size:13px;margin-top:5px;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.thumb:hover .title,.thumb[aria-pressed=true] .title{color:var(--ember)}
+.note{margin-top:12px}
+.block{margin-top:62px;border-top:1px solid var(--line);padding-top:22px}
+.block h2{font-size:clamp(27px,2.8vw,41px);margin:6px 0 17px}
+.compareimg,.wrong{position:absolute;inset:0}
+.compareimg{pointer-events:none}
+.comparison{--edge:50%}
+#off{clip-path:inset(0 calc(100% - var(--edge)) 0 0)}
+.rail{position:absolute;left:var(--edge);width:2px;top:0;bottom:0;background:var(--paper);pointer-events:none}
+.rail:after{content:"↔";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:43px;height:43px;font:23px/43px sans-serif;text-align:center;border-radius:50%;background:var(--paper);color:var(--base)}
+.tag{top:14px;left:14px}
+.tag.r{left:auto;right:14px}
+#mix{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize;touch-action:pan-y}
+.comparison:focus-within{outline:3px solid var(--ember)}
+#stills{position:relative}
+.pin{position:absolute;transform:translate(-50%,-50%);background:#171d1ded;color:#fff;border-radius:50%;height:35px;width:35px;box-shadow:0 2px 12px #000a;border:1px solid #fff;font:600 14px var(--mono)}
+.pin[aria-pressed=true],.pin:hover{color:#111;background:var(--ember);border-color:#fff;outline:6px solid #f5ae6a33}
+#cue,#lighting{min-height:260px}
+.hours{margin-bottom:13px}
+.hours button{font-family:var(--mono)}
+.quote{border-left:2px solid var(--ember);padding-left:15px}
+.zone button{font-size:13px;padding:5px 10px}
+#palette{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:20px 0 4px}
+#palette span{font-size:14px}
+#palette i{height:38px;display:block;margin-bottom:6px;border:1px solid #ffffff1c}
+#palette code{font-family:var(--mono);color:var(--dim);display:block;font-size:13px}
+footer{padding:22px 0 40px;margin-top:44px;border-top:1px solid var(--line);font-size:14px}
+dialog{border:1px solid var(--line);padding:12px;background:var(--base);color:var(--paper);width:min(96vw,1720px);max-width:none}
+dialog::backdrop{background:#030405f0}
+dialog img{height:auto;max-height:78vh}
+dialog .line{margin-top:10px;font-size:14px;gap:12px}
+dialog .steps{align-items:center}
+.fallback{color:var(--dim);text-align:center;padding:10%;display:grid;place-items:center;height:100%}
+#compareError{position:absolute;inset:0;background:#080b0c;place-items:center;padding:1em}
+[hidden]{display:none!important}
+@media(max-width:1090px){
+.split{grid-template-columns:1.62fr 1fr}.summary{gap:11px;padding:18px}.summary p{font-size:14px}
+.mast p{max-width:28em}.mast{align-items:flex-start}#strip{gap:9px}.links{gap:16px}
+}
+@media(max-width:860px){
+nav .wrap{padding:13px 0;gap:12px}.brand{font-size:12px}.links{font-size:13px}.split{grid-template-columns:1fr}
+#strip,#palette{grid-template-columns:repeat(3,1fr)}.mast{gap:10px;padding:22px 0 17px}.mast p{max-width:none}.summary{gap:12px}
+.summary h3{font-size:25px}.summary p{font-size:15px}.block{margin-top:40px}#cue,#lighting{min-height:0}.pin{width:29px;height:29px}
+}
+@media(max-width:500px){
+.links{gap:8px 12px;font-size:12px}.brand b{font-size:21px}.tab button,.hours button{font-size:13px;padding:6px 9px}
+.tab{gap:4px}.summary h3{font-size:22px}.stamp,.tag{font-size:11px}.stamp{right:8px;bottom:8px}#strip{gap:8px}
+.wrap{width:93%}.details{gap:7px 12px}.mast p{font-size:14px}.pin{width:27px;height:27px}.note{font-size:12px}
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+<div class="brand"><b>24</b> THE LAST SURVIVOR &nbsp; / &nbsp; 美术手册</div>
+<div class="links"><a href="#gallery">实机参考</a><a href="#compare">特效对照</a><a href="#lights">本作布光</a><a href="#hours">整点分镜</a><a href="ArtProduction.md">制作方案 ↗</a></div>
+</div></nav>
+<main class="wrap">
+<section id="gallery">
+<header class="mast"><div><div class="kicker">NEUSTER TV　 /　 STUDIO 11</div><h1>凌晨三点的领奖室</h1></div>
+<p>台灯照清一页纸，窗后留出一块看不透的暗处。钟响过，打印口多了半张纸，电话只等你一小时。</p></header>
+<div class="controls"><div class="tab" id="groups" aria-label="参考主题"></div><span class="small">10 款游戏　/　24 张实机图　·　含剧情画面</span></div>
+<div class="split">
+<button id="zoom" class="picture" aria-label="放大当前实机截图"><span id="hero"></span><span class="stamp">＋　放大查看</span></button>
+<article id="brief" class="summary" aria-live="polite"></article>
+</div>
+<div id="strip" aria-label="本组实机截图"></div>
+<p class="note">每组 6 张，点击缩略图切换。放大后可用方向键翻阅。作品图从原站加载，所有参考仅用于内部观察，外部图片版权归原权利人。断网可看项目截图、灯位和分镜。</p>
+</section>
+<section id="compare" class="block">
+<div class="meta">02　 /　 ALAN WAKE 2　 /　 VFX</div>
+<h2>先读出街道，再看见雨里的人</h2>
+<div class="split">
+<div class="comparison" id="cross">
+<img id="on" class="compareimg" alt="Remedy 官方对照，开启视觉特效">
+<img id="off" class="compareimg" alt="Remedy 官方对照，关闭视觉特效">
+<div class="rail"></div><span class="tag">OFF　关闭</span><span class="tag r">ON　开启</span>
+<input type="range" min="0" max="100" value="50" id="mix" aria-label="调整两张实机图的分界，左侧为关闭状态">
+<div id="compareError" hidden>原站图片暂不可用，请从右侧的 Remedy 原文查看对照。</div>
+</div>
+<article class="summary">
+<div class="meta">REMEDY　 /　 NORTHLIGHT</div>
+<h3>把特效留给第二眼</h3>
+<p>拖动分界，先看左边的路牌、背影和车灯，再找右边的雨线与暗处人形。两张图取自同一场景，动态细节和机位略有差别。</p>
+<p><b>办公室试验　</b>关闭噪波、雾和浮尘，先确认玩家看得到纸。再让唯一一处异常出现在玻璃里。</p>
+<div class="steps"><button class="mini" data-mix="100">全关</button><button class="mini" data-mix="50">对半</button><button class="mini" data-mix="0">全开</button></div>
+<div class="details" id="compareLink"></div>
+</article></div>
+</section>
+<section id="lights" class="block">
+<div class="meta">03　 /　 UE 5.9　 /　 LIGHTING</div>
+<h2>在现有办公室上安排五盏灯</h2>
+<div class="split">
+<div class="picture" id="stills"><img src="Art/Desk-v01.png" alt="24小时 v0.1 当前办公室实机，可点选五处照明区域"></div>
+<article class="summary" id="lighting" aria-live="polite"></article>
+</div>
+<p class="note">点击编号查看调整建议。图为 v0.1 实机，标点表示受光区域。右侧的灯型、色温和强度是试调起点，尚未在关卡中应用。</p>
+<div id="palette"></div>
+<p class="note">色卡用于道具、印刷与界面沟通。灯光在引擎内按曝光和受光关系调整，色卡没有从任何游戏画面取样。</p>
+</section>
+<section id="hours" class="block">
+<div class="meta">04　 /　 THE THIRD COPY　 /　 CUES</div>
+<h2>《第三联》从便笺到回访</h2>
+<div class="hours" id="timekeys" aria-label="选择分镜"></div>
+<div class="split">
+<div class="picture"><img src="Art/Printer-v01.png" alt="当前办公室原型 03:00 卡纸后的操作界面"></div>
+<article class="summary" id="cue" aria-live="polite"></article></div>
+<p class="note">左图固定显示当前 03:00 原型，用于对照。切换时间查看拟制作的镜头、声音及可复核信息。各时刻对应游戏内时间，电话没有现实秒数的倒计时。</p>
+</section>
+<noscript>请启用浏览器 JavaScript 查看分组图集与分镜，或直接阅读同目录的 ArtProduction.md。</noscript>
+<footer><div class="small">《24小时》　美术提案 01　/　办公室 v0.1</div><div class="links"><a href="ArtProduction.md">灯光与特效制作方案 ↗</a><a href="ArtDirection.md">前期美术参考 ↗</a><a href="#gallery">回到图集 ↑</a></div></footer>
+</main>
+<dialog id="viewer" aria-label="实机图大图查看"><div id="large"></div><div class="line"><span id="detailName"></span><div class="steps"><a id="direct" target="_blank" rel="noopener noreferrer">原图 ↗</a>　<button class="step" id="prev" aria-label="上一张">←</button><button class="step" id="next" aria-label="下一张">→</button><button class="mini" id="close">关闭 ×</button></div></div></dialog>
+<script>
+const shots=[
+  {
+    "id": 1,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · Northlight 技术解析",
+    "source": "https://www.remedygames.com/article/how-northlight-makes-alan-wake-2-shine",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6728917c203d2a611aa8274d_AWII_Launch_006.jpg",
+    "focus": "让窗户先交代房间的深度",
+    "look": "门口的人最亮，近桌藏在暗部。桌沿和吊灯把明亮的出口分成几层。",
+    "apply": "背墙加出观察窗后的第二层空间。前景靠纸面反光读字，远处只露窗缝和一张空椅的轮廓。"
+  },
+  {
+    "id": 2,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/alan-wake-2",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6704d7f5f511f157f85efb7e_Oh%20Deer%20Diner%20table%20PS5%20Pro.jpg",
+    "focus": "室内的暖色从哪里来",
+    "look": "同一扇窗既给出窗外的亮度，也在桌角和长椅皮面上留下细窄的反光。",
+    "apply": "用旧木皮、褪色布面和米白复写纸接住偏暖台灯。分别调材质粗糙度，让同色道具读起来不同。"
+  },
+  {
+    "id": 3,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/alan-wake-2",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6492b74f379758884a66203d_AlanWake2_DET_4K_089.webp",
+    "focus": "把雾留在光源和遮挡物之间",
+    "look": "低角度逆光把树干分成远近不同的剪影，亮处沿水面延伸。",
+    "apply": "日出时把低角度光切成两条窗缝，只照档案柜侧边。桌面到眼睛之间维持清晰空气。"
+  },
+  {
+    "id": 4,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/alan-wake-2",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6492b74f1312a668a60f3a5a_AlanWake2_DET_4K_059.webp",
+    "focus": "给异常色一个具体的来源",
+    "look": "红色招牌只占窄小的画面区域，街道中部保留浑浊的暗绿。",
+    "apply": "朱红只借给节目直播灯、重要回访或一次异常倒影。来电本身仍有听筒动作与文字。"
+  },
+  {
+    "id": 5,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/alan-wake-2",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6492b74f34d50b30b53369c7_AlanWake2_DET_4K_020.webp",
+    "focus": "黑暗里仍能辨认入口",
+    "look": "近景人物、亮雾和商店门廊的明度依次变化，屋檐轮廓从背景里分离。",
+    "apply": "让百叶窗、观察玻璃、玻璃后走廊构成三个平面。调暗时仍看得清窗框厚度。"
+  },
+  {
+    "id": 6,
+    "game": "Control",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/control",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6492c4abe40138d6dc791368_control_pm_det_027.webp",
+    "focus": "冷白灯也能组织视线",
+    "look": "大片黑色设备把远端白光切开，地板只拾到一小段亮面。",
+    "apply": "用灯槽和柜体边缘交代行政空间的秩序。观察窗局部反光服务于视线，地面不做镜面。"
+  },
+  {
+    "id": 7,
+    "game": "Alan Wake 2",
+    "credit": "4Gamer · 心灵空间演示",
+    "source": "https://www.4gamer.net/games/609/G060902/20230713058/",
+    "src": "https://www.4gamer.net/games/609/G060902/20230713058/SS/002.jpg",
+    "focus": "让案件墙分区亮起",
+    "look": "壁灯照亮分组的纸片和照片，空墙给不同调查线留出了间距。",
+    "apply": "白板只强调当前人物、一个问题和相关证据。照片、原件、补发件保留可辨认的轮廓。"
+  },
+  {
+    "id": 8,
+    "game": "Alan Wake 2",
+    "credit": "Analog Stick Gaming · 评测",
+    "source": "https://www.analogstickgaming.com/game-reviews/2023/12/6/alan-wake-2",
+    "src": "https://images.squarespace-cdn.com/content/v1/59a2574903596e3462d0bd19/0728cede-3c16-4faf-b7cd-254f3eaa62bb/Alan%2BWake%2B2-2023_12_01-15_34_09.jpeg",
+    "focus": "把一张照片变成一个问题",
+    "look": "照片在中间，两侧便笺构成可选问题，底板留白让下一步明确。",
+    "apply": "选人后保留工卡、待查问题和资源代价。退出共鸣时返回原卡、原滚动位置。"
+  },
+  {
+    "id": 9,
+    "game": "The Occupation",
+    "credit": "White Paper Games · 官网",
+    "source": "https://www.occupation-game.com/",
+    "src": "https://www.occupation-game.com/millerreport/images/screenshots/nologo/TO_ReleaseScreenshots05.png",
+    "focus": "看清八十年代办公室的尺度",
+    "look": "屏幕、档案柜、会议桌和后方白板各有工作半径，灯具与用途对应。",
+    "apply": "借鉴设备厚度、走线和分区。以现有坐姿验证手边文档、机壳和后墙三种尺度。"
+  },
+  {
+    "id": 10,
+    "game": "A Hand With Many Fingers",
+    "credit": "Colestia · itch.io",
+    "source": "https://colestia.itch.io/a-hand-with-many-fingers",
+    "src": "https://img.itch.zone/aW1hZ2UvNTQzMzA0LzMyOTg5ODMucG5n/original/tyG3DP.png",
+    "focus": "让连线有起点和终点",
+    "look": "照片、纸条、图钉和线绳有明确的层叠关系，材料类别一眼可分。",
+    "apply": "同来源复印件叠放，共用一个来源签。悬停单条关系时淡出旁枝，保留原件批号。"
+  },
+  {
+    "id": 11,
+    "game": "Stories Untold",
+    "credit": "Steam · 商店图集",
+    "source": "https://store.steampowered.com/app/558420/Stories_Untold/",
+    "src": "https://cdn.cloudflare.steamstatic.com/steam/apps/558420/ss_924cd30d76f368bd78cd68b81b85b8ad6d549cc7.1920x1080.jpg?t=1659054466",
+    "focus": "把显像管放回台灯旁边",
+    "look": "屏幕白、台灯暖、墙纸暗。屏幕玻璃与壳体的厚度能从侧边看出来。",
+    "apply": "台灯照纸，CRT 只染到键帽和附近的机壳。关闭终端后房间的结构和可操作物仍可读。"
+  },
+  {
+    "id": 12,
+    "game": "The Operator",
+    "credit": "Steam · 商店图集",
+    "source": "https://store.steampowered.com/app/1771980/The_OPERATOR/",
+    "src": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1771980/ss_dfe43e63fd32175c7db4631a6e58cccaa4848138.1920x1080.jpg?t=1745441709",
+    "focus": "并排比较两份可靠材料",
+    "look": "深色工作区让报告、物证细节和检索工具保持独立。",
+    "apply": "只借并排对照方式。把现代窗口转为打字纸和蓝联夹，保留取得时间、核验状态和来源。"
+  },
+  {
+    "id": 13,
+    "game": "Alan Wake 2",
+    "credit": "GamesRadar+ · 试玩报道",
+    "source": "https://www.gamesradar.com/alan-wake-2s-shifting-realities-and-case-boards-demonstrate-how-to-do-dual-protagonists-right/",
+    "src": "https://cdn.mos.cms.futurecdn.net/FcrcYEAKXnfey5fJSqsxDe-1200-80.jpg",
+    "focus": "一次只让一张脸占据实焦",
+    "look": "侧脸获得局部光，另一层影像在暗处浮现，仍能辨认出朝向差异。",
+    "apply": "第一层共鸣让照片玻璃出现错位的第二轮廓。第二层才让另一张脸占据暗面，问题卡始终清晰。"
+  },
+  {
+    "id": 14,
+    "game": "Alan Wake 2",
+    "credit": "Gamepressure · 回声图集",
+    "source": "https://www.gamepressure.com/alan-wake-2/all-echoes/z9110d3",
+    "src": "https://www.gamepressure.com/alan-wake-2/gfx/word/1441968546.jpg",
+    "focus": "把主观回声钉在空间里",
+    "look": "走廊透视仍然成立，人物轮廓与远端亮区构成异常焦点。",
+    "apply": "从打印口、玻璃或门缝选择一个固定的投影面。转头后异常留在物件上，不跟鼠标漂移。"
+  },
+  {
+    "id": 15,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · Northlight 技术解析",
+    "source": "https://www.remedygames.com/article/how-northlight-makes-alan-wake-2-shine",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/654b588acdfefc332c7826bd_vfx_off.webp",
+    "focus": "特效关闭时先检查剪影",
+    "look": "路牌、背影、红色边光和局部白光已经给出明确的阅读顺序。",
+    "apply": "关掉雾、尘和屏幕噪声。若半页纸仍然藏在听筒后面，先改位置与明度。"
+  },
+  {
+    "id": 16,
+    "game": "Alan Wake 2",
+    "credit": "Remedy · Northlight 技术解析",
+    "source": "https://www.remedygames.com/article/how-northlight-makes-alan-wake-2-shine",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/654b58e00c008e3bfe394ede_vfx_on.webp",
+    "focus": "特效开启后只多读到一件事",
+    "look": "雨线显出光的方向，暗处浮现人影。空间关系依然能辨认。",
+    "apply": "把雨丝换成窗外水迹、纸屑或一缕尘。每次只增加一个值得追查的变化，保留时钟轮廓。"
+  },
+  {
+    "id": 17,
+    "game": "Control",
+    "credit": "Shacknews · 实机图",
+    "source": "https://www.shacknews.com/article/114516/control-adds-photo-mode-in-free-update-from-remedy",
+    "src": "https://d1lss44hh2trtw.cloudfront.net/assets/article/2019/10/16/control-review-shacknews-jesse-phone_feature.jpg",
+    "focus": "让普通器物承担一次联系",
+    "look": "红色听筒、人物肤色和浅灰背景构成极少的色块。",
+    "apply": "电话默认黑胶木。接通异常回访时，听筒接缝拾到一抹演播室暖红，挂断后褪去。"
+  },
+  {
+    "id": 18,
+    "game": "Lorelei and the Laser Eyes",
+    "credit": "Simogo · 官网",
+    "source": "https://simogo.com/work/loreleiandthelasereyes/",
+    "src": "https://media.simogo.com/2024/05/LATLE_Screenshot_08.png",
+    "focus": "让缺色也成为叙事手段",
+    "look": "深灰空间里只剩一片红域，人物剪影仍然清晰。",
+    "apply": "仅在强共鸣的一个局部画面撤去杂色，保留登记章。可靠正文和界面不用失色效果。"
+  },
+  {
+    "id": 19,
+    "game": "Alan Wake 2",
+    "credit": "TechRadar · 试玩报道",
+    "source": "https://www.techradar.com/gaming/consoles-pc/alan-wake-2-is-a-writers-nightmare-but-a-horror-fans-dream",
+    "src": "https://cdn.mos.cms.futurecdn.net/rNytJgs3HEm3Tqrgt582jT.jpg",
+    "focus": "舞台上谁在看谁",
+    "look": "主持桌、来宾椅与后方城市灯点构成三层，观众视线被摆位引导。",
+    "apply": "建立主持人、选手和倒计时的视觉三角。领奖室沿用同一只抢答按钮和相同视线高度。"
+  },
+  {
+    "id": 20,
+    "game": "Control",
+    "credit": "Remedy · 游戏官网",
+    "source": "https://www.remedygames.com/games/control",
+    "src": "https://cdn.prod.website-files.com/64630b03551142e3347ae3da/6492c4ac1371d99bc9de3713_control_pm_det_006.webp",
+    "focus": "仪器的数量也能制造压迫",
+    "look": "仪表沿构筑物重复，人物和桌子给出尺度，深处的点光小而明确。",
+    "apply": "心灵空间打开侧墙后，露出重复排列的监听台。用实物重复暗示有更多参赛者，避免提前解释。"
+  },
+  {
+    "id": 21,
+    "game": "Killer Frequency",
+    "credit": "Team17 · 官网",
+    "source": "https://www.team17.com/games/killer-frequency",
+    "src": "https://www.team17.com/hs-fs/hubfs/20230212180621_1-scaled.jpg?length=1000&name=20230212180621_1-scaled.jpg",
+    "focus": "桌面密，操作区要疏",
+    "look": "混音台、唱盘和话筒的形状各不相同。手指落点附近反而留空。",
+    "apply": "电话拨盘、翻页钟和终端键帽采用不同轮廓。把常按位置磨亮，留出纸张运动的净空。"
+  },
+  {
+    "id": 22,
+    "game": "Not For Broadcast",
+    "credit": "Steam · 商店图集",
+    "source": "https://store.steampowered.com/app/1147550/Not_For_Broadcast/",
+    "src": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1147550/ss_ff7034a33c8dc1bbc25390118200c8c0991810fb.1920x1080.jpg?t=1763649177",
+    "focus": "从多屏中读出一个期限",
+    "look": "计时器贴近监视器上沿，机位按键和画面之间的对应关系明确。",
+    "apply": "节目只突出可抢答、已锁定和剩余时间。办公室沿用数字造型，恢复机械钟的真实翻页。"
+  },
+  {
+    "id": 23,
+    "game": "TELEFORUM",
+    "credit": "Steam · 商店图集",
+    "source": "https://store.steampowered.com/app/2186570/TELEFORUM/",
+    "src": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2186570/ss_b0cba1178145c5445e8f02e6bf9b0f9216e66078.1920x1080.jpg?t=1745685526",
+    "focus": "把不可靠的内容留在录像里",
+    "look": "背光遮住受访者的正脸，录制标记和字幕给画面保留了来源。",
+    "apply": "让串音和横向撕裂只发生在访谈画幅内。字幕标出录音来源，另设清晰誊本。"
+  },
+  {
+    "id": 24,
+    "game": "Stories Untold",
+    "credit": "PC Gamer · 评测",
+    "source": "https://www.pcgamer.com/stories-untold-review/",
+    "src": "https://cdn.mos.cms.futurecdn.net/MvsFxDPwZFZjMkepN52fAc.png",
+    "focus": "用屏幕冷光分开设备读数",
+    "look": "蓝色冷光贯穿机壳和键盘，贴纸形成一处暖色对比，频率仍清楚。",
+    "apply": "保留外贴的校验条，波形可以漂移，纸上编号始终稳定。玩家能靠两种载体核对同一条信息。"
+  }
+];
+const groups=['光影与空间','证据与桌面','共鸣与特效','演播与信号'];
+const lights=[
+[43,76,'台灯','把主光移回纸上','PointLight1　13 cd · 无投影','Spot Light　3000 K　15–30 cd','从灯罩下沿向左页和纸联之间打光，留出键盘一侧的暗部。先开启这盏灯的投影，检查折页、铅笔和听筒的接触阴影。'],
+[55,21,'百叶窗','给窗后留一层空间','PointLight4　18 cd · 无投影','Rect Light　7200 K　250–500 lm','沿百叶后方放置横向矩形光源。用真实叶片切出两三道斜光，屏幕和钟面避开高对比条纹。'],
+[76,50,'终端','让屏幕边缘染到键帽','PointLight2　1.8 cd · 无投影','小范围点光　0.2–0.6 cd','收小照射半径，光源移到玻璃前、靠近下沿。先去掉屏幕中央绿斑，字符自发光另调。'],
+[20,19,'白板','只照亮正在读的那一组','PointLight3　15 cd · 无投影','Spot Light　3900 K　6–14 cd','从板上沿偏侧洗向工卡。调查时轻提这一组的亮度，其他分区留白。重要关系再用夹子与来源签区分。'],
+[22,57,'补光','分开黑听筒与打印机','PointLight0　38 cd · 无投影','冷色反弹　4–10 cd 或关闭','广域填光先关。实测台灯反弹后，只有听筒和出纸口粘成一块时才补少量冷光。用明暗差和空隙拆开轮廓。']
+];
+const cues=[
+['02:00','便笺先交代时限','笔记本收到值班员便笺，右下露出纸角。台灯不动，电话暂时安静。','“03:00 到 04:00 只接一次电话。”即使静音，玩家仍可在笔记本重读。'],
+['03:00','先让玩家看到缺掉的半页','翻页钟落下，暗场里响起走纸声。先回到原视点，半页卡在打印机里，随后电话指示灯亮起。','当前版本直接打开打印机。下一版提议先给桌面短暂露出的机会，允许立即点选或跳过，不额外走时。'],
+['03:00 选择','同一份纸，三种取舍','回拨时纸联退入机壳，工人取纸时压痕掠过侧光，熟练工调阅时队列多一条记录。放弃则保留这一小时。','只在行动确认后演出。处理中要即时回应时，不能误亮被占用的耗时选项。'],
+['04:00','两份信息要分得开','例行补件加缺页夹，正常情报沿另一条纸道送达。把回拨证词、取纸或队列结果分别记入笔记。','如果缺水取纸仍在进行，04:00 只展示已到物件。钟可经过此时刻，不额外停一回合。'],
+['05:00','让迟到的原件有独立动作','缺水路线到这一刻才让旧纸脱离滚轴。透光辨出登记时间，桌上已有的补件保留原位。','正常路线不得重复取纸。遇到连续两小时行动，笔记本要能复核每份材料各自的到达时间。'],
+['06:00','让回访先于交班被读到','拿到第三联会接到旧同事来电，查队列则是信息部。交班时把实际回访放在档案前部，电话路线不补演另一条线。','只有存活并且回访已结算才显示。允许跳过演出，保留来电来源与文字。']
+];
+const palette=[['暗处','#13191A'],['窗后钢蓝','#354D59'],['旧木皮','#71513A'],['复写纸','#D8C9A7'],['磷光字','#8EBBB0'],['直播灯','#BB4934']];
+const $=id=>document.getElementById(id);
+const pad=i=>String(i).padStart(2,'0');
+const viewer=$('viewer');
+let index=0,group=-1;
+function link(href,label){return '<a href="'+href.replaceAll('&','&amp;')+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>'}
+function button(parent,title,fn,cls=''){
+  const b=document.createElement('button'); b.className=cls;b.textContent=title;b.addEventListener('click',fn);parent.appendChild(b);return b
+}
+function marked(nodes,active){[...nodes].forEach((b,i)=>b.setAttribute('aria-pressed',i===active?'true':'false'))}
+function showPhoto(parent,s){
+  let im=document.createElement('img'); im.alt=s.game+' · '+s.focus;
+  im.onerror=()=>{let box=document.createElement('span');box.className='fallback';box.textContent='暂未载入 · '+s.game+' ｜ 可从图源查看';im.replaceWith(box)};
+  im.src=s.src;parent.replaceChildren(im)
+}
+groups.forEach((name,i)=>button($('groups'),name,()=>select(i*6)));
+function select(n){
+  index=(n+shots.length)%shots.length;
+  let section=Math.floor(index/6),s=shots[index];
+  if(section!==group){
+    group=section;marked($('groups').children,group);
+    $('strip').replaceChildren();
+    shots.slice(group*6,group*6+6).forEach(item=>{
+      let btn=button($('strip'),'',()=>select(item.id-1),'thumb');
+      let still=document.createElement('span');still.className='still';showPhoto(still,item);
+      let num=document.createElement('span');num.className='no';num.textContent=pad(item.id);still.appendChild(num);
+      let title=document.createElement('span');title.className='title';title.textContent=item.game;
+      btn.append(still,title);btn.title=item.focus;btn.setAttribute('aria-label',item.game+' · '+item.focus)
+    })
+  }
+  marked($('strip').children,index%6);
+  showPhoto($('hero'),s);
+  $('brief').innerHTML='<div class="line"><span class="meta">'+pad(s.id)+' / 24</span><span class="steps" id="arrows"></span></div>'+
+    '<span class="unit">'+s.game+'</span><h3>'+s.focus+'</h3><p>'+s.look+'</p><p class="quote"><b>应用到《24小时》　</b>'+s.apply+'</p>'+
+    '<div class="details">'+link(s.source,s.credit)+link(s.src,'原图')+'</div>';
+  [-1,1].forEach((dir,j)=>{let b=button($('arrows'),j?'→':'←',()=>{select(index+dir);$('arrows').children[j].focus({preventScroll:true})},'step');b.setAttribute('aria-label',j?'下一张':'上一张')});
+  if(viewer.open)largePhoto()
+}
+function largePhoto(){
+  const s=shots[index];showPhoto($('large'),s);
+  $('detailName').textContent=pad(s.id)+' / 24　'+s.game+'　·　'+s.focus;
+  $('direct').href=s.src
+}
+$('zoom').onclick=()=>{largePhoto();viewer.showModal()};
+$('close').onclick=()=>viewer.close();$('next').onclick=()=>select(index+1);$('prev').onclick=()=>select(index-1);
+viewer.addEventListener('keydown',e=>{if(e.key==='ArrowRight')select(index+1);if(e.key==='ArrowLeft')select(index-1)});
+select(0);
+function compare(x){
+  $('cross').style.setProperty('--edge',x+'%');$('mix').value=x;
+  $('cross').querySelector('.tag:not(.r)').hidden=x<20;
+  $('cross').querySelector('.r').hidden=x>80
+}
+for(const [id,s] of [['off',shots[14]],['on',shots[15]]]){
+  $(id).onerror=()=>{$('compareError').hidden=false;$('compareError').style.display='grid'};
+  $(id).src=s.src
+}
+$('mix').oninput=e=>compare(Number(e.target.value));
+document.querySelectorAll('[data-mix]').forEach(b=>b.onclick=()=>compare(Number(b.dataset.mix)));
+$('compareLink').innerHTML=link(shots[14].source,'Remedy 原文')+link(shots[14].src,'关闭原图')+link(shots[15].src,'开启原图');
+$('lighting').innerHTML='<div id="zones" class="zone"></div><div id="reading" class="summary" style="padding:0"></div>';
+lights.forEach(([x,y,title],i)=>{
+  let pin=button($('stills'),pad(i+1),()=>lamp(i),'pin');pin.style.left=x+'%';pin.style.top=y+'%';pin.setAttribute('aria-label',title);
+  button($('zones'),title,()=>lamp(i))
+});
+function lamp(i){
+  const [, ,name,title,now,plan,body]=lights[i];
+  marked($('zones').children,i);marked(document.querySelectorAll('.pin'),i);
+  $('reading').innerHTML='<div class="meta">L'+pad(i+1)+'　 /　'+name+'</div><h3>'+title+'</h3><p>'+body+'</p><div class="details">现状　'+now+'</div><p><b>试调　</b>'+plan+'</p>'
+}
+lamp(0);
+$('palette').innerHTML=palette.map(([label,hex])=>'<span><i style="background:'+hex+'"></i>'+label+'<code>'+hex+'</code></span>').join('');
+cues.forEach((row,i)=>button($('timekeys'),row[0],()=>cue(i)));
+function cue(i){
+  const [time,title,visual,proof]=cues[i];marked($('timekeys').children,i);
+  $('cue').innerHTML='<span class="meta">分镜提案　/　'+time+'</span><h3>'+title+'</h3><p>'+visual+'</p><p class="quote"><b>交互约束　</b>'+proof+'</p>'
+}
+cue(1);
+</script>
+</body>
+</html>

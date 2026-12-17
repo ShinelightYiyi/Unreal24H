@@ -4,16 +4,20 @@
 
 | 需要做什么 | 对应入口 |
 | --- | --- |
+| 查看最新密室设计、资源与事件循环 | [06 · 密室版玩法与资源循环](GameplayLoop.md) · 现有地图为六小时样例 |
+| 评审密室版 MVC 重构顺序、演绎与验收 | [07 · 底层架构与开发计划](ArchitecturePlan.md) · [关系图](Architecture.svg) · 已实现阶段 0、1 和部分阶段 2 接口 |
 | 理解前两轮为什么不同 | [01 · 玩法与故事](GameDesign.md) |
 | 布置办公室、选镜头和找实机图 | [02 · 美术与交互参考](ArtDirection.md) |
 | 设计 C++、蓝图与配置的边界 | [03 · 开发框架与验收](DevelopmentFramework.md) |
+| 优化底层架构或为交互插入切景、动画、特效 | [可配置演绎](DevelopmentFramework.md#可配置演绎) · 已有蓝图入口与自动化，正式演绎内容待制作 |
 | 直接试玩、调表、换镜头或换界面 | [04 · 办公室原型使用指南](Prototype.md) |
+| 对照《心灵杀手 2》制作灯光、材质和心理特效 | [05 · 美术制作方案](ArtProduction.md) · [24 张实机参考与灯位](ArtBoard.html) |
 
 日常开发按任务只打开对应的一份。详细数值回查[策划案 v0.9](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)，操作节奏可对照[文字试玩 05](https://chatgpt.com/space/page_ab672684d7648191a1395e0f2327c09f)。
 
 ## 工程基线
 
-2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**办公室原型 v0.1 可试玩。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。添加 C++ 模块前打开的编辑器须先保存自己的工作并重启，再编辑新地图。
+2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**当前内容为六小时办公室样例。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。C++ 反射类型修改后，旧编辑器仍持有旧模块。退出该工程的编辑器后运行 [Test-Prototype.ps1](../Tools/Test-Prototype.ps1) 重新构建并验证，再打开工程。
 
 | 位置 | 核验结果 |
 | --- | --- |
@@ -59,5 +63,7 @@ Codex 通过[项目配置](../.codex/config.toml)使用 `unreal`，本机地址�
 - **命令启动即报 Windows 1385**　先用 `Get-Location` 确认工作区能启动 PowerShell，再查 MCP。本次未复现上一工作区的错误，未更改系统权限。
 
 ## 当前范围
+
+**2026-12-17 更新。** 单一运行时模块已接入统一结算、每项行动即时或一小时、独立机位与事件入口、交替存档和可配置演绎。详见[当前接口与测试](DevelopmentFramework.md)。原工程 Game 构建通过，等同源码与内容的隔离副本 Editor 构建及十组测试通过。旧 `Survivor_Office_01` 存档保留，不自动迁移。新局使用 `Survivor_Office_02` 和 `Survivor_Office_02_B`。未修改现有地图或资产。
 
 [阶段 A](DevelopmentFramework.md#阶段-a) 已有 00:00 到 06:00 的单案件试玩。对照三个开局选项，检查 03:00 取纸与接电话的取舍、04:00 补件和 06:00 回访。时钟支持 24:00，演播室、完整全天内容、局间成长和七种结局仍在后续范围。

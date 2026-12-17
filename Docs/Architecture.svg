@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1664" height="1088" viewBox="0 0 1664 1088" role="img" aria-labelledby="title desc">
+<title id="title">24小时 · 密室版 MVC 架构与运行关系</title>
+<desc id="desc">输入由控制器交给会话。模型的五组规则完成一次结算。会话保存状态，通过快照刷新场景，通过有序事实触发演绎。纯机位切换可直接触发演绎。</desc>
+<defs><style>text{font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif} .mono{font-family:Consolas,"Microsoft YaHei",monospace}</style>
+<marker id="b" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1L11 6 1 11Z" fill="#315eb6"/></marker>
+<marker id="g" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1L11 6 1 11Z" fill="#076e68"/></marker>
+<marker id="v" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1L11 6 1 11Z" fill="#664393"/></marker>
+</defs>
+<rect x="0" y="0" width="1664" height="1088" fill="#f3f6fb" stroke="none" rx="0" />
+<text x="40" y="58" font-size="36" font-weight="750" text-anchor="start" fill="#153565" >24小时</text>
+<text x="174" y="56" font-size="34" font-weight="700" text-anchor="start" fill="#142e50" >密室版底层架构</text>
+<text x="471" y="54" font-size="22" font-weight="500" text-anchor="start" fill="#48617f" >MVC  /  运行关系</text>
+<path fill="none" d="M937 47h49" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<text x="1000" y="54" font-size="19" font-weight="500" text-anchor="start" fill="#142e50" >玩法请求</text>
+<path fill="none" d="M1112 47h49" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<text x="1176" y="54" font-size="19" font-weight="500" text-anchor="start" fill="#142e50" >结算结果</text>
+<path fill="none" d="M1285 47h49" stroke="#664393" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#v)" stroke-dasharray="6 4"/>
+<text x="1349" y="54" font-size="19" font-weight="500" text-anchor="start" fill="#142e50" >纯交互</text>
+<rect x="1455" y="25" width="146" height="40" fill="#e3eafa" stroke="none" rx="8" />
+<text x="1528" y="52" font-size="19" font-weight="600" text-anchor="middle" fill="#153565" >设计评审稿</text>
+<rect x="38" y="92" width="331" height="94" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="55" y="113" width="50" height="50" fill="#e4f5f1" stroke="none" rx="10" />
+<text x="80" y="146" font-size="25" font-weight="750" text-anchor="middle" fill="#076e68" >V</text>
+<text x="120" y="131" font-size="24" font-weight="650" text-anchor="start" fill="#142e50" >玩家输入</text>
+<text x="120" y="163" font-size="18" font-weight="450" text-anchor="start" fill="#48617f" >物件热点 · 界面 · 快捷键</text>
+<path fill="none" d="M377 150h62" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<text x="409" y="130" font-size="17" font-weight="600" text-anchor="middle" fill="#315eb6" >意图</text>
+<rect x="449" y="92" width="331" height="94" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="466" y="113" width="50" height="50" fill="#f1edfc" stroke="none" rx="10" />
+<text x="491" y="146" font-size="25" font-weight="750" text-anchor="middle" fill="#664393" >C</text>
+<text x="531" y="131" font-size="24" font-weight="650" text-anchor="start" fill="#142e50" >AOfficeController</text>
+<text x="531" y="163" font-size="18" font-weight="450" text-anchor="start" fill="#48617f" >导航 · 选人 · 确认</text>
+<path fill="none" d="M788 150h62" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<text x="820" y="130" font-size="17" font-weight="600" text-anchor="middle" fill="#315eb6" >请求</text>
+<rect x="860" y="92" width="331" height="94" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="877" y="113" width="50" height="50" fill="#eaf1fc" stroke="none" rx="10" />
+<text x="902" y="146" font-size="25" font-weight="750" text-anchor="middle" fill="#315eb6" >M</text>
+<text x="942" y="131" font-size="24" font-weight="650" text-anchor="start" fill="#142e50" >UShiftSession</text>
+<text x="942" y="163" font-size="18" font-weight="450" text-anchor="start" fill="#48617f" >校验会话 · 转交请求</text>
+<path fill="none" d="M1199 150h62" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<text x="1231" y="130" font-size="17" font-weight="600" text-anchor="middle" fill="#315eb6" >调用</text>
+<rect x="1271" y="92" width="331" height="94" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="1288" y="113" width="50" height="50" fill="#eaf1fc" stroke="none" rx="10" />
+<text x="1313" y="146" font-size="25" font-weight="750" text-anchor="middle" fill="#315eb6" >M</text>
+<text x="1353" y="131" font-size="24" font-weight="650" text-anchor="start" fill="#142e50" >FShiftModel</text>
+<text x="1353" y="163" font-size="18" font-weight="450" text-anchor="start" fill="#48617f" >共享预览规则 · 统一结算</text>
+<path fill="none" d="M1452 186 V219 H188" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round"  />
+<path fill="none" d="M188 219v25" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="38" y="247" width="300" height="357" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="38" y="247" width="300" height="53" fill="#153565" stroke="none" rx="12" />
+<rect x="38" y="284" width="300" height="16" fill="#153565" stroke="none" rx="0" />
+<text x="56" y="282" font-size="22" font-weight="700" text-anchor="start" fill="#a7cbff" class="mono">01</text>
+<text x="101" y="282" font-size="24" font-weight="650" text-anchor="start" fill="#ffffff" >单局与跨轮</text>
+<text x="188" y="329" font-size="18" font-weight="500" text-anchor="middle" fill="#48617f" >从抢答到下一轮</text>
+<rect x="50" y="344" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="188" y="372" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >演播室抢答</text>
+<text x="188" y="397" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >独立计时 · 按铃 · 奖品</text>
+<path fill="none" d="M188 412v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="50" y="432" width="276" height="68" fill="#e9f0ff" stroke="#bfd1fa" rx="8" />
+<text x="188" y="460" font-size="21" font-weight="650" text-anchor="middle" fill="#234d96" >密室班次</text>
+<text x="188" y="485" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >00:00 开始 · 死亡或午夜</text>
+<path fill="none" d="M188 500v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="50" y="520" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="188" y="548" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >心灵空间</text>
+<text x="188" y="573" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >记忆 · 拼图 · 七种结局</text>
+<path fill="none" d="M188 604v37" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<path fill="none" d="M504 219v25" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="354" y="247" width="300" height="357" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="354" y="247" width="300" height="53" fill="#153565" stroke="none" rx="12" />
+<rect x="354" y="284" width="300" height="16" fill="#153565" stroke="none" rx="0" />
+<text x="372" y="282" font-size="22" font-weight="700" text-anchor="start" fill="#a7cbff" class="mono">02</text>
+<text x="417" y="282" font-size="24" font-weight="650" text-anchor="start" fill="#ffffff" >时间与生存</text>
+<text x="504" y="329" font-size="18" font-weight="500" text-anchor="middle" fill="#48617f" >一套时钟与资源账目</text>
+<rect x="366" y="344" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="504" y="372" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >行动受理</text>
+<text x="504" y="397" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >即时或一小时 · 资源预览</text>
+<path fill="none" d="M504 412v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="366" y="432" width="276" height="68" fill="#e9f0ff" stroke="#bfd1fa" rx="8" />
+<text x="504" y="460" font-size="21" font-weight="650" text-anchor="middle" fill="#234d96" >生存消耗</text>
+<text x="504" y="485" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >食水 · 理智 · 物资使用</text>
+<path fill="none" d="M504 500v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="366" y="520" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="504" y="548" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >生存判定</text>
+<text x="504" y="573" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >饱食归零优先于到期回执</text>
+<path fill="none" d="M504 604v37" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<path fill="none" d="M820 219v25" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="670" y="247" width="300" height="357" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="670" y="247" width="300" height="53" fill="#153565" stroke="none" rx="12" />
+<rect x="670" y="284" width="300" height="16" fill="#153565" stroke="none" rx="0" />
+<text x="688" y="282" font-size="22" font-weight="700" text-anchor="start" fill="#a7cbff" class="mono">03</text>
+<text x="733" y="282" font-size="24" font-weight="650" text-anchor="start" fill="#ffffff" >电路与设备</text>
+<text x="820" y="329" font-size="18" font-weight="500" text-anchor="middle" fill="#48617f" >供电能力与物件状态</text>
+<rect x="682" y="344" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="820" y="372" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >三路电压</text>
+<text x="820" y="397" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >独立量表 · 免费升降压</text>
+<path fill="none" d="M820 412v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="682" y="432" width="276" height="68" fill="#e9f0ff" stroke="#bfd1fa" rx="8" />
+<text x="820" y="460" font-size="21" font-weight="650" text-anchor="middle" fill="#234d96" >故障与补偿</text>
+<text x="820" y="485" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >失衡跨时跳闸 · 应急与维修</text>
+<path fill="none" d="M820 500v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="682" y="520" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="820" y="548" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >设备能力</text>
+<text x="820" y="573" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >照明程度 · 电脑可用性</text>
+<path fill="none" d="M820 604v37" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<path fill="none" d="M1136 219v25" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="986" y="247" width="300" height="357" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="986" y="247" width="300" height="53" fill="#153565" stroke="none" rx="12" />
+<rect x="986" y="284" width="300" height="16" fill="#153565" stroke="none" rx="0" />
+<text x="1004" y="282" font-size="22" font-weight="700" text-anchor="start" fill="#a7cbff" class="mono">04</text>
+<text x="1049" y="282" font-size="24" font-weight="650" text-anchor="start" fill="#ffffff" >案件与信任</text>
+<text x="1136" y="329" font-size="18" font-weight="500" text-anchor="middle" fill="#48617f" >证据推动调查和支援</text>
+<rect x="998" y="344" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="1136" y="372" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >材料与线索板</text>
+<text x="1136" y="397" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >首次登记回理智 · 来源去重</text>
+<path fill="none" d="M1136 412v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="998" y="432" width="276" height="68" fill="#e9f0ff" stroke="#bfd1fa" rx="8" />
+<text x="1136" y="460" font-size="21" font-weight="650" text-anchor="middle" fill="#234d96" >调查与共鸣</text>
+<text x="1136" y="485" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >核验 · 搜查 · 人物与地点</text>
+<path fill="none" d="M1136 500v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="998" y="520" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="1136" y="548" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >举报与信任</text>
+<text x="1136" y="573" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >回执 · 举证门槛 · 援助</text>
+<path fill="none" d="M1136 604v37" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<path fill="none" d="M1452 219v25" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="1302" y="247" width="300" height="357" fill="#fff" stroke="#cad8eb" rx="12" />
+<rect x="1302" y="247" width="300" height="53" fill="#153565" stroke="none" rx="12" />
+<rect x="1302" y="284" width="300" height="16" fill="#153565" stroke="none" rx="0" />
+<text x="1320" y="282" font-size="22" font-weight="700" text-anchor="start" fill="#a7cbff" class="mono">05</text>
+<text x="1365" y="282" font-size="24" font-weight="650" text-anchor="start" fill="#ffffff" >玩法事件与交付</text>
+<text x="1452" y="329" font-size="18" font-weight="500" text-anchor="middle" fill="#48617f" >同一整点可有多项结果</text>
+<rect x="1314" y="344" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="1452" y="372" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >到期承诺</text>
+<text x="1452" y="397" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >回信 · 约定回访 · 物资</text>
+<path fill="none" d="M1452 412v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="1314" y="432" width="276" height="68" fill="#e9f0ff" stroke="#bfd1fa" rx="8" />
+<text x="1452" y="460" font-size="21" font-weight="650" text-anchor="middle" fill="#234d96" >例行信息与主事件</text>
+<text x="1452" y="485" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >条件筛选 · 至多一个主事件</text>
+<path fill="none" d="M1452 500v18" stroke="#315eb6" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#b)" />
+<rect x="1314" y="520" width="276" height="68" fill="#f6f9fd" stroke="#dce5f2" rx="8" />
+<text x="1452" y="548" font-size="21" font-weight="650" text-anchor="middle" fill="#142e50" >选择与后果</text>
+<text x="1452" y="573" font-size="17" font-weight="450" text-anchor="middle" fill="#48617f" >设备损坏 · 延迟反馈</text>
+<path fill="none" d="M1452 604v37" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<path fill="none" d="M614 92V78H1632V863H1604" stroke="#664393" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#v)" stroke-dasharray="7 6"/>
+<rect x="38" y="644" width="1564" height="98" fill="#153565" stroke="none" rx="12" />
+<text x="63" y="685" font-size="26" font-weight="650" text-anchor="start" fill="white" >会话统一提交</text>
+<text x="63" y="717" font-size="19" font-weight="600" text-anchor="start" fill="#b9d2ff" class="mono">UShiftSession</text>
+<path d="M271 663v60" stroke="#476698" stroke-width="1.5"/>
+<text x="297" y="685" font-size="22" font-weight="650" text-anchor="start" fill="#fff" >一次操作，一次结算</text>
+<text x="297" y="716" font-size="18" font-weight="400" text-anchor="start" fill="#d0e1ff" >复核请求，完成即时或一小时行动</text>
+<path d="M706 663v60" stroke="#476698" stroke-width="1.5"/>
+<text x="732" y="685" font-size="22" font-weight="650" text-anchor="start" fill="#fff" >读取当前状态</text>
+<text x="732" y="716" font-size="18" font-weight="400" text-anchor="start" fill="#d0e1ff" >从最终快照恢复设备、面板和待办</text>
+<path d="M1141 663v60" stroke="#476698" stroke-width="1.5"/>
+<text x="1167" y="685" font-size="22" font-weight="650" text-anchor="start" fill="#fff" >返回有序事实</text>
+<text x="1167" y="716" font-size="18" font-weight="400" text-anchor="start" fill="#d0e1ff" >用提交编号与序号识别一次性变化</text>
+<path fill="none" d="M293 742v43" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<text x="310" y="772" font-size="17" font-weight="600" text-anchor="start" fill="#076e68" >存档检查点</text>
+<rect x="38" y="788" width="510" height="146" fill="#ffffff" stroke="#c9dce3" rx="12" />
+<rect x="38" y="788" width="510" height="50" fill="#daf0ed" stroke="none" rx="12" />
+<rect x="38" y="822" width="510" height="16" fill="#daf0ed" stroke="none" rx="0" />
+<text x="58" y="821" font-size="23" font-weight="650" text-anchor="start" fill="#076e68" >保存与续局</text>
+<text x="524" y="821" font-size="20" font-weight="650" text-anchor="end" fill="#076e68" >M</text>
+<text x="58" y="874" font-size="20" font-weight="500" text-anchor="start" fill="#142e50" >本轮状态  /  跨轮档案  /  演绎记录</text>
+<text x="58" y="909" font-size="19" font-weight="450" text-anchor="start" fill="#48617f" >保留待选择和未领物资，续局不重复发放</text>
+<path fill="none" d="M820 742v43" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<text x="837" y="772" font-size="17" font-weight="600" text-anchor="start" fill="#076e68" >只读快照</text>
+<rect x="565" y="788" width="510" height="146" fill="#ffffff" stroke="#c9dce3" rx="12" />
+<rect x="565" y="788" width="510" height="50" fill="#daf0ed" stroke="none" rx="12" />
+<rect x="565" y="822" width="510" height="16" fill="#daf0ed" stroke="none" rx="0" />
+<text x="585" y="821" font-size="23" font-weight="650" text-anchor="start" fill="#076e68" >持续场景与界面</text>
+<text x="1051" y="821" font-size="20" font-weight="650" text-anchor="end" fill="#076e68" >C → V</text>
+<text x="585" y="874" font-size="20" font-weight="500" text-anchor="start" fill="#142e50" >控制器恢复焦点，物件与面板按快照刷新</text>
+<text x="585" y="909" font-size="19" font-weight="450" text-anchor="start" fill="#48617f" >固定机位  /  灯光  /  量表  /  终端与线索板</text>
+<path fill="none" d="M1347 742v43" stroke="#076e68" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#g)" />
+<text x="1364" y="772" font-size="17" font-weight="600" text-anchor="start" fill="#076e68" >事实与配置匹配</text>
+<rect x="1092" y="788" width="510" height="146" fill="#ffffff" stroke="#c9dce3" rx="12" />
+<rect x="1092" y="788" width="510" height="50" fill="#daf0ed" stroke="none" rx="12" />
+<rect x="1092" y="822" width="510" height="16" fill="#daf0ed" stroke="none" rx="0" />
+<text x="1112" y="821" font-size="23" font-weight="650" text-anchor="start" fill="#076e68" >可配置演绎</text>
+<text x="1578" y="821" font-size="20" font-weight="650" text-anchor="end" fill="#076e68" >C → V</text>
+<text x="1112" y="874" font-size="20" font-weight="500" text-anchor="start" fill="#142e50" >按时机编排切景、动画、特效和声音</text>
+<text x="1112" y="909" font-size="19" font-weight="450" text-anchor="start" fill="#48617f" >结束或跳过后恢复输入，保留玩法结果</text>
+<rect x="38" y="954" width="1564" height="105" fill="#e7edf7" stroke="none" rx="10" />
+<text x="62" y="996" font-size="21" font-weight="650" text-anchor="start" fill="#153565" >规则配置</text>
+<text x="181" y="996" font-size="20" font-weight="600" text-anchor="start" fill="#142e50" >DA_GameSettings + 数据表  →  模型</text>
+<text x="62" y="1031" font-size="19" font-weight="500" text-anchor="start" fill="#48617f" >行动与物资   /   人物与线索   /   事件与选项   /   生存及电路参数</text>
+<path d="M810 974v66" stroke="#bacbe3" stroke-width="1.5"/>
+<text x="840" y="996" font-size="21" font-weight="650" text-anchor="start" fill="#153565" >表现配置</text>
+<text x="957" y="996" font-size="20" font-weight="600" text-anchor="start" fill="#142e50" >BP_OfficeMode + 演绎表  →  控制器与视图</text>
+<text x="840" y="1031" font-size="19" font-weight="500" text-anchor="start" fill="#48617f" >热点与机位   /   触发时机   /   顺序与重复范围   /   蓝图片段与返回策略</text>
+</svg>

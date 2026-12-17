@@ -19,6 +19,8 @@ class EMPTYPROJECT_API AOfficeFixture : public AActor
 public:
     AOfficeFixture();
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Office") EDeskStation Station = EDeskStation::Desk;
+    // Optional navigation hotspot. None preserves the existing station/panel behavior.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Office") FName TargetZone;
     UFUNCTION(BlueprintImplementableEvent, Category="Office") void OnDisplayChanged(const FOfficeSnapshot& Snapshot);
-    void Display(const FOfficeSnapshot& Snapshot);
+    void Display(const FOfficeSnapshot& Snapshot, bool bEventHere);
 };

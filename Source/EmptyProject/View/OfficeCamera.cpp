@@ -3,6 +3,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 void FOfficeCameraView::Begin(APlayerController& Owner, const FOfficeCameraStyle& Settings)
 {
@@ -17,8 +19,35 @@ void FOfficeCameraView::Begin(APlayerController& Owner, const FOfficeCameraStyle
     Owner.SetViewTarget(Camera.Get());
 }
 
-void FOfficeCameraView::OnClockChanged(APlayerController& Owner)
+bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone)
 {
+    if (Zone.IsNone() || !Camera.IsValid()) return false;
+    if (Zone == "Desk")
+    {
+        FixedZone.Reset();
+        Owner.SetViewTarget(Camera.Get());
+        return true;
+    }
+    const FName Tag(*(TEXT("OfficeZone.") + Zone.ToString()));
+    for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
+    {
+        if (!It->ActorHasTag(Tag)) continue;
+        FixedZone = *It;
+        Owner.SetViewTarget(*It);
+        return true;
+    }
+    return false;
+}
+
+void FOfficeCameraView::CancelFade(APlayerController& Owner)
+{
+    if (FadeClock > 0.f && Owner.PlayerCameraManager) Owner.PlayerCameraManager->StopCameraFade();
+    FadeClock = 0.f;
+}
+
+void FOfficeCameraView::OnClockChanged(APlayerController& Owner, USoundBase* Cue)
+{
+    if (Cue && !Cue->IsLooping()) UGameplayStatics::PlaySound2D(&Owner,Cue,.14f,.65f);
     Pan = 0;
     if (Style.FadeOut <= 0 || !Owner.PlayerCameraManager) return;
     FadeClock = Style.FadeOut + Style.BlackHold;
@@ -36,7 +65,7 @@ void FOfficeCameraView::Update(APlayerController& Owner, float Dt, bool bAtDesk,
             else Owner.PlayerCameraManager->StopCameraFade();
         }
     }
-    if (!Camera.IsValid()) return;
+    if (!Camera.IsValid() || FixedZone.IsValid()) return;
     FVector Goal = Seat;
     FRotator Aim = Forward;
     Pan = bAtDesk ? FMath::Clamp(Pan + TurnAxis*Dt*Style.TurnSpeed,-Style.TurnLimit,Style.TurnLimit) : 0.f;

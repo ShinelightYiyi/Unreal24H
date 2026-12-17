@@ -4,6 +4,7 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "EngineUtils.h"
 #include "UnrealClient.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -12,6 +13,28 @@
 
 namespace OfficePlay
 {
+// The desk camera can pan before the test runs. Click the actual visible prop.
+bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction)
+{
+    int32 W = 0, H = 0;
+    P->GetViewportSize(W,H);
+    if (W <= 0 || H <= 0) return false;
+    for (TActorIterator<AOfficeFixture> It(P->GetWorld()); It; ++It)
+    {
+        if (It->Station != Station) continue;
+        FVector Center, Extent;
+        It->GetActorBounds(true,Center,Extent);
+        FVector2D Pixel;
+        if (!P->ProjectWorldLocationToScreen(Center,Pixel) ||
+            Pixel.X < 0 || Pixel.X >= W || Pixel.Y < 0 || Pixel.Y >= H) continue;
+        FHitResult Hit;
+        if (!P->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,false,Hit) || Hit.GetActor() != *It) continue;
+        Fraction = FVector2D(Pixel.X / W,Pixel.Y / H);
+        return true;
+    }
+    return false;
+}
+
 // Inject into this offscreen Slate window only. No OS cursor movement or global key injection.
 bool Click(AOfficeController* P, FVector2D Fraction)
 {
@@ -55,10 +78,12 @@ public:
             if (FParse::Param(FCommandLine::Get(),TEXT("OfficeShots")))
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Label, true, false);
         };
-        auto Submit = [P,&S](FName A,FName Id=NAME_None,FName C=NAME_None)
+        auto Submit = [this,P,&S](FName A,FName Id=NAME_None,FName C=NAME_None)
         {
-            P->Submit(FDeskRequest{A,Id,C,S.Revision});
+            const auto Before = S.CommitNo;
+            P->Submit(FDeskRequest{A,Id,C,S.Revision,S.RunId});
             if (P->bConfirm) P->Confirm();
+            Test->TestEqual(A.ToString() + TEXT(" commits exactly once"),S.CommitNo,Before + 1);
         };
         using K=EDeskStation;
         switch (Step++)
@@ -69,18 +94,24 @@ public:
             Shot(TEXT("Desk.png"));
             break;
         case 3:
+        {
             if (!P->Session->IsSandbox()) { Test->AddError(TEXT("No test isolation")); return true; }
+            const auto Before = S.CommitNo;
+            const int32 Revision = S.Revision;
             if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
             {
-                FHitResult Hit;
-                int32 W,H;
-                P->GetViewportSize(W,H);
-                Test->TestTrue(TEXT("center ray hits clock"), P->GetHitResultAtScreenPosition({W*.5,H*.56},ECC_Visibility,false,Hit) &&
-                    Cast<AOfficeFixture>(Hit.GetActor()) && Cast<AOfficeFixture>(Hit.GetActor())->Station == K::Clock);
-                Click(P,{.5,.56});
+                FVector2D ClockPoint;
+                if (Test->TestTrue(TEXT("projected ray hits clock"), FindStationClick(P,K::Clock,ClockPoint)))
+                    Test->TestTrue(TEXT("route clock click through Slate"),Click(P,ClockPoint));
                 Test->TestTrue(TEXT("click on clock"),P->Screen==K::Clock);
             }
+            else P->OpenStation(K::Clock);
+            P->OnDisplay.Broadcast();
+            Test->TestEqual(TEXT("refresh and navigation do not commit"),S.CommitNo,Before);
+            Test->TestEqual(TEXT("refresh and navigation preserve gameplay revision"),S.Revision,Revision);
+            Test->TestEqual(TEXT("clock inspection is free"),S.Hour,0);
             break;
+        }
         case 4:
             if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
             {
@@ -92,7 +123,11 @@ public:
         case 6: Test->TestTrue(TEXT("roster"), S.bRosterOpen); P->OpenStation(K::Board); break;
         case 7: Shot(TEXT("Board.png")); break;
         case 8: Submit("Pin","Elena","Gate"); Submit("Wait"); Submit("Wait"); break;
-        case 9: Test->TestEqual(TEXT("at jam"),S.Hour,3); Shot(TEXT("Printer.png")); break;
+        case 9:
+            Test->TestTrue(TEXT("sample event is at the configured printer"), S.Hour == 3 &&
+                S.ActiveEvent == "EVT_PRINT_03" && P->Screen == K::Printer);
+            Shot(TEXT("Printer.png"));
+            break;
         case 10: Submit("CallDuty","CallDuty"); break;
         case 11: Test->TestTrue(TEXT("callback"),S.Evidence.Contains("Roster")); P->OpenStation(K::Phone); Submit("Report","Elena"); break;
         case 12: Test->TestEqual(TEXT("receipt"),S.CorrectReports(),1); Submit("Wait"); break;

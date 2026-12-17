@@ -24,8 +24,21 @@ $process = Start-Process -FilePath "$Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 $process.WaitForExit()
 $results = Select-String -LiteralPath $log -Pattern 'Test Completed. Result=|OFFICE_HIT|Error:|TEST COMPLETE.'
 $results | ForEach-Object { $_.Line }
-$passed = @($results | Where-Object { $_.Line -match 'Result=\{Success\}.*Path=\{Survivor\.' })
-if ($process.ExitCode -or $passed.Count -lt 6 -or ($results.Line -match 'Error:')) {
+$expected = @(
+    'Survivor.Model.PrinterBranches', 'Survivor.Model.Investigation', 'Survivor.Model.TimeAndSave',
+    'Survivor.Model.RandomSignals', 'Survivor.Model.DiskRoundTrip', 'Survivor.Model.CommitContract',
+    'Survivor.Model.SessionLifecycle', 'Survivor.Presentation.Routing', 'Survivor.Play.Walkthrough',
+    'Survivor.Play.CueIntegration'
+)
+$passed = @(
+    foreach ($result in $results) {
+        if ($result.Line -match 'Test Completed\. Result=\{Success\}.*Path=\{(Survivor\.[^}]+)\}') { $Matches[1] }
+    }
+)
+$missing = @($expected | Where-Object { $_ -notin $passed })
+if ($missing.Count) { Write-Warning "Missing successful tests: $($missing -join ', ')" }
+$failed = $results.Line -match 'Error:|Test Completed\. Result=(?!\{Success\})'
+if ($process.ExitCode -or $missing.Count -or $failed -or !($results.Line -match 'TEST COMPLETE\. EXIT CODE: 0\b')) {
     throw "Prototype tests did not pass. See $log"
 }
 Write-Output "$($passed.Count) tests passed. Screenshots in $root\Saved\Screenshots"

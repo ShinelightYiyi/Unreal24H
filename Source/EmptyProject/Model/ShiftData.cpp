@@ -13,6 +13,21 @@ bool FShiftVitals::CanPay(const FShiftVitals& D) const
     return Satiety > D.Satiety && Water >= D.Water && Trust >= D.Trust && Sanity >= D.Sanity;
 }
 
+bool FDeskActionRow::HasValidDuration() const
+{
+    switch (Verb)
+    {
+    case EDeskVerb::Wait:
+    case EDeskVerb::Search:
+    case EDeskVerb::Report:
+        return Hours == 1;
+    case EDeskVerb::Option:
+        return Hours == 0 || Hours == 1;
+    default:
+        return Hours == 0;
+    }
+}
+
 TArray<FString> UShiftSettings::CheckRules() const
 {
     TArray<FString> Errors;
@@ -67,15 +82,15 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Actions->GetRowNames())
     {
         const auto& R = *Action(Id);
-        bool Timed = R.Verb == EDeskVerb::Wait || R.Verb == EDeskVerb::Report || R.Verb == EDeskVerb::Search;
-        if (!Valid(R.Cost) || R.Hours < 0 || R.Hours > 24 || (Timed && !R.Hours)
-            || (!Timed && R.Verb != EDeskVerb::Option && R.Hours) || R.MinTrust < 0 || R.MinTrust > 100)
-            Errors.Add(TEXT("行动成本或时长无效  ") + Id.ToString());
+        if (!R.HasValidDuration())
+            Errors.Add(TEXT("DT_Actions 行动时长无效，等待、搜查和举报固定 1 小时，事件选项可选 0 或 1，其他行动即时  ") + Id.ToString());
+        if (!Valid(R.Cost) || R.MinTrust < 0 || R.MinTrust > 100)
+            Errors.Add(TEXT("DT_Actions 行动成本或信任要求无效  ") + Id.ToString());
         Verbs.Add(R.Verb);
-        if (R.Verb == EDeskVerb::Wait && R.Hours == 1 && !R.bStrenuous && R.Unrestricted())
+        if (R.Verb == EDeskVerb::Wait && R.HasValidDuration() && R.Unrestricted())
             bCanWaitOneHour = true;
     }
-    if (!bCanWaitOneHour) Errors.Add(TEXT("需保留一项无需记忆、不费力、无额外成本的单小时等待，避免最后一小时无法交班"));
+    if (!bCanWaitOneHour) Errors.Add(TEXT("需保留一项无需记忆、无额外成本的单小时等待，避免最后一小时无法交班"));
     for (auto V : {EDeskVerb::OpenBag, EDeskVerb::UseItem, EDeskVerb::Pin, EDeskVerb::Verify, EDeskVerb::Report})
         if (!Verbs.Contains(V)) Errors.Add(TEXT("缺少基础行动  ") + StaticEnum<EDeskVerb>()->GetNameStringByValue(int64(V)));
     for (FName Id : Options->GetRowNames())
@@ -90,9 +105,11 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Events->GetRowNames())
     {
         const auto& R = *Event(Id);
-        if (R.Hour < -1 || R.Hour > 24 || R.Chance < 0 || R.Chance > 100 ||
+        if (R.Hour < -1 || R.Hour >= EndHour || (R.Hour == -1 && !R.Choices.IsEmpty()))
+            Errors.Add(TEXT("DT_Events 普通事件必须在终点前，-1 只用于无选项回访  ") + Id.ToString());
+        if (R.Chance < 0 || R.Chance > 100 ||
             (!R.RequireClue.IsNone() && !Clue(R.RequireClue)) || (!R.GrantClue.IsNone() && !Clue(R.GrantClue)))
-            Errors.Add(TEXT("事件时间、概率或线索引用无效  ") + Id.ToString());
+            Errors.Add(TEXT("DT_Events 概率或线索引用无效  ") + Id.ToString());
         bool bExit = R.Choices.IsEmpty();
         for (FName Key : R.Choices)
         {
@@ -100,7 +117,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             if (!C || !Action(C->Action)) { Errors.Add(TEXT("缺少事件选项  ") + Key.ToString()); continue; }
             const auto& A = *Action(C->Action);
             if (!A.Hours && A.Unrestricted()) bExit = true;
-            if (!C->FollowUp.IsNone() && R.Hour + A.Hours + int32(A.bStrenuous) > C->FollowHour)
+            if (!C->FollowUp.IsNone() && int64(R.Hour) + A.Hours > C->FollowHour)
                 Errors.Add(TEXT("回访可能早于完成时间  ") + Key.ToString());
         }
         if (!bExit) Errors.Add(TEXT("事件需保留一个免费退出选项  ") + Id.ToString());

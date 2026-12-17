@@ -17,7 +17,6 @@ public:
     virtual void NativeDestruct() override;
     virtual void ReleaseSlateResources(bool bReleaseChildren) override;
     UFUNCTION() void Refresh();
-    UFUNCTION() void HourSound(int32 Hour);
 private:
     TSharedPtr<SBox> Root;
 };

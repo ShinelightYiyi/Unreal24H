@@ -10,6 +10,7 @@
 
 class UUserWidget;
 class USoundBase;
+class UPresentationDirector;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDeskRefresh);
 
 UCLASS()
@@ -22,6 +23,10 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<UShiftSettings> Settings;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TSubclassOf<UUserWidget> InterfaceClass;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<USoundBase> HourCue;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation", meta=(RequiredAssetDataTags="RowStructure=/Script/EmptyProject.PresentationCueRow"))
+    TObjectPtr<UDataTable> PresentationCues;
+    // Event row ID -> panel. Unassigned events remain actionable in the notebook.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TMap<FName,EDeskStation> EventStations;
 };
 
 UCLASS()
@@ -31,6 +36,7 @@ class EMPTYPROJECT_API AOfficeController : public APlayerController
 public:
     AOfficeController();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
@@ -43,6 +49,13 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Office") bool bConfirm = false;
     UPROPERTY(BlueprintReadOnly, Category="Office") FDeskRequest Pending;
     UPROPERTY(BlueprintAssignable, Category="Office") FDeskRefresh OnDisplay;
+    UPROPERTY(BlueprintReadOnly, Category="Office") FName ActiveZone = TEXT("Desk");
+    UPROPERTY(BlueprintReadOnly, Category="Office") FName HoverZone;
+    UFUNCTION(BlueprintCallable, Category="Office") bool FocusZone(FName Zone);
+    UFUNCTION(BlueprintPure, Category="Office") EDeskStation EventStation() const;
+    UFUNCTION(BlueprintPure, Category="Presentation") bool IsPresenting() const;
+    UFUNCTION(BlueprintCallable, Category="Presentation") void SkipPresentation();
+    UFUNCTION(BlueprintCallable, Category="Office") void RetrySave();
     UFUNCTION(BlueprintCallable, Category="Office") void OpenStation(EDeskStation Station);
     UFUNCTION(BlueprintCallable, Category="Office") void SelectPerson(FName Person);
     UFUNCTION(BlueprintCallable, Category="Office") void BeginShift(EShiftMemory Memory);
@@ -54,13 +67,21 @@ public:
     void Debug(FName Field, int32 Amount, FName Key = NAME_None);
     void RestartTest();
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FOfficeCueIntegration;
+#endif
     FOfficeCameraView CameraView;
+    UPROPERTY() TObjectPtr<UPresentationDirector> Director;
     UPROPERTY() TObjectPtr<UUserWidget> Interface;
     UPROPERTY() TArray<TObjectPtr<AOfficeFixture>> Props;
     EDeskStation Previous = EDeskStation::Desk;
     bool bStarted = false;
     void Changed();
-    void Enter();
+    void Enter(const FShiftResult* Opening = nullptr);
     void Commit(FDeskRequest Request);
-    EDeskStation Trace() const;
+    const AOfficeFixture* Trace() const;
+    void OnPresentationIdle();
+    void Present(const FShiftResult& Result);
+    bool bDispatching = false;
+    bool CanInteract() const { return !bDispatching && !IsPresenting(); }
 };

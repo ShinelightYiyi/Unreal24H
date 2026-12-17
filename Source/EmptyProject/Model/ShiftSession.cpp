@@ -7,10 +7,19 @@ bool UShiftSession::Check()
     return Problem.IsEmpty();
 }
 
+void UShiftSession::BindScene(UShiftSettings* InSettings)
+{
+    if (!HasRun()) Configure(InSettings);
+    else if (!bProcessing) ++Model.Run.State.Revision; // Discard requests belonging to the previous controller.
+}
+
 void UShiftSession::Configure(UShiftSettings* InSettings)
 {
+    if (bProcessing || HasRun()) return;
+    TGuardValue<bool> Guard(bProcessing,true);
+    bSandbox = bResume = bUnsaved = false;
+    ConsumedCues.Reset();
     Model = FShiftModel();
-    bSandbox = false;
     Rules = InSettings;
 #if WITH_EDITOR
     // Changes made to tables in an open editor apply on the next visit to the menu.
@@ -22,80 +31,145 @@ void UShiftSession::Configure(UShiftSettings* InSettings)
     }
 #endif
     Model.Data = Rules;
-    bResume = false;
-    if (!Check() || !UGameplayStatics::DoesSaveGameExist(OfficeSaveSlot,0)) return;
-    if (const auto* Old = Cast<UOfficeSave>(UGameplayStatics::LoadGameFromSlot(OfficeSaveSlot,0)))
+    SaveSerial = 0;
+    if (!Check()) return;
+    if (const auto* Old = LoadLatest())
     {
+        SaveSerial = Old->SaveSerial;
         Model.Archive = Old->Archive;
-        if (Model.Compatible(Old->Run))
-        {
-            bResume = !Old->Run.State.bEnded;
-            return;
-        }
+        if (Model.Compatible(Old->Run)) bResume = !Old->Run.State.bEnded;
+        else Problem = TEXT("本轮配置已改变，无法继续上次值班。已保留有效的跨轮档案。");
     }
-    Problem = TEXT("旧存档与当前配置不兼容。开始新一轮将覆盖旧进度。");
 }
 
-bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest)
+UOfficeSave* UShiftSession::LoadLatest()
 {
-    if (bProcessing || !Check()) return false;
+    // Alternate checkpoints. Never write over the most recent successful save.
+    UOfficeSave* Latest = nullptr;
+    bool bInvalid = false;
+    for (int32 Index : {1,2})
+    {
+        const FString Slot = SlotFor(Index);
+        if (!UGameplayStatics::DoesSaveGameExist(Slot,0)) continue;
+        auto* Old = Cast<UOfficeSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
+        if (!Old || Old->SchemaVersion != CurrentSchema || Old->SaveSerial <= 0 ||
+            Old->SaveSerial == MAX_int64 || SlotFor(Old->SaveSerial) != Slot || !Model.Compatible(Old->Archive))
+        {
+            bInvalid = true;
+            continue;
+        }
+        if (!Latest || Old->SaveSerial > Latest->SaveSerial) Latest = Old;
+    }
+    if (bInvalid)
+        Problem = Latest ? TEXT("一份存档不可用，已读取另一份有效进度。") : TEXT("无法读取存档，请保留备份后再开始。");
+    return Latest;
+}
+
+bool UShiftSession::LeaveToMenu(UShiftSettings* InSettings)
+{
+    if (bProcessing || !RetrySave()) return false;
+    LastRevision = FMath::Max(LastRevision,Read().Revision);
+    Model.Run = FShiftRun();
+    Configure(InSettings);
+    return true;
+}
+
+bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftResult* Opening)
+{
+    if (bProcessing || bUnsaved || (HasRun() && !bTest) || !Check() || Memory > EShiftMemory::Operator) return false;
     TGuardValue<bool> Guard(bProcessing,true);
     bSandbox = bTest;
-    Model.Start(Memory, InSeed);
-    Save();
+    ConsumedCues.Reset();
+    auto Initial = Model.Start(Memory, InSeed);
+    Initial.SaveStatus = Save();
+    if (Opening) *Opening = MoveTemp(Initial);
     return true;
 }
 
 bool UShiftSession::Resume()
 {
-    if (!bResume || bProcessing || !Check()) return false;
+    if (!bResume || HasRun() || bProcessing || !Check()) return false;
     TGuardValue<bool> Guard(bProcessing,true);
-    const auto* Old = Cast<UOfficeSave>(UGameplayStatics::LoadGameFromSlot(OfficeSaveSlot,0));
-    if (!Old || !Model.Compatible(Old->Run)) { Problem = TEXT("存档不可用"); return false; }
+    const auto* Old = LoadLatest();
+    if (!Old || !Model.Compatible(Old->Run) || Old->Run.State.bEnded) { bResume = false; return false; }
     bSandbox = false;
+    SaveSerial = Old->SaveSerial;
     Model.Run = Old->Run;
     Model.Archive = Old->Archive;
-    ++Model.Run.State.Revision;
-    FlushHours();
+    ConsumedCues = Old->ConsumedCues;
+    Model.Run.State.Revision = FMath::Max(LastRevision,Read().Revision) + 1;
     return true;
 }
 
-void UShiftSession::Save()
+EShiftSaveStatus UShiftSession::Save()
 {
-    if (bSandbox) return;
+    if (bSandbox) return EShiftSaveStatus::Sandbox;
     auto* Out = NewObject<UOfficeSave>(this);
+    Out->SchemaVersion = CurrentSchema;
+    Out->SaveSerial = SaveSerial + 1;
     Out->Run = Model.Run;
     Out->Archive = Model.Archive;
-    if (UGameplayStatics::SaveGameToSlot(Out,OfficeSaveSlot,0))
+    Out->ConsumedCues = ConsumedCues;
+    bUnsaved = false;
+#if WITH_DEV_AUTOMATION_TESTS
+    bUnsaved = bFailSaveForTest;
+#endif
+    if (!bUnsaved) bUnsaved = !UGameplayStatics::SaveGameToSlot(Out,SlotFor(Out->SaveSerial),0);
+    if (bUnsaved)
     {
-        bResume = !Model.View().bEnded;
-        Problem.Reset();
+        Problem = TEXT("当前进度尚未保存。请检查磁盘与权限，随后重试保存。");
+        return EShiftSaveStatus::Failed;
     }
-    else Problem = TEXT("未能写入本地存档，请检查磁盘与权限");
+    SaveSerial = Out->SaveSerial;
+    bResume = !Model.View().bEnded;
+    Problem.Reset();
+    return EShiftSaveStatus::Saved;
 }
 
-void UShiftSession::FlushHours()
+bool UShiftSession::RetrySave()
 {
-    while (Model.Step())
-    {
-        Save();
-        OnHourResolved.Broadcast(Read().Hour);
-    }
-}
-
-bool UShiftSession::Execute(const FDeskRequest& Request)
-{
-    if (bProcessing || !Rules || !Model.Accept(Request)) return false;
+    if (!bUnsaved) return true;
+    if (!HasRun() || bProcessing || bSandbox) return false;
     TGuardValue<bool> Guard(bProcessing,true);
+    return Save() == EShiftSaveStatus::Saved;
+}
+
+void UShiftSession::ConsumeCue(FName CueId)
+{
+    if (bProcessing || !HasRun() || CueId.IsNone() || ConsumedCues.Contains(CueId)) return;
+    TGuardValue<bool> Guard(bProcessing,true);
+    ConsumedCues.Add(CueId);
     Save();
-    FlushHours();
-    return true;
+}
+
+FDeskRequest UShiftSession::MakeRequest(FName Action, FName Subject, FName Evidence) const
+{
+    return {Action,Subject,Evidence,Read().Revision,Read().RunId};
+}
+
+FShiftResult UShiftSession::Execute(const FDeskRequest& Request)
+{
+    if (bProcessing || !Rules || !HasRun())
+    {
+        FShiftResult Out;
+        Out.Reason = TEXT("当前无法受理行动。");
+        return Out;
+    }
+    TGuardValue<bool> Guard(bProcessing,true);
+    FShiftResult Result = Model.Execute(Request);
+    if (!Result.bAccepted) return Result;
+    Result.SaveStatus = Save();
+    // Publish only the final snapshot. Reentrant submissions are denied until publication ends.
+    OnCommitted.Broadcast(Result);
+    for (const auto& Fact : Result.Facts)
+        if (Fact.Type == EShiftFact::HourAdvanced) OnHourResolved.Broadcast(Fact.Hour);
+    return Result;
 }
 
 void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
 {
 #if !UE_BUILD_SHIPPING
-    if (!Rules || !Read().EndHour || bProcessing) return;
+    if (!Rules || !Read().EndHour || bProcessing || bUnsaved) return;
     if (Field == "Check") { if (Check()) Problem = TEXT("配置校验通过"); return; }
     bSandbox = true;
     auto& Run = Model.Run;
@@ -114,12 +188,11 @@ void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
         S.Promises.Reset();
         Run.HeardThisHour = S.ActiveEvent = NAME_None;
         Run.Queue.Reset();
-        S.Remaining = 0;
     }
     if (Field == "Event" && Rules->Event(Key))
     {
         S.ActiveEvent = NAME_None;
-        Model.Trigger(Key);
+        Model.DebugTrigger(Key);
     }
     if (Field == "Memory") S.Memory = EShiftMemory((int32(S.Memory)+1)%3);
     if (Field == "Seed") Run.Seed += Amount;

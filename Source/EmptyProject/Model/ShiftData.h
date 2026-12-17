@@ -44,11 +44,13 @@ struct FDeskActionRow : public FTableRowBase
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) EDeskVerb Verb = EDeskVerb::Wait;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0, ClampMax=24)) int32 Hours = 0;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bStrenuous = false;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0, ClampMax=1)) int32 Hours = 0;
+    // Retained for existing tables and Blueprint readers. Hydration never changes the duration.
+    UPROPERTY(BlueprintReadOnly) bool bStrenuous = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 MinTrust = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FShiftVitals Cost;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) EShiftMemory Memory = EShiftMemory::None;
+    bool HasValidDuration() const;
     bool Unrestricted() const { return Memory == EShiftMemory::None && !MinTrust && Cost.IsZero(); }
 };
 
@@ -96,7 +98,7 @@ struct FDeskEventRow : public FTableRowBase
 {
     GENERATED_BODY()
     // -1 is reserved for callbacks. Equal hours form one mutually exclusive group.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=-1, ClampMax=24)) int32 Hour = -1;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=-1, ClampMax=23)) int32 Hour = -1;
     UPROPERTY(EditAnywhere) int32 Priority = 0;
     UPROPERTY(EditAnywhere, meta=(ClampMin=0, ClampMax=100)) int32 Chance = 100;
     UPROPERTY(EditAnywhere) FName RequireClue;

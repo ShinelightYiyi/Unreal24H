@@ -12,46 +12,57 @@ int32 FOfficeSnapshot::CorrectReports() const
     return Count;
 }
 
-void FShiftModel::Note(const FString& Text)
+void FShiftModel::Note(const FString& Text, FShiftResult& Out)
 {
     if (!Text.IsEmpty())
-        Run.State.Journal.Insert(FString::Printf(TEXT("%02d:00   %s"), View().Hour, *Text), 0);
+    {
+        ++Out.NewRecords;
+        Out.Feedback = FString::Printf(TEXT("%02d:00   %s"), View().Hour, *Text);
+        Run.State.Journal.Insert(Out.Feedback, 0);
+    }
 }
 
-void FShiftModel::Give(FName Id)
+void FShiftModel::Give(FName Id, FShiftResult& Out)
 {
     const auto* C = Data->Clue(Id);
     if (C && !View().Evidence.Contains(Id))
     {
         Run.State.Evidence.Add(Id);
-        Note(TEXT("收件  /  ") + C->Label + TEXT("    ") + C->Body);
+        Out.Add(EShiftFact::ClueReceived, View().Hour, Id);
+        Note(TEXT("收件  /  ") + C->Label + TEXT("    ") + C->Body, Out);
     }
 }
 
-void FShiftModel::Roster()
+void FShiftModel::Roster(FShiftResult& Out)
 {
     if (View().bRosterOpen) return;
     Run.State.bRosterOpen = true;
     for (FName Id : Data->Characters->GetRowNames()) Run.State.People.AddUnique(Id);
-    Note(TEXT("调档完成。两张替班工卡已送达，白板已更新。"));
+    Note(TEXT("调档完成。两张替班工卡已送达，白板已更新。"), Out);
 }
 
-void FShiftModel::Start(EShiftMemory Memory, int32 Seed)
+FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed)
 {
+    if (!Data || Memory > EShiftMemory::Operator) return {};
     const int32 Next = View().Revision + 1;
     Run = FShiftRun();
     Run.Seed = Seed;
     Run.RulesVersion = Data->RulesVersion;
     FOfficeSnapshot& S = Run.State;
+    S.RunId = FGuid::NewGuid();
     S.Revision = Next;
+    FShiftResult Out;
+    Out.bAccepted = true;
+    Out.RunId = S.RunId;
     S.Vitals = Data->Initial;
     S.EndHour = Data->EndHour;
     S.Memory = Memory;
     for (FName Id : Data->Items->GetRowNames()) S.Stock.Add(Id, Data->Item(Id)->Initial);
     for (FName Id : Data->Characters->GetRowNames())
         if (Data->Person(Id)->bOnFirstCard) S.People.Add(Id);
-    Note(TEXT("11 号，找出偷换交接记录的人。先拆开补给袋，再到终端核验纸联。"));
-    Arrive();
+    Note(TEXT("11 号，找出偷换交接记录的人。先拆开补给袋，再到终端核验纸联。"), Out);
+    Arrive(Out);
+    return Out;
 }
 
 int32 FShiftModel::Sources(FName P, bool bOnlySupporting) const
@@ -72,12 +83,13 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     FDeskOffer O;
     auto Deny = [&](const TCHAR* Why){ O.Reason = Why; return O; };
     if (!Data || !S.EndHour || S.bEnded) return Deny(TEXT("本班次已结束"));
-    if (S.Revision != Q.Revision) return Deny(TEXT("状态已更新，请重新选择"));
+    if (!Q.RunId.IsValid() || S.RunId != Q.RunId || S.Revision != Q.Revision) return Deny(TEXT("状态已更新，请重新选择"));
     const auto* A = Data->Action(Q.Action);
     if (!A) return Deny(TEXT("行动配置不存在"));
+    if (!A->HasValidDuration()) return Deny(TEXT("行动时长无效"));
     const auto V = A->Verb;
     O.Cost = A->Cost;
-    O.Hours = A->Hours + int32(A->Hours > 0 && A->bStrenuous && Data->IsDehydrated(S.Vitals.Water));
+    O.Hours = A->Hours;
     O.FinishHour = S.Hour + O.Hours;
     if (V == EDeskVerb::Option)
     {
@@ -88,8 +100,7 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         O.Warning = C->Warning;
     }
     else if (!S.ActiveEvent.IsNone() && V != EDeskVerb::UseItem && V != EDeskVerb::Pin)
-        return Deny(TEXT("请先处理打印机旁的事件"));
-    if (S.Remaining && (O.Hours || V != EDeskVerb::Option)) return Deny(TEXT("行动进行中，只能即时回应"));
+        return Deny(TEXT("请先处理当前事件"));
     if (A->Memory != EShiftMemory::None && A->Memory != S.Memory)
         return Deny(A->Memory == EShiftMemory::Worker ? TEXT("需要工人回忆") : TEXT("需要终端熟练工"));
     if (O.FinishHour > S.EndHour) return Deny(TEXT("无法在交班前完成"));
@@ -106,7 +117,8 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         const int32 Depth = S.Depth.FindRef(Q.Subject);
         if (V == EDeskVerb::Verify || V == EDeskVerb::Hypothesis || V == EDeskVerb::Consult)
         {
-            if (!S.PendingConsult.IsEmpty()) return Deny(TEXT("本小时已提交咨询"));
+            if (Run.Queue.ContainsByPredicate([](const FShiftDelivery& D){ return D.Kind == EDeliveryKind::Consultation; }))
+                return Deny(TEXT("本小时已提交咨询"));
             if (V == EDeskVerb::Verify && Run.Verified.Contains(Q.Subject)) return Deny(TEXT("已核验此人纸联"));
             if (V == EDeskVerb::Consult && (!Depth || S.Evidence.Contains(P->LockerClue)))
                 return Deny(TEXT("需先共鸣且未取得原件"));
@@ -140,51 +152,38 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     }
     O.After = S.Vitals;
     O.After.Add(O.Cost,-1);
-    for (int32 I=0; I<O.Hours && O.After.Satiety; ++I) O.After.Add(Data->HourlyCost,-1);
+    if (O.Hours) O.After.Add(Data->HourlyCost,-1);
     if (!O.After.Satiety)
         O.Warning = TEXT("警告：本行动将使饱食归零。") + O.Warning;
     return O;
 }
 
-void FShiftModel::Schedule(FShiftDelivery D)
+FShiftResult FShiftModel::Execute(const FDeskRequest& Q)
 {
-    if (!D.Promise.IsEmpty()) Run.State.Promises.Add(D.Promise);
-    Run.Queue.Add(MoveTemp(D));
-}
+    FShiftResult Out;
+    const FDeskOffer Offer = Preview(Q);
+    if (!Offer.Allowed()) { Out.Reason = Offer.Reason; return Out; }
 
-void FShiftModel::Resolve()
-{
-    auto& S = Run.State;
-    for (int32 I = 0; I < Run.Queue.Num();)
-    {
-        if (Run.Queue[I].Due > S.Hour) { ++I; continue; }
-        const FShiftDelivery D = Run.Queue[I];
-        Run.Queue.RemoveAt(I);
-        S.Promises.RemoveSingle(D.Promise);
-        if (D.bConsult) S.PendingConsult.Reset();
-        if (D.bRoster) Roster();
-        if (!D.Report.IsNone())
-        {
-            if (S.Reports.Contains(D.Report)) continue;
-            S.Reports.Add(D.Report, D.bCorrect);
-            S.Vitals.Trust = FMath::Clamp(S.Vitals.Trust + D.TrustChange, 0, 100);
-            if (!D.Reward.IsNone()) S.Stock.FindOrAdd(D.Reward)++;
-        }
-        Give(D.Clue);
-        Note(D.Text);
-    }
-}
-
-bool FShiftModel::Accept(const FDeskRequest& Q)
-{
-    const FDeskOffer O = Preview(Q);
-    if (!O.Allowed()) return false;
-    const auto& A = *Data->Action(Q.Action);
     auto& S = Run.State;
     ++S.Revision;
+    Out.bAccepted = true;
+    Out.RunId = S.RunId;
+    Out.CommitNo = ++S.CommitNo;
+    Out.Add(EShiftFact::ActionCommitted, S.Hour, Q.Action, Q.Subject);
+    Apply(Q, Offer, Out);
+    if (Offer.Hours) Step(Out);
+    else Resolve(Out);
+    return Out;
+}
+
+void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult& Out)
+{
+    const auto& A = *Data->Action(Q.Action);
+    auto& S = Run.State;
     S.Vitals.Add(O.Cost, -1);
-    if (O.Hours) S.Remaining = O.Hours;
     FShiftDelivery D;
+    D.OriginId = Q.Action;
+    D.Subject = Q.Subject;
     D.Due = O.FinishHour;
     const FName Id = Q.Subject;
     const auto* P = Data->Person(Id);
@@ -193,15 +192,16 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
     case EDeskVerb::OpenBag:
         for (FName Key : Data->Items->GetRowNames()) S.Stock.FindOrAdd(Key) += Data->Item(Key)->InBag;
         S.bBagOpen = true;
-        Give(Data->BagClue);
-        Note(TEXT("纸袋底有张蓝色纸联。去终端选人核验，再拨动时钟。"));
+        Give(Data->BagClue, Out);
+        Note(TEXT("纸袋底有张蓝色纸联。去终端选人核验，再拨动时钟。"), Out);
         break;
     case EDeskVerb::UseItem:
         --S.Stock.FindChecked(Id);
         S.Vitals.Add(Data->Item(Id)->Restore);
-        Note(TEXT("使用  /  ") + Data->Item(Id)->Label);
+        Note(TEXT("使用  /  ") + Data->Item(Id)->Label, Out);
         break;
     case EDeskVerb::Pin:
+        Out.Feedback = TEXT("白板关系已更新。");
         if (S.Pinned(Id,Q.Evidence))
             S.Pins.RemoveAll([&](const FDeskPin& Pin){return Pin.Person == Id && Pin.Clue == Q.Evidence;});
         else S.Pins.Add(FDeskPin{Id,Q.Evidence});
@@ -210,19 +210,18 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
     case EDeskVerb::Deepen:
         Run.HeardThisHour = Id;
         S.Depth.FindOrAdd(Id)++;
-        Note(TEXT("主观记录  /  ") + P->Label + TEXT("   ") + (A.Verb == EDeskVerb::Listen ? P->Voice : P->Memory));
+        Note(TEXT("主观记录  /  ") + P->Label + TEXT("   ") + (A.Verb == EDeskVerb::Listen ? P->Voice : P->Memory), Out);
         break;
     case EDeskVerb::Original:
         Run.Redeemed.Add(Id);
-        Give(P->LockerClue);
+        Give(P->LockerClue, Out);
         break;
     case EDeskVerb::Hypothesis:
     case EDeskVerb::Consult:
     case EDeskVerb::Verify:
-        D.bConsult = true;
+        D.Kind = EDeliveryKind::Consultation;
         D.Due = S.Hour + 1;
         D.Promise = FString::Printf(TEXT("%02d:00  %s · %s"),D.Due,*P->Label,*A.Label);
-        S.PendingConsult = D.Promise;
         if (A.Verb == EDeskVerb::Verify)
         {
             Run.Verified.Add(Id);
@@ -237,7 +236,7 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
             D.Text = P->Label + FString(TEXT("  /  ")) + (!bEnough ? TEXT("依据不足，需不同来源。") :
                 (Sources(Id,true) >= 2 ? TEXT("两份材料支持指控。") : TEXT("材料无法同时印证此人，核对时间和地点。")));
         }
-        Note(TEXT("已受理  /  ") + D.Promise);
+        Note(TEXT("已受理  /  ") + D.Promise, Out);
         Schedule(D);
         break;
     case EDeskVerb::Search:
@@ -246,7 +245,7 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
         Schedule(D);
         break;
     case EDeskVerb::Report:
-        D.Report = Id;
+        D.Kind = EDeliveryKind::Report;
         D.bCorrect = P->bTarget;
         D.TrustChange = D.bCorrect ? Data->CorrectTrust : Data->WrongTrust;
         if (D.bCorrect) D.Reward = Data->RewardItem;
@@ -264,6 +263,8 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
         if (const auto* E = Data->Event(C.FollowUp))
         {
             FShiftDelivery Later;
+            Later.Kind = EDeliveryKind::FollowUp;
+            Later.OriginId = C.FollowUp;
             Later.Due = C.FollowHour;
             Later.Clue = E->GrantClue;
             Later.Text = E->Title + TEXT("  /  ") + E->Message;
@@ -274,107 +275,31 @@ bool FShiftModel::Accept(const FDeskRequest& Q)
     }
     case EDeskVerb::Wait: break;
     }
-    if (O.Hours) Note(FString::Printf(TEXT("%s  →  %02d:00"), *A.Label,O.FinishHour));
-    Resolve();
-    return true;
+    if (O.Hours) Note(FString::Printf(TEXT("%s  →  %02d:00"), *A.Label,O.FinishHour), Out);
 }
 
-void FShiftModel::Trigger(FName Id)
+void FShiftModel::Step(FShiftResult& Out)
 {
-    const auto* E = Data->Event(Id);
-    if (!E || !View().ActiveEvent.IsNone()) return;
-    Run.Seen.AddUnique(Id);
-    Give(E->GrantClue);
-    if (E->Choices.Num()) Run.State.ActiveEvent = Id;
-    Note(E->Title + TEXT("  /  ") + E->Message);
+    auto& S = Run.State;
+    ++S.Hour;
+    Out.Add(EShiftFact::HourAdvanced, S.Hour);
+    Run.HeardThisHour = NAME_None;
+    S.Vitals.Add(Data->HourlyCost,-1);
+    if (!S.Vitals.Satiety) { End(true, Out); return; }
+    Resolve(Out);
+    if (S.Hour == S.EndHour) End(false, Out);
+    else Arrive(Out);
 }
 
-void FShiftModel::Arrive()
-{
-    const auto& S = View();
-    TArray<FName> Keys = Data->Events->GetRowNames();
-    Keys.Sort([&](FName A, FName B)
-    {
-        const auto& Left = *Data->Event(A);
-        const auto& Right = *Data->Event(B);
-        if (Left.Priority != Right.Priority) return Left.Priority > Right.Priority;
-        // At equal priority a guaranteed event is the fallback for probabilistic ones.
-        if ((Left.Chance == 100) != (Right.Chance == 100)) return Left.Chance != 100;
-        return A.LexicalLess(B);
-    });
-    FRandomStream Dice(HashCombineFast(uint32(Run.Seed), uint32(S.Hour)));
-    FName Hit;
-    for (FName Id : Keys)
-    {
-        const auto& E = *Data->Event(Id);
-        if (E.Hour == S.Hour && !Run.Seen.Contains(Id)
-            && (E.RequireClue.IsNone() || S.Evidence.Contains(E.RequireClue))
-            && Dice.RandRange(1,100) <= E.Chance) { Hit = Id; break; }
-    }
-    const auto* E = Data->Event(Hit);
-    if (Data->HourlyClues.IsValidIndex(S.Hour-1))
-    {
-        FName Brief = Data->HourlyClues[S.Hour-1];
-        if (E && E->bHoldBrief && !Brief.IsNone())
-        {
-            FShiftDelivery Held;
-            Held.Due = S.Hour + 1;
-            Held.Clue = Brief;
-            Held.Text = TEXT("缺件已经补发，见白板。");
-            Held.Promise = FString::Printf(TEXT("%02d:00  缺件补发"),Held.Due);
-            Schedule(Held);
-        }
-        else Give(Brief);
-    }
-    if (S.Hour == Data->BackupRosterHour) Roster();
-    if (E) Trigger(Hit);
-}
-
-void FShiftModel::End(bool bDied)
+void FShiftModel::End(bool bDied, FShiftResult& Out)
 {
     auto& S = Run.State;
     S.bEnded = true;
     S.bDead = bDied;
+    Run.Queue.Reset();
+    RefreshPromises();
     ++Archive.Completed;
     for (FName Id : S.Evidence) if (Data->Clue(Id)->bCanPin) Archive.Keepsakes.AddUnique(Id);
-    Note(bDied ? TEXT("饱食归零。你没有等到下一次铃响。") : TEXT("本次值班结束。回执已归档。"));
-}
-
-bool FShiftModel::NeedsStep() const
-{
-    return !View().bEnded && View().Remaining > 0 && View().ActiveEvent.IsNone();
-}
-
-bool FShiftModel::Step()
-{
-    if (!NeedsStep()) return false;
-    auto& S = Run.State;
-    ++S.Hour;
-    ++S.Revision;
-    --S.Remaining;
-    Run.HeardThisHour = NAME_None;
-    S.Vitals.Add(Data->HourlyCost, -1);
-    if (!S.Vitals.Satiety) { End(true); return true; }
-    Resolve();
-    if (S.Hour >= S.EndHour) End(false);
-    else Arrive();
-    return true;
-}
-
-bool FShiftModel::Compatible(const FShiftRun& R) const
-{
-    const auto& S = R.State;
-    if (!Data || Data->RulesVersion != R.RulesVersion || S.EndHour != Data->EndHour ||
-        S.Hour < 0 || S.Hour > S.EndHour || S.Remaining < 0 || S.Hour + S.Remaining > S.EndHour ||
-        (!S.ActiveEvent.IsNone() && !Data->Event(S.ActiveEvent)) || S.People.IsEmpty()) return false;
-    for (FName Id : S.People) if (!Data->Person(Id)) return false;
-    for (FName Id : S.Evidence) if (!Data->Clue(Id)) return false;
-    if (!StaticEnum<EShiftMemory>()->IsValidEnumValue(int64(S.Memory)) || (!S.bEnded && S.Hour == S.EndHour)) return false;
-    for (const auto& Entry : S.Stock) if (!Data->Item(Entry.Key) || Entry.Value < 0) return false;
-    for (const auto& Entry : S.Reports) if (!Data->Person(Entry.Key)) return false;
-    for (const auto& Pin : S.Pins) if (!S.People.Contains(Pin.Person) || !S.Evidence.Contains(Pin.Clue)) return false;
-    for (const auto& D : R.Queue)
-        if ((!D.Clue.IsNone() && !Data->Clue(D.Clue)) || (!D.Reward.IsNone() && !Data->Item(D.Reward)) ||
-            (!D.Report.IsNone() && !Data->Person(D.Report))) return false;
-    return true;
+    Out.Add(EShiftFact::ShiftEnded, S.Hour, bDied ? FName("Death") : FName("EndHour"));
+    Note(bDied ? TEXT("饱食归零。你没有等到下一次铃响。") : TEXT("本次值班结束。回执已归档。"), Out);
 }
