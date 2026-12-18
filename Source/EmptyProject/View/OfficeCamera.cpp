@@ -10,13 +10,38 @@ void FOfficeCameraView::Begin(APlayerController& Owner, const FOfficeCameraStyle
 {
     Style = Settings;
     for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
-        if (It->ActorHasTag("OfficeSeat")) { Camera = *It; break; }
+    {
+        if (It->ActorHasTag("OfficeSeat")) Camera = *It;
+        if (It->ActorHasTag("OfficeZone.Hall")) bRoom = true;
+    }
     if (!Camera.IsValid())
         Camera = Owner.GetWorld()->SpawnActor<ACameraActor>(FVector(-118,0,138), FRotator(-16,0,0));
     if (!Camera.IsValid()) return;
     Seat = Camera->GetActorLocation();
     Forward = Camera->GetActorRotation();
-    Owner.SetViewTarget(Camera.Get());
+    if (!bRoom || !FocusZone(Owner,"Hall")) Owner.SetViewTarget(Camera.Get());
+}
+
+namespace
+{
+const FName RoomViews[] = {"Hall","HallDesk","HallSofa"};
+}
+
+bool FOfficeCameraView::TurnRoom(APlayerController& Owner, int32 Direction)
+{
+    if (!bRoom || (Direction != 1 && Direction != -1)) return false;
+    const int32 Count = UE_ARRAY_COUNT(RoomViews);
+    const int32 Next = (Heading+Direction+Count)%Count;
+    const FName Tag(*(TEXT("OfficeZone.") + RoomViews[Next].ToString()));
+    for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
+    {
+        if (!It->ActorHasTag(Tag)) continue;
+        Heading = Next;
+        FixedZone = *It;
+        Owner.SetViewTargetWithBlend(*It,.24f,VTBlend_Cubic);
+        return true;
+    }
+    return false;
 }
 
 bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone)
@@ -24,9 +49,16 @@ bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone)
     if (Zone.IsNone() || !Camera.IsValid()) return false;
     if (Zone == "Desk")
     {
+        if (bRoom) Heading = 1;
         FixedZone.Reset();
         Owner.SetViewTarget(Camera.Get());
         return true;
+    }
+    if (bRoom)
+    {
+        if (Zone == "Hall") Zone = RoomViews[Heading];
+        else if (Zone == "Door" || Zone == "Power") Heading = 0;
+        else if (Zone == "Sofa") Heading = 2;
     }
     const FName Tag(*(TEXT("OfficeZone.") + Zone.ToString()));
     for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
@@ -65,7 +97,7 @@ void FOfficeCameraView::Update(APlayerController& Owner, float Dt, bool bAtDesk,
             else Owner.PlayerCameraManager->StopCameraFade();
         }
     }
-    if (!Camera.IsValid() || FixedZone.IsValid()) return;
+    if (bRoom || !Camera.IsValid() || FixedZone.IsValid()) return;
     FVector Goal = Seat;
     FRotator Aim = Forward;
     Pan = bAtDesk ? FMath::Clamp(Pan + TurnAxis*Dt*Style.TurnSpeed,-Style.TurnLimit,Style.TurnLimit) : 0.f;

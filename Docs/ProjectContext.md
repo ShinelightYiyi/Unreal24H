@@ -19,14 +19,14 @@
 
 ## 工程基线
 
-2026-12-15 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**当前支持六小时快玩和 24 小时生存。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。C++ 反射类型修改后，旧编辑器仍持有旧模块。退出该工程的编辑器后运行 [Test-Prototype.ps1](../Tools/Test-Prototype.ps1) 重新构建并验证，再打开工程。
+2026-12-18 在 Windows 本机核验。仓库为 `D:\HomeWork\Project\Unreal24H`，检查时位于 `main`。**当前支持六小时快玩和 24 小时生存。** 在资源管理器中双击 [PlayPrototype.cmd](../PlayPrototype.cmd) 启动独立游戏窗口。C++ 反射类型修改后，旧编辑器仍持有旧模块。退出该工程的编辑器后运行 [Test-Prototype.ps1](../Tools/Test-Prototype.ps1) 重新构建并验证，再打开工程。
 
 | 位置 | 核验结果 |
 | --- | --- |
 | [EmptyProject.uproject](../EmptyProject.uproject) | 关联 5.9。运行中的编辑器、引擎 `Build.version` 和 MCP 均为 **5.9.0，CL 61469031**。本机引擎目录为 `D:\UE\UE_5.9\Engine`。 |
 | 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
-| [Content/Survivor](../Content/Survivor) | 独立地图 `Maps/L_OfficePrototype` 局部覆写 `BP_OfficeMode`。桌面物件使用 `BP_Station`。一份 `DA_GameSettings` 引用六张 DataTable。模板资产未改。 |
+| [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。一份 `DA_GameSettings` 引用六张 DataTable。模板资产未改。 |
 
 ## C++ 编译环境
 
@@ -37,7 +37,7 @@
 | 本仓库 `EmptyProject.uproject` | UBT 报告 `Win64 VALID 10.0.26100.0` 和 `buildable: True`，Turnkey 报告 `Status=Valid`、`Sdk_HasBestVersion`。安装前打开的编辑器日志可能保留旧结果。 |
 | 独立测试工程 `SurvivalProbe` | 继承相同的项目插件声明。UBT 选用 MSVC **14.44.35230**，Win64 Development Editor 和 Game 均生成反射代码、编译并链接成功，已清理主要构建产物。 |
 | 本工程编译 | `EmptyProjectEditor` 和 `EmptyProject` 均已通过 Win64 Development 编译链接。引擎 Fab 插件未声明 ToolsetRegistry 依赖的警告未阻塞构建。未烘焙或打包发行版。 |
-| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。目前通过[自动化脚本](../Tools/Test-Prototype.ps1)验证 13 组模型、存档、演绎和地图交互测试。 |
+| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。目前通过[自动化脚本](../Tools/Test-Prototype.ps1)验证 15 组模型、存档、演绎和地图交互测试。 |
 
 在仓库根目录用 PowerShell 复查 SDK。以输出里的 `Win64 VALID` 为准。
 
@@ -66,6 +66,6 @@ Codex 通过[项目配置](../.codex/config.toml)使用 `unreal`，本机地址�
 
 ## 当前范围
 
-**2026-12-17 更新。** [密室试玩](Prototype.md)在原办公室地图接入单题抢答、人物标签和拖放匹配、理智风险、三路电压及停复电。保留统一结算、演绎与双槽存档。新局写入 `Survivor_Office_03` 和 `Survivor_Office_03_B`，01、02 旧档保留且不自动迁移。案件集中在前六小时，正式演播室、独立门口和沙发机位、应急道具与后半天叙事待制作。详见[当前接口与测试](DevelopmentFramework.md)。
+**2026-12-18 更新。** [密室试玩](Prototype.md)从中央机位点击工作桌、门口、沙发和配电箱切换位置。保留抢答、线索匹配、三路供电与演绎。新增沙发休息、即时领取门口配给与场景反馈。`Survivor_Office_03` 和 `Survivor_Office_03_B` 继续交替保存。旧 03 班次的已入库奖励不再投送，01、02 旧档保留且不自动迁移。案件集中在前六小时，正式美术、完整演播室、应急道具与后半天叙事待制作。详见[当前接口与测试](DevelopmentFramework.md)。
 
 [自动化验证](DevelopmentFramework.md#自动化验证)覆盖抢答、03:00 取纸与来电、04:00 补件、06:00 回访和 24 小时生存。局间成长和七种结局仍在后续范围。

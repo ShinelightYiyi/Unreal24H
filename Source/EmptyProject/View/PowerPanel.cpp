@@ -109,7 +109,7 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
     const FPowerReadout& Power = PC->Session->Read().Power;
     const FPowerRules& Rules = PC->Session->Settings()->Power;
     if (Power.Volts.Num() != 3 || !Rules.IsValid())
-        return Switch(TEXT("仪表无信号    /    返回房间"), [PC] { PC->Back(); }, Steel);
+        return Switch(TEXT("仪表无信号    /    返回"), [PC] { PC->Back(); }, Steel);
     const FLinearColor Lamp = Power.bBlackout ? Alert : Power.bWarning ? Amber : Mint;
     const TCHAR* Status = Power.bBlackout ? TEXT("已停电    /    恢复平衡以接通电源")
         : Power.bWarning ? TEXT("电压失衡    /    下个整点将停电") : TEXT("供电正常    /    三路平衡");
@@ -121,7 +121,7 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
     Header->AddSlot().AutoWidth().Padding(18,8)[SNew(SBox).WidthOverride(6)[Plate(SNullWidget::NullWidget, Lamp)]];
     Header->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Label(Status, 18, Lamp, true)];
     Header->AddSlot().AutoWidth().Padding(0,5)
-        [SNew(SBox).WidthOverride(154)[Switch(TEXT("返回房间"), [PC] { PC->Back(); }, Steel, 16)]];
+        [SNew(SBox).WidthOverride(154)[Switch(PC->IsRoom() ? TEXT("关闭仪表") : TEXT("返回房间"), [PC] { PC->Back(); }, Steel, 16)]];
 
     auto Lines = SNew(SVerticalBox);
     auto Keys = SNew(SVerticalBox);

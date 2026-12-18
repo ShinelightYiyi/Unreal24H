@@ -2,6 +2,7 @@
 #include "View/OfficeView.h"
 #include "Controller/PresentationDirector.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 #include "InputKeyEventArgs.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
@@ -12,6 +13,7 @@ AOfficeMode::AOfficeMode()
 {
     PlayerControllerClass = AOfficeController::StaticClass();
     DefaultPawnClass = nullptr;
+    HUDClass = ARoomHUD::StaticClass();
     InterfaceClass = UOfficeView::StaticClass();
     EventStations.Add("EVT_PRINT_03", EStation::Printer);
     static ConstructorHelpers::FObjectFinderOptional<USoundBase> Ping(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
@@ -39,6 +41,11 @@ void AOfficeController::BeginPlay()
     Director->OnIdle.BindUObject(this, &AOfficeController::OnPresentationIdle);
     for (TActorIterator<AOfficeFixture> It(GetWorld()); It; ++It) Props.Add(*It);
     CameraView.Begin(*this,Mode->CameraStyle);
+    if (IsRoom())
+    {
+        Room.Bind(*GetWorld());
+        ActiveZone = "Hall";
+    }
     SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
     if (Mode->InterfaceClass)
     {
@@ -87,7 +94,14 @@ void AOfficeController::Changed()
     {
         const auto Target = EventStation();
         for (AOfficeFixture* Prop : Props)
-            if (IsValid(Prop)) Prop->Display(Session->Read(), Target == Prop->Station);
+        {
+            if (!IsValid(Prop)) continue;
+            if (auto* Hotspot = Cast<ARoomHotspot>(Prop))
+                Hotspot->SetActorEnableCollision(Hotspot->FromZone == ActiveZone);
+            Prop->Display(Session->Read(), Target == Prop->Station);
+        }
+        if (IsRoom() && Session->Settings())
+            Room.Display(Session->Read(), Session->Settings()->Power, Target == EStation::Printer);
     }
     OnDisplay.Broadcast();
 }
@@ -98,7 +112,8 @@ EStation AOfficeController::EventStation() const
     if (const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>())
     {
         const auto Value = Mode->EventStations.FindRef(Session->Read().ActiveEvent);
-        if (Value >= EStation::Clock && Value <= EStation::Notebook) return Value;
+        if ((Value >= EStation::Clock && Value <= EStation::Notebook && Value != EStation::Board) ||
+            (IsRoom() && (Value == EStation::Door || Value == EStation::Rest))) return Value;
     }
     return EStation::Notebook;
 }
@@ -106,9 +121,7 @@ EStation AOfficeController::EventStation() const
 void AOfficeController::Enter(const FShiftResult* Opening)
 {
     Director->Reset();
-    CameraView.FocusZone(*this, "Desk");
-    ActiveZone = "Desk";
-    HoverZone = NAME_None;
+    ResetCamera();
     bStarted = true;
     NewRecords = 0;
     bConfirm = false;
@@ -117,8 +130,9 @@ void AOfficeController::Enter(const FShiftResult* Opening)
     bFullDay = S.bFullDay;
     SelectedLine = 0;
     SelectedPerson = S.People.IsEmpty() ? NAME_None : S.People[0];
-    Screen = S.bEnded ? EStation::Summary : EventStation();
-    Feedback = S.bBagOpen ? TEXT("本班次已恢复，查看笔记确认待办。") : TEXT("点 6 补给架，拆开密封纸袋。");
+    Screen = S.bEnded ? EStation::Summary : IsRoom() ? EStation::Desk : EventStation();
+    Feedback = S.bBagOpen ? TEXT("本班次已恢复，查看笔记确认待办。") :
+        IsRoom() ? TEXT("去门口拆开密封纸袋。") : TEXT("点 6 补给架，拆开密封纸袋。");
     if (Opening)
     {
         if (!Opening->Feedback.IsEmpty()) Feedback = Opening->Feedback + TEXT("  ") + Feedback;
@@ -183,8 +197,7 @@ void AOfficeController::ReturnHome()
     const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
     if (!Mode || !Session->LeaveToMenu(Mode->Settings)) { Changed(); return; }
     Director->Reset();
-    CameraView.FocusZone(*this,"Desk");
-    ActiveZone = "Desk";
+    ResetCamera();
     bInStudio = bStarted = bConfirm = false;
     Screen = EStation::Home;
     Changed();
@@ -197,25 +210,84 @@ void AOfficeController::RetrySave()
     Changed();
 }
 
-bool AOfficeController::FocusZone(FName Zone)
+void AOfficeController::ResetCamera()
 {
-    if (!CanInteract() || !bStarted || bConfirm || Session->Read().bEnded || Zone == ActiveZone ||
-        Screen == EStation::Pause || Screen == EStation::Debug || !CameraView.FocusZone(*this,Zone)) return false;
+    CameraView.ResetHeading();
+    ActiveZone = IsRoom() ? "Hall" : "Desk";
+    CameraView.FocusZone(*this,ActiveZone);
+    TurnRemaining = 0.f;
+    HoverZone = NAME_None;
+    Hovered.Reset();
+    Hover = EStation::Desk;
+}
+
+FString AOfficeController::SceneHint() const
+{
+    if (const auto* Target = Cast<ARoomHotspot>(Hovered.Get())) return Target->Prompt;
+    if (ActiveZone == "Hall") return TEXT("点击场景前往对应位置    /    两侧箭头转身");
+    if (ActiveZone == "Door") return TEXT("点击门或地上的包裹检查门口");
+    if (ActiveZone == "Sofa") return TEXT("点击沙发休息，点击茶几使用物资");
+    if (ActiveZone == "Power") return TEXT("点击配电箱查看三路电压");
+    return TEXT("点击桌上物件或墙上的线索板");
+}
+
+void AOfficeController::TurnRoom(int32 Direction)
+{
+    if (!CanInteract() || Turning() || !bStarted || bConfirm || ActiveZone != "Hall" ||
+        Screen != EStation::Desk || !CameraView.TurnRoom(*this,Direction)) return;
+    Hovered.Reset();
+    HoverZone = NAME_None;
+    TurnRemaining = .25f;
+}
+
+bool AOfficeController::MoveTo(FName Zone)
+{
+    if (!CameraView.FocusZone(*this,Zone)) return false;
     ActiveZone = Zone;
+    Hovered.Reset();
     HoverZone = NAME_None;
     Screen = Hover = EStation::Desk;
-    {
-        TGuardValue<bool> Guard(bDispatching,true);
-        Director->Enqueue(EPresentationHook::ZoneEntered,Zone);
-    }
+    CurrentMouseCursor = EMouseCursor::Default;
+    if (IsRoom() && PlayerCameraManager)
+        PlayerCameraManager->StartCameraFade(.85f,0.f,.16f,FLinearColor::Black);
+    TGuardValue<bool> Guard(bDispatching,true);
+    Director->Enqueue(EPresentationHook::ZoneEntered,Zone);
+    return true;
+}
+
+bool AOfficeController::FocusZone(FName Zone)
+{
+    if (!CanInteract() || Turning() || !bStarted || bConfirm || Session->Read().bEnded || Zone == ActiveZone ||
+        Screen == EStation::Pause || Screen == EStation::Debug || !MoveTo(Zone)) return false;
     Changed();
     return true;
+}
+
+namespace
+{
+FName StationZone(EStation Station)
+{
+    switch (Station)
+    {
+        case EStation::Door: return "Door";
+        case EStation::Power: return "Power";
+        case EStation::Supplies:
+        case EStation::Rest: return "Sofa";
+        case EStation::Clock:
+        case EStation::Terminal:
+        case EStation::Board:
+        case EStation::Notebook:
+        case EStation::Phone:
+        case EStation::Printer: return "Desk";
+        default: return NAME_None;
+    }
+}
 }
 
 void AOfficeController::OpenStation(EStation NewScreen)
 {
     if (!CanInteract() || !bStarted || bConfirm || Screen == NewScreen ||
-        NewScreen > EStation::Power || Session->Read().bEnded || NewScreen == EStation::Home || NewScreen == EStation::Summary) return;
+        NewScreen > EStation::Rest || Session->Read().bEnded || NewScreen == EStation::Home || NewScreen == EStation::Summary) return;
 #if UE_BUILD_SHIPPING
     if (NewScreen == EStation::Debug) return;
 #endif
@@ -224,12 +296,14 @@ void AOfficeController::OpenStation(EStation NewScreen)
         if (Screen != EStation::Pause && Screen != EStation::Debug) Previous = Screen;
     }
     const bool bRestoring = (Screen == EStation::Pause || Screen == EStation::Debug) && Previous == NewScreen;
+    const FName Zone = StationZone(NewScreen);
+    if (IsRoom() && !Zone.IsNone() && Zone != ActiveZone && (Turning() || !MoveTo(Zone))) return;
     Screen = NewScreen;
     if (Screen == EStation::Notebook) NewRecords = 0;
-    if (Screen != EStation::Desk) { HoverZone = NAME_None; Hover = EStation::Desk; CurrentMouseCursor = EMouseCursor::Default; }
+    if (Screen != EStation::Desk) { Hovered.Reset(); HoverZone = NAME_None; Hover = EStation::Desk; CurrentMouseCursor = EMouseCursor::Default; }
     if (!bRestoring && Screen == EStation::Power)
         Feedback = TEXT("选择线路，升降电压，让三根指针回到绿区。");
-    if (!bRestoring && ((Screen >= EStation::Clock && Screen <= EStation::Notebook) || Screen == EStation::Power))
+    if (!bRestoring && !Zone.IsNone())
     {
         TGuardValue<bool> Guard(bDispatching,true);
         Director->Enqueue(EPresentationHook::StationOpened, FName(*StaticEnum<EDeskStation>()->GetNameStringByValue(int64(Screen))));
@@ -240,7 +314,12 @@ void AOfficeController::OpenStation(EStation NewScreen)
 void AOfficeController::Back()
 {
     if (!CanInteract()) return;
-    if (Screen == EStation::Desk && ActiveZone != "Desk" && !bConfirm) { FocusZone("Desk"); return; }
+    if (Screen == EStation::Desk && !bConfirm)
+    {
+        const FName Center = IsRoom() ? "Hall" : "Desk";
+        if (ActiveZone != Center) FocusZone(Center);
+        return;
+    }
     if (bConfirm) { bConfirm = false; OnDisplay.Broadcast(); return; }
     if (Screen == EStation::Summary) { ReturnHome(); return; }
     if (Screen == EStation::Home)
@@ -328,12 +407,14 @@ void AOfficeController::Present(const FShiftResult& Result)
         case EShiftFact::PowerLost: Director->Enqueue(EHook::PowerLost, Fact.Id); break;
         case EShiftFact::PowerRestored: Director->Enqueue(EHook::PowerRestored, Fact.Id); break;
         case EShiftFact::ChoiceFailed: Director->Enqueue(EHook::ChoiceFailed, Fact.Id); break;
+        case EShiftFact::SuppliesDelivered: Director->Enqueue(EHook::SuppliesDelivered, Fact.Id); break;
+        case EShiftFact::SuppliesCollected: Director->Enqueue(EHook::SuppliesCollected, Fact.Id); break;
         case EShiftFact::ShiftEnded: Director->Enqueue(EHook::ShiftEnded,Fact.Id); break;
         }
     }
     if (bAdvanced)
     {
-        Screen = EventStation();
+        Screen = IsRoom() ? EStation::Desk : EventStation();
         if (!IsPresenting())
         {
             const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
@@ -348,7 +429,7 @@ void AOfficeController::Debug(FName Field, int32 Amount, FName Key)
 #if !UE_BUILD_SHIPPING
     if (!CanInteract() || Screen != EStation::Debug) return;
     Session->DebugEdit(Field, Amount, Key);
-    if (Field == "Event") Screen = EventStation();
+    if (Field == "Event") Screen = IsRoom() ? EStation::Desk : EventStation();
     Changed();
 #endif
 }
@@ -361,8 +442,9 @@ void AOfficeController::RestartTest()
 #endif
 }
 
-const AOfficeFixture* AOfficeController::Trace() const
+AOfficeFixture* AOfficeController::Trace() const
 {
+    if (Turning()) return nullptr;
     FHitResult Hit;
     if (GetHitResultUnderCursor(ECC_Visibility,false,Hit))
     {
@@ -414,13 +496,19 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
 void AOfficeController::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
+    if (IsRoom())
+    {
+        TurnRemaining = FMath::Max(0.f,TurnRemaining-Dt);
+        Room.Update(Dt);
+    }
     if (!Session || IsPresenting()) return;
     if (bInStudio && QuizSecondsLeft() == 0) AnswerQuiz(INDEX_NONE);
     float TurnAxis = 0.f;
     const AOfficeFixture* Focus = nullptr;
     if (Screen == EStation::Desk)
     {
-        const auto* Item = Trace();
+        auto* Item = Trace();
+        Hovered = Item;
         Hover = Item ? Item->Station : EStation::Desk;
         HoverZone = Item ? Item->TargetZone : NAME_None;
         CurrentMouseCursor = Hover == EStation::Desk && HoverZone.IsNone() ? EMouseCursor::Default : EMouseCursor::Hand;

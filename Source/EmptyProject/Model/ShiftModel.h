@@ -58,6 +58,8 @@ struct FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) EShiftMemory Memory = EShiftMemory::None;
     UPROPERTY(BlueprintReadOnly) FShiftVitals Vitals;
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> Stock;
+    // Only uncollected parcels. An existing save with an empty map never replays a receipt.
+    UPROPERTY(BlueprintReadOnly) TMap<FName, int32> DoorStock;
     UPROPERTY(BlueprintReadOnly) TArray<FName> People;
     UPROPERTY(BlueprintReadOnly) TArray<FName> Evidence;
     UPROPERTY(BlueprintReadOnly) TArray<FDeskPin> Pins;
@@ -150,9 +152,8 @@ public:
     void DebugTrigger(FName Id);
 #endif
 private:
-    FShiftVitals HourlyCost() const;
     void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
-    void Step(FShiftResult& Out);
+    void Step(const FDeskOffer& Offer, FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);
     void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);

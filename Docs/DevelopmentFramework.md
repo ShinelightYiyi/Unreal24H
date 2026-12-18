@@ -2,7 +2,7 @@
 
 [项目上下文](ProjectContext.md) · [玩法与故事](GameDesign.md) · [美术与交互](ArtDirection.md) · [试玩与调表](Prototype.md)
 
-**2026-12-17 · 密室玩法 Demo。** [试玩指南](Prototype.md)支持六小时快玩和全天生存。阶段划分见[密室版架构计划](ArchitecturePlan.md)。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
+**2026-12-18 · 密室白盒。** [试玩指南](Prototype.md)支持六小时快玩和全天生存。阶段划分见[密室版架构计划](ArchitecturePlan.md)。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
 
 ## MVC 边界
 
@@ -14,6 +14,7 @@
 | Controller · 玩家操作 | [OfficeController.cpp](../Source/EmptyProject/Controller/OfficeController.cpp) | `AOfficeController` 处理快捷键、鼠标射线、选人、面板、二次确认和指令分发。`AOfficeMode` 提供关卡配置入口 |
 | View · 界面 | [OfficeView.cpp](../Source/EmptyProject/View/OfficeView.cpp) | 默认 `UOfficeView` 用 UMG 承载 Slate。依据快照和预览显示信息，只在展示刷新时重建界面，按钮提交带版本号的意图 |
 | View · 场景与镜头 | [OfficeFixture.cpp](../Source/EmptyProject/View/OfficeFixture.cpp) 与 [OfficeCamera.cpp](../Source/EmptyProject/View/OfficeCamera.cpp) | `AOfficeFixture` 显示时钟、材料数量、工卡、纸袋和卡纸。`FOfficeCameraView` 处理固定机位、转头、黑场和默认报时音 |
+| View · 密室 | [RoomStage](../Source/EmptyProject/View/RoomStage.cpp) 和 [RoomHotspot](../Source/EmptyProject/View/OfficeFixture.h) | `ARoomHUD` 绘制可点击标记，`FRoomStage` 用快照刷新物资、包裹、线索、读数、警报和屏幕。相机、盒子和灯光均在关卡内可编辑 |
 
 **依赖方向**　Model 不引用 Controller、View、地图、鼠标或控件。Controller 把点击转换为请求，把变化通知 View。View 经控制器提交意图，通过会话读取数据。任何动画、音效和控件刷新都不能推动时间或发奖。
 
@@ -33,6 +34,7 @@
 | `ActionCommitted` | `OpenBag` | 行动成功受理并已完成整笔结算。拒绝、预览和取消不触发 |
 | `HourAdvanced` | `03` | 进入指定整点，使用两位数字 |
 | `DeliveryArrived` | `Verify`、`Union` | 来源为行动行名或回访、补发对应的事件行名 |
+| `SuppliesDelivered`、`SuppliesCollected` | `Bread` | 正确举报获配给、门口实际领取。可按物品 ID 分别配置敲门声和取件演绎 |
 | `ClueReceived` | `Ticket` | 本轮第一次取得材料。后续拖到正确人物才回理智，收件本身无奖励 |
 | `ClueMatched` | `Ticket` | 每份线索每局首次正确匹配。事实中 `Subject` 是人物，`SanityGained` 是实际恢复量，包含满值时的 0 |
 | `PowerLost`、`PowerRestored` | 留空、`Line3` | 进入停电、最后一路调回安全区。恢复时可按最后调节的线路过滤 |
@@ -40,9 +42,11 @@
 | `EventTriggered`、`BeforeOptions` | `EVT_PRINT_03` | 事件触发后，若有待选项再进入第二个时机。新局 00 点事件也走此流程 |
 | `ShiftEnded` | `Death`、`EndHour` | 结算完成，显示总结前 |
 
-**布置机位。** 添加一个 CameraActor，Actor Tags 填 `OfficeZone.Door`。在可点击的 `BP_Station` 实例中将 `TargetZone` 设为 `Door`，或由蓝图调用控制器 `FocusZone(Door)`。调整机位直接移动 CameraActor。`Desk` 为默认座位，右键从面板回到当前机位，再回到桌面。不存在的机位会返回失败。机位和面板分开记录。`BP_OfficeMode.EventStations` 按事件 ID 配置待办所在的面板，未配置或非法值回退到笔记本。样例将 `EVT_PRINT_03` 分配到打印机。
+**密室机位。** [白盒地图](../Content/Survivor/Maps/L_RoomBlockout.umap)中的 `OfficeZone.Hall` 启用密室导航。中央位置用 `TurnRoom(-1/1)` 切换三种朝向，转身过渡期间禁用物件点击。`FocusZone` 在中央和四区之间切换。控制器只开启 `FromZone == ActiveZone` 的交互盒。`OpenStation` 根据面板同步近景，右键依次返回当前近景、对应朝向的中央机位。进入区域和开面板可分别插入演绎。转向、移动和开面板均不改变玩法版本。相机标签及摆放见[改表现](Prototype.md#改表现)。
 
-**当前边界。** 已支持同图固定机位与独立演绎配置。需要新地图时新控制器可重新绑定当前会话，默认恢复到桌面和有效待办。尚无正式跨图素材、自动跨地图返回、非阻塞并行片段、每小时或跨轮播放次数配置。整点有阻塞演绎时，默认黑场与报时音由该演绎接替。需长期维持的场景状态从快照恢复。`OnDisplay` 与物件 `OnDisplayChanged` 可反复调用，不能用于发奖、推时或播放一次性桥段。
+**事件与续局。** `BP_OfficeMode.EventStations` 按事件 ID 配置待办所在面板，非法值回退到笔记本。样例将 `EVT_PRINT_03` 分配到打印机。耗时行动后关闭面板、留在当前区域，底栏提示待办。换位置不会选择或取消事件。新局和续局均从中央开始，视角不进存档。没有 `OfficeZone.Hall` 的旧图沿用桌面导航。
+
+**当前边界。** 已支持同图固定机位与独立演绎配置。需要新地图时新控制器可重新绑定当前会话，根据地图恢复初始机位和有效待办。尚无正式跨图素材、自动跨地图返回、非阻塞并行片段、每小时或跨轮播放次数配置。整点有阻塞演绎时，默认黑场与报时音由该演绎接替。需长期维持的场景状态从快照恢复。`OnDisplay` 与物件 `OnDisplayChanged` 可反复调用，不能用于发奖、推时或播放一次性桥段。
 
 ## 从一次点击到下一整点
 
@@ -55,13 +59,13 @@
 ## 状态与数据
 
 - **配置**　[DA_GameSettings](../Content/Survivor/Data/DA_GameSettings.uasset) 持有基础数值、版本、随机种子和六张玩法表。演绎表由关卡模式独立引用。编辑器里回菜单后重新加载规则，切机位或重绑关卡不会清空本轮。
-- **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。独立门口领取待开发。
+- **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。实物送达门口后需另行领取。
 - **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。新结构为版本 3。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
 - **边界**　`BindScene` 只在没有活动局时初始化。`Start` 新建局 ID，`Resume` 恢复已完成的提交，`LeaveToMenu` 才主动离开。调试局隔离，场景重绑保留隔离状态。
 
 ## 自动化验证
 
-[自动化脚本](../Tools/Test-Prototype.ps1) 逐项检查以下13 个用例与进程退出码，均以 `Survivor.` 开头。
+[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 15 个用例与进程退出码，均以 `Survivor.` 开头。
 
 | 测试 | 覆盖范围 |
 | --- | --- |
@@ -70,10 +74,18 @@
 | `Model.DiskRoundTrip`、`Model.SessionLifecycle` | 隔离双槽、场景重绑、过期确认、重复续局、模拟写入失败与回退、规则变化和跨轮记录 |
 | `Model.BoardAndRisk`、`Model.PowerGrid` | 误配、首次奖励、存档恢复、三路波动、断电与复电、黑暗损失、极低理智误读和选项失败 |
 | `Model.SurvivalDay` | 抢答正误、跳过、模式校验、逐小时维护与食水补给。存活到 24 点和未进食提前死亡两条路线 |
+| `Model.RoomInteractions` | 休息、饥饿和黑暗损耗、门口领取、重复请求、待办中读档和旧版已领取奖励 |
 | `Model.CommitContract` | 即时与跨时事实顺序、双击拒绝、无效任务、零点事件与终点回访 |
 | `Presentation.Routing` | 通配、排序、播放去重、跳过、超时收尾、取消、缺素材 |
 | `Play.CueIntegration` | 测试地图中临时创建门口机位与演绎表，检查接管输入、跳过、即时收件和待选项恢复 |
 | `Play.Walkthrough` | 离屏窗口中点击抢答、桌钟、补给架和电箱，拖放线索，验证错配、停电、复电、举报与交班 |
+| `Room.Walkthrough` | 在密室中转身、点击四区与具体物件、拆袋、停复电、饮水休息、从沙发回打印机处理待办、举报、收件与交班 |
+
+## 密室物资与时间
+
+- `Rest` 的一小时消耗和 `RestSanity` 在 `Preview` 中算出。正式提交会重验请求，`Step` 使用同一份余量，饱食归零时不恢复理智。存活后才结算到期回执。
+- 正确举报在交班前送达时，按 `RewardItem` 把实物记入 `DoorStock`。`Collect` 即时把全部待领物品转入 `Stock` 并清空待领。无货、重复或旧版本请求均被拒绝。门口拆初始纸袋仍走 `OpenBag`。
+- 存档沿用 03，旧档无 `DoorStock` 字段时按空处理。场景显隐、UI 刷新和演绎不补发已结算物品。
 
 ## 线索板与理智的开发约定
 
@@ -87,6 +99,6 @@
 
 ## 后续顺序
 
-以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。继续补正式演绎样例、密室机位、特殊电路故障与应急道具，再扩展抢答赛、全天调查和多周目。热更新素材不能改变玩法结算。
+以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。继续补正式演绎样例、特殊电路故障与应急道具，再扩展抢答赛、全天调查和多周目。热更新素材不能改变玩法结算。
 
 Web 配置器与 `data` 分支属于后续设想。当前只维护 UE 内的一份配置。具体规则和测试回查[策划案 §4、§8、§10、§13、§15 与附录 A](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)。

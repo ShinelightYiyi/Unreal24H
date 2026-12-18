@@ -139,11 +139,84 @@ bool FOfficeInvestigation::RunTest(const FString&)
     const auto N=S.Stock.FindRef("Bread");
     const auto Report = C.Q("Report","Elena");
     TestTrue(TEXT("report accepted"),M.Execute(Report).bAccepted);
-    TestTrue(TEXT("correct receipt"),S.CorrectReports()==1 && S.Stock.FindRef("Bread")==N+1 && S.Vitals.Trust==39);
+    TestTrue(TEXT("correct receipt goes to the door"),S.CorrectReports()==1 && S.Stock.FindRef("Bread")==N &&
+        S.DoorStock.FindRef("Bread")==1 && S.Vitals.Trust==39);
     TestTrue(TEXT("resume again"),C.Reload());
     TestFalse(TEXT("stale report rejected after reload"),M.Execute(Report).bAccepted);
     TestFalse(TEXT("no duplicate receipt"),M.Execute(C.Q("Report","Elena")).bAccepted);
+    C.Do("Collect");
     TestTrue(TEXT("no second reward"),S.Hour==2 && S.Stock.FindRef("Bread")==N+1 && S.Vitals.Trust==39);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOfficeRoomInteractions,"Survivor.Model.RoomInteractions",EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::ProductFilter)
+bool FOfficeRoomInteractions::RunTest(const FString&)
+{
+    ShiftTest::FCase C(*this);
+    if (!C.Setup()) return false;
+    auto& M = C.M;
+    const auto& S = M.View();
+    const FName Reward = M.Data->RewardItem;
+    TestFalse(TEXT("no delivery at start"),M.Preview(C.Q("Collect")).Allowed());
+    const auto Before = S.Vitals;
+    const auto Rest = C.Q("Rest");
+    const auto O = M.Preview(Rest);
+    TestTrue(TEXT("rest before opening the bag"),O.Allowed() && O.Hours==1 && O.FinishHour==1);
+    C.Do("Rest");
+    TestTrue(TEXT("single hour with the previewed recovery and upkeep"),S.Hour==1 &&
+        S.Vitals.Sanity==O.After.Sanity && S.Vitals.Sanity==Before.Sanity+M.Data->RestSanity &&
+        S.Vitals.Satiety==Before.Satiety-M.Data->HourlyCost.Satiety &&
+        S.Vitals.Water==Before.Water-M.Data->HourlyCost.Water);
+    TestFalse(TEXT("no double rest"),M.Execute(Rest).bAccepted);
+    C.Do("OpenBag");
+    C.Do("Pin","Elena","Ticket");
+    const int32 Original = S.Stock.FindRef(Reward);
+    const auto Receipt = M.Execute(C.Q("Report","Elena"));
+    TestTrue(TEXT("delivery occurs once at the report hour"),Receipt.bAccepted && S.Hour==2 && S.Power.bBlackout &&
+        Receipt.Facts.ContainsByPredicate([Reward](const FShiftFact& Fact){
+            return Fact.Type==EShiftFact::SuppliesDelivered && Fact.Id==Reward && Fact.Subject=="Elena" && Fact.Hour==2;
+        }));
+    const int32 InDark = S.Vitals.Sanity;
+    const auto DarkOffer = M.Preview(C.Q("Rest"));
+    C.Do("Rest");
+    TestTrue(TEXT("rest in darkness applies both changes once"),S.Hour==3 && S.Vitals.Sanity==DarkOffer.After.Sanity &&
+        S.Vitals.Sanity==InDark+M.Data->RestSanity-M.Data->Power.DarkSanityCost);
+    TestTrue(TEXT("delivery survives event and reload"),C.Reload() && S.DoorStock.FindRef(Reward)==1 &&
+        S.Stock.FindRef(Reward)==Original && S.ActiveEvent=="EVT_PRINT_03");
+    // Earlier schema 03 builds put the reward directly into Stock.
+    auto Paid = M;
+    Paid.Run.State.DoorStock.Reset();
+    ++Paid.Run.State.Stock.FindChecked(Reward);
+    TestTrue(TEXT("old paid receipt stays paid"),Paid.Compatible(Paid.Run) && !Paid.Preview(C.Q("Collect")).Allowed());
+    auto Invalid = M.Run;
+    Invalid.State.DoorStock.Add(Reward,-1);
+    TestFalse(TEXT("negative parcel rejected"),M.Compatible(Invalid));
+    Invalid.State.DoorStock.Add(Reward,2);
+    TestFalse(TEXT("excess parcels rejected"),M.Compatible(Invalid));
+    TestFalse(TEXT("cannot rest through event"),M.Execute(C.Q("Rest")).bAccepted);
+    const auto Collect = C.Q("Collect");
+    const auto Pickup = M.Execute(Collect);
+    TestTrue(TEXT("collect without advancing the active event"),Pickup.bAccepted && S.Hour==3 &&
+        S.ActiveEvent=="EVT_PRINT_03" && S.Stock.FindRef(Reward)==Original+1 && S.DoorStock.IsEmpty() &&
+        Pickup.Facts.ContainsByPredicate([Reward](const FShiftFact& Fact){
+            return Fact.Type==EShiftFact::SuppliesCollected && Fact.Id==Reward;
+        }));
+    TestTrue(TEXT("stored supplies never reappear"),!M.Execute(Collect).bAccepted && C.Reload() &&
+        !M.Execute(C.Q("Collect")).bAccepted && S.Stock.FindRef(Reward)==Original+1);
+    M.Start(EShiftMemory::None,7);
+    M.Run.State.Vitals.Sanity=99;
+    TestEqual(TEXT("rest preview capped"),M.Preview(C.Q("Rest")).After.Sanity,100);
+    C.Do("Rest");
+    TestEqual(TEXT("rest recovery capped"),S.Vitals.Sanity,100);
+    M.Run.State.Vitals.Satiety=M.Data->HourlyCost.Satiety;
+    M.Run.State.Vitals.Sanity=7;
+    C.Do("Rest");
+    TestTrue(TEXT("starvation preempts rest"),S.bEnded && S.bDead && S.Hour==2 && S.Vitals.Sanity==7);
+    M.Start(EShiftMemory::None,7);
+    C.Do("Wait"); C.Do("Wait"); C.Do("Wait");
+    C.Do("OpenBag");
+    TestTrue(TEXT("delayed bag available during event"),S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" &&
+        S.bBagOpen && S.Evidence.Contains(M.Data->BagClue));
     return true;
 }
 
@@ -185,6 +258,9 @@ bool FOfficeBoundary::RunTest(const FString&)
         C.Do("Report","Elena");
         TestTrue(TEXT("midnight"),S.Hour==24 && S.bEnded && S.bDead==Death);
         TestEqual(TEXT("death before delivery"),S.CorrectReports(),Death ? 0 : 1);
+        TestTrue(TEXT("no midnight parcel"),S.DoorStock.IsEmpty() && !M.Execute(C.Q("Collect")).bAccepted);
+        TestEqual(TEXT("midnight trust requires a surviving report"),S.Vitals.Trust,
+            M.Data->Initial.Trust+(Death ? 0 : M.Data->CorrectTrust));
         TestEqual(TEXT("consult and report at 24"),S.Evidence.Contains("Log17"),!Death);
         TestFalse(TEXT("no next day"),M.Execute(C.Q("Wait")).bAccepted);
     }
@@ -197,6 +273,7 @@ bool FOfficeBoundary::RunTest(const FString&)
     C.Do("Pin","Aaron","Log23");
     C.Do("Report","Aaron");
     TestEqual(TEXT("mistake penalty"),S.Vitals.Trust,25);
+    TestTrue(TEXT("no parcel for incorrect reports"),S.DoorStock.IsEmpty());
     C.RestorePower();
     S.Vitals.Trust=M.Data->Initial.Trust;
     TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear","Elena")).Allowed());

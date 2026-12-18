@@ -39,6 +39,15 @@ bool FSurvivalDayTest::RunTest(const FString&)
         return Result.bAccepted;
     };
 
+    // A receipt can arrive at closing, but a physical parcel would require a playable hour.
+    if (!Do("OpenBag") || !Do("Pin","Elena","Ticket")) return false;
+    M.Run.State.Hour = S.EndHour - 1;
+    const int32 StockAtClose = S.Stock.FindRef(M.Data->RewardItem);
+    const auto Closing = M.Execute({"Report","Elena",NAME_None,S.Revision,S.RunId});
+    TestTrue(TEXT("six-hour closing confirms without dispatching a parcel"),Closing.bAccepted && S.bEnded &&
+        S.CorrectReports()==1 && S.DoorStock.IsEmpty() && S.Stock.FindRef(M.Data->RewardItem)==StockAtClose &&
+        !Closing.Facts.ContainsByPredicate([](const FShiftFact& F){return F.Type==EShiftFact::SuppliesDelivered;}));
+
     // Repeat the same investigation and maintenance route, changing only whether the player eats.
     Opening.bFullDay = true;
     Opening.Answer = Quiz.CorrectIndex;
@@ -53,6 +62,7 @@ bool FSurvivalDayTest::RunTest(const FString&)
         for (int32 Hour = 0; Hour < 24 && !S.bEnded; ++Hour)
         {
             if (Hour == 1 && !Do("Pin","Elena","Log17")) return false;
+            if (Hour == 2 && !Do("Collect")) return false;
             if (Hour == 3 && !Do("Leave","Leave")) return false;
             if (!TestTrue(TEXT("all three gauges readable"), S.Power.Volts.Num() == 3 && !S.Power.bDistorted)) return false;
             const FName Lines[] = {"Line1", "Line2", "Line3"};

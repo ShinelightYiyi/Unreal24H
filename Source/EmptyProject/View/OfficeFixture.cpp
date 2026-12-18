@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Light.h"
 #include "EngineUtils.h"
+#include "Components/BoxComponent.h"
 
 AOfficeFixture::AOfficeFixture()
 {
@@ -66,4 +67,16 @@ void AOfficeFixture::Display(const FOfficeSnapshot& S, bool bEventHere)
         if (Part->ComponentHasTag("Roster")) Part->SetVisibility(S.bRosterOpen);
     }
     OnDisplayChanged(S);
+}
+
+ARoomHotspot::ARoomHotspot()
+{
+    Bounds = CreateDefaultSubobject<UBoxComponent>(TEXT("ClickVolume"));
+    Bounds->SetupAttachment(RootComponent);
+    Bounds->InitBoxExtent(FVector(50));
+    Bounds->SetGenerateOverlapEvents(false);
+    Bounds->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Bounds->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Bounds->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    Bounds->SetCanEverAffectNavigation(false);
 }

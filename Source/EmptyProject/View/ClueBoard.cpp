@@ -269,7 +269,8 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     }
     else
     {
-        Shelf->AddSlot().Padding(8,30)[Label(S.Evidence.IsEmpty() ? TEXT("还没有收到线索。先去 6 补给架拆开纸袋。")
+        const TCHAR* FirstClue = PC->IsRoom() ? TEXT("还没有收到线索。先去门口拆开纸袋。") : TEXT("还没有收到线索。先去 6 补给架拆开纸袋。");
+        Shelf->AddSlot().Padding(8,30)[Label(S.Evidence.IsEmpty() ? FirstClue
             : TEXT("线索都已挂上。点击人物卡上的「撤下」可重新整理。"),16,Paper)];
     }
 
@@ -278,7 +279,8 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     if (!S.ActiveEvent.IsNone())
         Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("处理待办"),[PC]{PC->OpenStation(PC->EventStation());})];
     if (!S.bBagOpen)
-        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("去补给架"),[PC]{PC->OpenStation(EDeskStation::Supplies);})];
+        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)
+            [Button(PC->IsRoom() ? TEXT("去门口") : TEXT("去补给架"),[PC]{PC->OpenStation(PC->IsRoom() ? EDeskStation::Door : EDeskStation::Supplies);})];
     else if (S.Power.bBlackout)
         Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("去配电箱"),[PC]{PC->OpenStation(EDeskStation::Power);})];
     else
@@ -301,7 +303,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                     ]
                     + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,24,0)
                     [Label(FString::Printf(TEXT("理智    %d"),S.Vitals.Sanity),17,Mint,true)]
-                    + SHorizontalBox::Slot().AutoWidth()[Button(TEXT("返回房间"),[PC]{PC->Back();})]
+                    + SHorizontalBox::Slot().AutoWidth()[Button(PC->IsRoom() ? TEXT("返回工作桌") : TEXT("返回房间"),[PC]{PC->Back();})]
                 ]
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(14,0)[SNew(SBox).HeightOverride(278)[People]]

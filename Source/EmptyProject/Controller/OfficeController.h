@@ -6,6 +6,7 @@
 #include "Model/ShiftSession.h"
 #include "View/OfficeCamera.h"
 #include "View/OfficeFixture.h"
+#include "View/RoomStage.h"
 #include "OfficeController.generated.h"
 
 class UUserWidget;
@@ -54,6 +55,9 @@ public:
     UPROPERTY(BlueprintAssignable, Category="Office") FDeskRefresh OnDisplay;
     UPROPERTY(BlueprintReadOnly, Category="Office") FName ActiveZone = TEXT("Desk");
     UPROPERTY(BlueprintReadOnly, Category="Office") FName HoverZone;
+    UFUNCTION(BlueprintPure, Category="Office") bool IsRoom() const { return CameraView.IsRoom(); }
+    UFUNCTION(BlueprintPure, Category="Office") FString SceneHint() const;
+    UFUNCTION(BlueprintCallable, Category="Office") void TurnRoom(int32 Direction);
     UFUNCTION(BlueprintCallable, Category="Office") bool FocusZone(FName Zone);
     UFUNCTION(BlueprintPure, Category="Office") EDeskStation EventStation() const;
     UFUNCTION(BlueprintPure, Category="Presentation") bool IsPresenting() const;
@@ -78,7 +82,14 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FOfficeCueIntegration;
 #endif
+    friend class ARoomHUD;
     FOfficeCameraView CameraView;
+    FRoomStage Room;
+    TWeakObjectPtr<AOfficeFixture> Hovered;
+    float TurnRemaining = 0;
+    bool Turning() const { return TurnRemaining > 0.f; }
+    void ResetCamera();
+    bool MoveTo(FName Zone);
     UPROPERTY() TObjectPtr<UPresentationDirector> Director;
     UPROPERTY() TObjectPtr<UUserWidget> Interface;
     UPROPERTY() TArray<TObjectPtr<AOfficeFixture>> Props;
@@ -90,7 +101,7 @@ private:
     void Changed();
     void Enter(const FShiftResult* Opening = nullptr);
     void Commit(FDeskRequest Request);
-    const AOfficeFixture* Trace() const;
+    AOfficeFixture* Trace() const;
     void OnPresentationIdle();
     void Present(const FShiftResult& Result);
     bool bDispatching = false;

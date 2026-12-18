@@ -1,4 +1,4 @@
-#include "Controller/OfficeController.h"
+#include "Tests/OfficePlayHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -14,14 +14,14 @@
 namespace OfficePlay
 {
 // The desk camera can pan before the test runs. Click the actual visible prop.
-bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction)
+bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction, FName Zone)
 {
     int32 W = 0, H = 0;
     P->GetViewportSize(W,H);
     if (W <= 0 || H <= 0) return false;
     for (TActorIterator<AOfficeFixture> It(P->GetWorld()); It; ++It)
     {
-        if (It->Station != Station) continue;
+        if (It->TargetZone != Zone || (Zone.IsNone() && It->Station != Station)) continue;
         FVector Center, Extent;
         It->GetActorBounds(true,Center,Extent);
         FVector2D Pixel;
@@ -36,7 +36,7 @@ bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fra
 }
 
 // Inject into this offscreen Slate window only. No OS cursor movement or global key injection.
-bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo = {})
+bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo)
 {
     auto* G = P->GetWorld()->GetGameViewport();
     auto Window = G->GetWindow();
@@ -71,6 +71,12 @@ bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo
     return true;
 }
 
+void Shot(const TCHAR* Label)
+{
+    if (FParse::Param(FCommandLine::Get(),TEXT("OfficeShots")))
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Label, true, false);
+}
+
 class FWalk final : public IAutomationLatentCommand
 {
 public:
@@ -85,11 +91,6 @@ public:
                 P = Cast<AOfficeController>(Context.World()->GetFirstPlayerController());
         if (!P || !P->Session || !P->Session->Settings()) { Test->AddError(TEXT("Launch L_OfficePrototype with -game")); return true; }
         const auto& S = P->Session->Read();
-        auto Shot = [](const TCHAR* Label)
-        {
-            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeShots")))
-                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Label, true, false);
-        };
         auto Submit = [this,P,&S](FName A,FName Id=NAME_None,FName C=NAME_None)
         {
             const auto Before = S.CommitNo;

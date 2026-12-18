@@ -8,7 +8,7 @@
 UENUM(BlueprintType)
 enum class EDeskStation : uint8
 {
-    Desk, Clock, Terminal, Board, Phone, Printer, Supplies, Notebook, Home, Pause, Debug, Summary, Power
+    Desk, Clock, Terminal, Board, Phone, Printer, Supplies, Notebook, Home, Pause, Debug, Summary, Power, Door, Rest
 };
 
 // A visual station can be replaced by a blueprint with the same Station binding.
@@ -28,4 +28,16 @@ private:
     void ApplyBlackout(bool bBlackout);
     bool bWasBlackout = false;
     TArray<TWeakObjectPtr<USceneComponent>> SwitchedOff;
+};
+
+// Separate navigation volumes from scenery, so swapping a model does not change its click target.
+UCLASS()
+class EMPTYPROJECT_API ARoomHotspot : public AOfficeFixture
+{
+    GENERATED_BODY()
+public:
+    ARoomHotspot();
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Office") TObjectPtr<class UBoxComponent> Bounds;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Office") FName FromZone = TEXT("Hall");
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Office") FString Prompt;
 };

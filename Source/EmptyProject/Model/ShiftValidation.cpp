@@ -31,6 +31,9 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         if (!S.People.Contains(Entry.Key) || Entry.Value < 1 || Entry.Value > 2) return false;
     for (const auto& Entry : S.Stock) if (!Data->Item(Entry.Key) || Entry.Value < 0) return false;
     for (const auto& Entry : S.Reports) if (!S.People.Contains(Entry.Key)) return false;
+    for (const auto& Entry : S.DoorStock)
+        if (!Data->Item(Entry.Key) || Entry.Key != Data->RewardItem || Entry.Value < 1 ||
+            Entry.Value > S.CorrectReports() || Entry.Value > MAX_int32 - S.Stock.FindRef(Entry.Key)) return false;
     if (!R.Grid.IsValid(Data->Power)) return false;
     TSet<FName> Matched, Pinned;
     for (FName Id : S.MatchedClues)

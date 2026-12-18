@@ -12,7 +12,8 @@ enum class EShiftMemory : uint8 { None, Worker, Operator };
 UENUM(BlueprintType)
 enum class EDeskVerb : uint8
 {
-    Wait, OpenBag, UseItem, Verify, Hypothesis, Pin, Search, Report, Listen, Deepen, Original, Consult, Option, AdjustVoltage
+    Wait, OpenBag, UseItem, Verify, Hypothesis, Pin, Search, Report, Listen, Deepen, Original, Consult, Option, AdjustVoltage,
+    Collect, Rest
 };
 
 USTRUCT(BlueprintType)
@@ -141,6 +142,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {40, 48, 50, 80};
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals HourlyCost = {4, 3, 0, 0};
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 DryBelow = 24;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=0, ClampMax=100)) int32 RestSanity = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FPowerRules Power;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 MatchSanity = 15;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 LowSanity = 45;

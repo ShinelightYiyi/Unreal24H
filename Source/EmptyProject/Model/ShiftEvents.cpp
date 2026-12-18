@@ -39,7 +39,11 @@ FString FShiftModel::Resolve(FShiftResult& Out)
         {
             S.Reports.Add(D.Subject, D.bCorrect);
             S.Vitals.Trust = FMath::Clamp(S.Vitals.Trust + D.TrustChange, 0, 100);
-            if (!D.Reward.IsNone()) S.Stock.FindOrAdd(D.Reward)++;
+            if (!D.Reward.IsNone())
+            {
+                ++S.DoorStock.FindOrAdd(D.Reward);
+                Out.Add(EShiftFact::SuppliesDelivered,S.Hour,D.Reward,D.Subject);
+            }
         }
         Give(D.Clue, Out);
         Note(D.Text, Out);

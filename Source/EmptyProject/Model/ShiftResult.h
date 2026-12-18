@@ -7,7 +7,8 @@
 UENUM(BlueprintType, meta=(ScriptName="ShiftFactKind"))
 enum class EShiftFact : uint8
 {
-    ActionCommitted, HourAdvanced, DeliveryArrived, ClueReceived, EventTriggered, ShiftEnded, ClueMatched, PowerLost, PowerRestored, ChoiceFailed
+    ActionCommitted, HourAdvanced, DeliveryArrived, ClueReceived, EventTriggered, ShiftEnded, ClueMatched, PowerLost, PowerRestored,
+    ChoiceFailed, SuppliesDelivered, SuppliesCollected
 };
 
 UENUM(BlueprintType)
@@ -21,7 +22,7 @@ struct FShiftFact
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) EShiftFact Type = EShiftFact::ActionCommitted;
-    // Action row, clue row, event row, or the originating row of a delivery.
+    // Action, clue, event, supply item, or the originating row of a delivery.
     UPROPERTY(BlueprintReadOnly) FName Id;
     UPROPERTY(BlueprintReadOnly) FName Subject;
     UPROPERTY(BlueprintReadOnly) int32 Hour = 0;

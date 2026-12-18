@@ -22,13 +22,6 @@ bool UsesTerminal(EDeskVerb Verb)
 }
 }
 
-FShiftVitals FShiftModel::HourlyCost() const
-{
-    auto Cost = Data->HourlyCost;
-    if (Run.Grid.bBlackout) Cost.Sanity += Data->Power.DarkSanityCost;
-    return Cost;
-}
-
 void FShiftModel::RefreshPower()
 {
     auto& S = Run.State;
@@ -158,7 +151,8 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
                 O.Warning += FString::Printf(TEXT("  理智偏低，失败率 %d%%。失败仍消耗时间，拿不到该材料。"),O.FailPercent);
         }
     }
-    else if (!S.ActiveEvent.IsNone() && V != EDeskVerb::UseItem && V != EDeskVerb::Pin && V != EDeskVerb::AdjustVoltage)
+    else if (!S.ActiveEvent.IsNone() && V != EDeskVerb::UseItem && V != EDeskVerb::Pin && V != EDeskVerb::AdjustVoltage &&
+        V != EDeskVerb::Collect && V != EDeskVerb::OpenBag)
         return Deny(TEXT("请先处理当前事件"));
     if (A->Memory != EShiftMemory::None && A->Memory != S.Memory)
         return Deny(A->Memory == EShiftMemory::Worker ? TEXT("需要工人回忆") : TEXT("需要终端熟练工"));
@@ -166,11 +160,12 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     if (S.Vitals.Trust < A->MinTrust) return Deny(TEXT("政府信任不足"));
     if (!S.Vitals.CanPay(A->Cost)) return Deny(TEXT("资源不足，支付后饱食必须大于零"));
     if (V == EDeskVerb::OpenBag && S.bBagOpen) return Deny(TEXT("纸袋已打开"));
+    if (V == EDeskVerb::Collect && S.DoorStock.IsEmpty()) return Deny(TEXT("门口没有待领配给"));
     if (V == EDeskVerb::UseItem && (!Data->Item(Q.Subject) || S.Stock.FindRef(Q.Subject) <= 0))
         return Deny(TEXT("库存不足"));
-    if (V != EDeskVerb::Wait && V != EDeskVerb::OpenBag && V != EDeskVerb::UseItem && V != EDeskVerb::Option && V != EDeskVerb::AdjustVoltage)
+    if (UsesTerminal(V) || V == EDeskVerb::Pin || V == EDeskVerb::Report)
     {
-        if (!S.bBagOpen) return Deny(TEXT("先在补给架拆开纸袋"));
+        if (!S.bBagOpen) return Deny(TEXT("先拆开密封纸袋"));
         const auto* P = Data->Person(Q.Subject);
         if (!P || !S.People.Contains(Q.Subject)) return Deny(TEXT("人物未解锁"));
         const int32 Depth = S.Depth.FindRef(Q.Subject);
@@ -215,7 +210,11 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     O.After.Add(O.Cost,-1);
     if (O.Hours)
     {
-        O.After.Add(HourlyCost(),-1);
+        // Clamp the combined hour once. Darkness can outweigh rest, even at very low sanity.
+        auto Upkeep = Data->HourlyCost;
+        if (Run.Grid.bBlackout) Upkeep.Sanity += Data->Power.DarkSanityCost;
+        if (V == EDeskVerb::Rest && O.After.Satiety > Upkeep.Satiety) Upkeep.Sanity -= Data->RestSanity;
+        O.After.Add(Upkeep,-1);
         if (Run.Grid.bBlackout)
             O.Warning += FString::Printf(TEXT("  黑暗中度过一小时，理智 -%d。"),Data->Power.DarkSanityCost);
         else if (S.Power.bWarning)
@@ -239,7 +238,7 @@ FShiftResult FShiftModel::Execute(const FDeskRequest& Q)
     Out.CommitNo = ++S.CommitNo;
     Out.Add(EShiftFact::ActionCommitted, S.Hour, Q.Action, Q.Subject);
     Apply(Q, Offer, Out);
-    if (Offer.Hours) Step(Out);
+    if (Offer.Hours) Step(Offer,Out);
     else Resolve(Out);
     RefreshPower();
     return Out;
@@ -249,7 +248,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
 {
     const auto& A = *Data->Action(Q.Action);
     auto& S = Run.State;
-    S.Vitals.Add(O.Cost, -1);
+    if (!O.Hours) S.Vitals.Add(O.Cost, -1);
     FShiftDelivery D;
     D.OriginId = Q.Action;
     D.Subject = Q.Subject;
@@ -262,7 +261,16 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         for (FName Key : Data->Items->GetRowNames()) S.Stock.FindOrAdd(Key) += Data->Item(Key)->InBag;
         S.bBagOpen = true;
         Give(Data->BagClue, Out);
-        Note(TEXT("拿到蓝色纸联。去 3 线索板，按班次和用车情况把纸联拖给对应的人。"), Out);
+        Note(TEXT("拿到蓝色纸联。去线索板，按班次和用车情况把纸联拖给对应的人。"), Out);
+        break;
+    case EDeskVerb::Collect:
+        for (const auto& Entry : S.DoorStock)
+        {
+            S.Stock.FindOrAdd(Entry.Key) += Entry.Value;
+            Out.Add(EShiftFact::SuppliesCollected,S.Hour,Entry.Key);
+            Note(FString::Printf(TEXT("领取配给  /  %s × %d"),*Data->Item(Entry.Key)->Label,Entry.Value),Out);
+        }
+        S.DoorStock.Reset();
         break;
     case EDeskVerb::UseItem:
         --S.Stock.FindChecked(Id);
@@ -347,14 +355,18 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         Schedule(D);
         break;
     case EDeskVerb::Report:
+    {
         D.Kind = EDeliveryKind::Report;
         D.bCorrect = P->bTarget;
         D.TrustChange = D.bCorrect ? Data->CorrectTrust : Data->WrongTrust;
-        if (D.bCorrect) D.Reward = Data->RewardItem;
-        D.Text = FString::Printf(TEXT("%s  /  %s   信任 %+d"), *P->Label,
-            D.bCorrect ? TEXT("举报正确，配给已入库") : TEXT("误报，已确认不在场"), D.TrustChange);
+        // Closing receipts still count. Dispatch only if the player can collect afterwards.
+        if (D.bCorrect && D.Due < S.EndHour) D.Reward = Data->RewardItem;
+        const TCHAR* Receipt = !D.bCorrect ? TEXT("误报，已确认不在场") :
+            D.Reward.IsNone() ? TEXT("举报正确，交班时不再配送配给") : TEXT("举报正确，配给已送到门口");
+        D.Text = FString::Printf(TEXT("%s  /  %s   信任 %+d"), *P->Label, Receipt, D.TrustChange);
         Schedule(D);
         break;
+    }
     case EDeskVerb::Option:
     {
         const auto& C = *Data->Choice(Id);
@@ -388,20 +400,23 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         }
         break;
     }
+    case EDeskVerb::Rest:
     case EDeskVerb::Wait: break;
     }
     if (O.Hours) Note(FString::Printf(TEXT("%s  →  %02d:00"), *A.Label,O.FinishHour), Out);
 }
 
-void FShiftModel::Step(FShiftResult& Out)
+void FShiftModel::Step(const FDeskOffer& Offer, FShiftResult& Out)
 {
     auto& S = Run.State;
     ++S.Hour;
     Out.Add(EShiftFact::HourAdvanced, S.Hour);
     Run.HeardThisHour = NAME_None;
     const bool bInDark = Run.Grid.bBlackout;
-    S.Vitals.Add(HourlyCost(),-1);
-    if (bInDark) Note(FString::Printf(TEXT("黑暗持续一小时，理智 -%d。"),Data->Power.DarkSanityCost),Out);
+    const int32 SanityDelta = Offer.After.Sanity - S.Vitals.Sanity;
+    // Execute has just revalidated this offer. Due deliveries are settled separately below.
+    S.Vitals = Offer.After;
+    if (bInDark) Note(FString::Printf(TEXT("黑暗持续一小时，本小时理智净变化 %+d。"),SanityDelta),Out);
     Run.Grid.Advance(Run.Seed,S.Hour,S.Hour < S.EndHour && S.Vitals.Satiety > 0);
     if (!bInDark && Run.Grid.bBlackout)
     {

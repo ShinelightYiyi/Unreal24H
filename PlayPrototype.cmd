@@ -17,5 +17,5 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-EmptyProject.dll" (
         exit /b 1
     )
 )
-"%EDITOR%" "%PROJECT%" /Game/Survivor/Maps/L_OfficePrototype -game -windowed -ResX=1440 -ResY=810 -NoLiveCoding -nosplash -nop4 -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -abslog="%~dp0Saved\Logs\OfficePrototype.log" %*
+"%EDITOR%" "%PROJECT%" /Game/Survivor/Maps/L_RoomBlockout -game -windowed -ResX=1440 -ResY=810 -NoLiveCoding -nosplash -nop4 -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -abslog="%~dp0Saved\Logs\RoomPrototype.log" %*
 exit /b %errorlevel%

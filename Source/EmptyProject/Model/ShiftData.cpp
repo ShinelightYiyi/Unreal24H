@@ -18,6 +18,7 @@ bool FDeskActionRow::HasValidDuration() const
     switch (Verb)
     {
     case EDeskVerb::Wait:
+    case EDeskVerb::Rest:
     case EDeskVerb::Search:
     case EDeskVerb::Report:
         return Hours == 1;
@@ -53,7 +54,7 @@ TArray<FString> UShiftSettings::CheckRules() const
     if (EndHour < 1 || EndHour > 24 || !Valid(Initial) || !Initial.Satiety || !Valid(HourlyCost)
         || !FMath::IsWithinInclusive(LowTrust,0,100) || !FMath::IsWithinInclusive(DryBelow,0,100))
         Errors.Add(TEXT("请检查终点、资源初值、每小时消耗与阈值"));
-    if (!Power.IsValid() || !FMath::IsWithinInclusive(MatchSanity,0,100) ||
+    if (!Power.IsValid() || !FMath::IsWithinInclusive(MatchSanity,0,100) || !FMath::IsWithinInclusive(RestSanity,0,100) ||
         !FMath::IsWithinInclusive(LowSanity,Power.CriticalSanity,100) ||
         !FMath::IsWithinInclusive(LowFailPercent,0,100) || !FMath::IsWithinInclusive(CriticalFailPercent,LowFailPercent,100))
         Errors.Add(TEXT("检查电压、理智奖励、风险阈值与失败率"));
@@ -95,7 +96,7 @@ TArray<FString> UShiftSettings::CheckRules() const
         if (Id == "Pin" && (R.Verb != EDeskVerb::Pin || !R.Unrestricted()))
             Errors.Add(TEXT("线索板需保留免费 Pin 行动"));
         if (!R.HasValidDuration())
-            Errors.Add(TEXT("DT_Actions 行动时长无效，等待、搜查和举报固定 1 小时，事件选项可选 0 或 1，其他行动即时  ") + Id.ToString());
+            Errors.Add(TEXT("DT_Actions 行动时长无效，等待、休息、搜查和举报固定 1 小时，事件选项可选 0 或 1，其他行动即时  ") + Id.ToString());
         if (!Valid(R.Cost) || R.MinTrust < 0 || R.MinTrust > 100)
             Errors.Add(TEXT("DT_Actions 行动成本或信任要求无效  ") + Id.ToString());
         Verbs.Add(R.Verb);
@@ -103,6 +104,11 @@ TArray<FString> UShiftSettings::CheckRules() const
             bCanWaitOneHour = true;
     }
     if (!Action("Pin")) Errors.Add(TEXT("缺少线索板 Pin 行动"));
+    const auto* Collect = Action("Collect");
+    if (!Collect || Collect->Verb != EDeskVerb::Collect || !Collect->Unrestricted())
+        Errors.Add(TEXT("需保留免费领取行动 Collect"));
+    const auto* Rest = Action("Rest");
+    if (!Rest || Rest->Verb != EDeskVerb::Rest) Errors.Add(TEXT("缺少休息行动 Rest"));
     const auto* Voltage = Action("AdjustVoltage");
     if (!Voltage || Voltage->Verb != EDeskVerb::AdjustVoltage || !Voltage->Unrestricted())
         Errors.Add(TEXT("需保留免费调压行动 AdjustVoltage"));
