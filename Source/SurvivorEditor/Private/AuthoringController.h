@@ -3,8 +3,9 @@
 #include "AuthoringDraft.h"
 #include "AuthoringCase.h"
 #include "AuthoringSimulation.h"
+#include "RoomCatalog.h"
 
-enum class EWorkbenchPage : uint8 { Flow, Library, Case, Simulate, Review };
+enum class EWorkbenchPage : uint8 { Flow, Library, Case, Space, Camera, Cues, Simulate, Review };
 
 struct FCaseSelection
 {
@@ -36,6 +37,15 @@ class FAuthoringController
 {
 public:
     FAuthoringDraft Draft;
+    FRoomCatalog RoomMap;
+    FName HotspotId;
+    FName ViewId = "Desk";
+    FName CueId = "PrinterInspection";
+    FName RoomEvent = "EVT_PRINT_03";
+    EDeskStation RoomPanel = EDeskStation::Printer;
+    void SelectHotspot(FName Id);
+    bool EditRoom(TFunctionRef<void(URoomProfile&)> Change);
+    bool PreviewRoom(bool bSingleCue);
     EWorkbenchPage Page = EWorkbenchPage::Flow;
     FName EventId = "EVT_PRINT_03";
     FName OptionId = "TakeSheet";
@@ -87,6 +97,5 @@ public:
     FString Station(FName Id) const;
 private:
     TStrongObjectPtr<UShiftSettings> Original;
-    TMap<FName,FString> Stations;
     void Changed();
 };

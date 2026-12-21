@@ -3,11 +3,24 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 
-void UPresentationDirector::Initialize(APlayerController* Owner, UDataTable* Cues)
+bool FPresentationCueRow::IsValidTiming() const
+{
+    if (!FMath::IsFinite(DelaySeconds) || DelaySeconds < 0.f ||
+        !FMath::IsFinite(TimeoutSeconds) || TimeoutSeconds <= 0.f) return false;
+    if (!bBuiltIn) return true;
+    return FMath::IsFinite(FieldOfView) && FieldOfView >= 5.f && FieldOfView <= 170.f &&
+        FMath::IsFinite(BlendSeconds + HoldSeconds) && BlendSeconds >= 0.f && HoldSeconds >= 0.f &&
+        BlendSeconds + HoldSeconds > 0.f && FMath::IsFinite(FlashStrength) &&
+        FlashStrength >= 0.f && FlashStrength <= 1.f;
+}
+
+void UPresentationDirector::Initialize(APlayerController* Owner, UDataTable* Cues, const TMap<FName,FPresentationCueRow>* Extra)
 {
     Reset();
     Player = Owner;
     Table = Cues;
+    RoomCues.Reset();
+    if (Extra) RoomCues = *Extra;
     if (Table && Table->GetRowStruct() != FPresentationCueRow::StaticStruct())
     {
         UE_LOG(LogTemp, Warning, TEXT("Presentation table %s has the wrong row type"), *GetNameSafe(Table));
@@ -15,15 +28,20 @@ void UPresentationDirector::Initialize(APlayerController* Owner, UDataTable* Cue
     }
 }
 
-void UPresentationDirector::Enqueue(EPresentationHook Hook, FName MatchId)
+void UPresentationDirector::Enqueue(EPresentationHook Hook, FName MatchId, FName ActiveEvent)
 {
-    if (!Table || !Player.IsValid() || bStopping) return;
+    if (!Player.IsValid() || bStopping) return;
     TArray<FQueuedCue> Matches;
-    Table->ForeachRow<FPresentationCueRow>(TEXT("Presentation"), [&](FName Id, const FPresentationCueRow& Rule)
+    auto Match = [&](FName Id, const FPresentationCueRow& Rule)
     {
-        if (Rule.bEnabled && Rule.Hook == Hook && (Rule.MatchId.IsNone() || Rule.MatchId == MatchId))
+        if (Rule.bEnabled && Rule.Hook == Hook && (Rule.MatchId.IsNone() || Rule.MatchId == MatchId)
+            && (Rule.RequiredEvent.IsNone() || Rule.RequiredEvent == ActiveEvent))
             Matches.Add(FQueuedCue{Id, MatchId, Rule});
-    });
+    };
+    if (Table) Table->ForeachRow<FPresentationCueRow>(TEXT("Presentation"), Match);
+    // Preserve the original table's precedence even for explicitly disabled rows.
+    for (const auto& Pair : RoomCues)
+        if (!Table || !Table->GetRowMap().Contains(Pair.Key)) Match(Pair.Key, Pair.Value);
     if (Matches.IsEmpty()) return;
     Matches.Sort([](const FQueuedCue& A, const FQueuedCue& B)
     {
@@ -33,9 +51,23 @@ void UPresentationDirector::Enqueue(EPresentationHook Hook, FName MatchId)
     Pump();
 }
 
-void UPresentationDirector::Pump()
+bool UPresentationDirector::Preview(FName Id)
 {
-    if (bPumping || Active || bStopping) return;
+    if (Id.IsNone() || IsBlocking() || !Pending.IsEmpty() || !Player.IsValid()) return false;
+    const auto* Row = Table ? Table->FindRow<FPresentationCueRow>(Id, TEXT("Preview"), false) : nullptr;
+    if (!Row) Row = RoomCues.Find(Id);
+    if (!Row) return false;
+    FQueuedCue PreviewCue{Id,Row->MatchId,*Row};
+    PreviewCue.Rule.bOncePerRun = false;
+    PreviewCue.Rule.bSkippable = true;
+    Pending.Add(MoveTemp(PreviewCue));
+    return Pump();
+}
+
+bool UPresentationDirector::Pump()
+{
+    if (bPumping || Active || bStopping) return false;
+    bool bStarted = false;
     const uint32 StartedIn = Generation;
     {
         // A Blueprint may finish immediately. Drain those clips iteratively, not recursively.
@@ -46,16 +78,23 @@ void UPresentationDirector::Pump()
             Pending.RemoveAt(0, 1, EAllowShrinking::No);
             const auto& Cue = Current.Rule;
             if (Cue.bOncePerRun && WasConsumed.IsBound() && WasConsumed.Execute(Current.Id)) continue;
-            UClass* Class = Cue.Clip.LoadSynchronous();
+            UClass* Class = Cue.bBuiltIn ? URoomShotClip::StaticClass() : Cue.Clip.LoadSynchronous();
             if (!Class || !Class->IsChildOf(UPresentationClip::StaticClass()) || Class->HasAnyClassFlags(CLASS_Abstract) ||
-                !FMath::IsFinite(Cue.DelaySeconds) || Cue.DelaySeconds < 0.f ||
-                !FMath::IsFinite(Cue.TimeoutSeconds) || Cue.TimeoutSeconds <= 0.f)
+                !Cue.IsValidTiming() || (!Cue.bBuiltIn && Class == URoomShotClip::StaticClass()))
             {
                 UE_LOG(LogTemp, Warning, TEXT("Skipping invalid presentation cue %s"), *Current.Id.ToString());
                 continue;
             }
-            if (StartedIn != Generation || !Player.IsValid()) return;
+            if (StartedIn != Generation || !Player.IsValid()) return false;
             Active = NewObject<UPresentationClip>(Player.Get(), Class);
+            if (Cue.bBuiltIn && !CastChecked<URoomShotClip>(Active)->Prepare(Cue))
+            {
+                UE_LOG(LogTemp, Warning, TEXT("Skipping unavailable room shot %s"), *Current.Id.ToString());
+                Active = nullptr;
+                continue;
+            }
+            if (StartedIn != Generation || !Player.IsValid()) return false;
+            bStarted = true;
             if (Cue.bOncePerRun) MarkConsumed.ExecuteIfBound(Current.Id);
             if (!Active) continue;
             if (Cue.DelaySeconds > 0.f)
@@ -65,6 +104,7 @@ void UPresentationDirector::Pump()
         }
     }
     if (!Active && StartedIn == Generation) OnIdle.ExecuteIfBound();
+    return bStarted;
 }
 
 void UPresentationDirector::BeginPlayback()
@@ -88,6 +128,9 @@ void UPresentationDirector::EndPlayback(EPresentationEndReason Reason)
         Active->OnFinished.Unbind();
         if (bPlaying)
         {
+            // Cancel even a pending camera blend before destroying the transient camera.
+            if (Current.Rule.bBuiltIn && !Current.Rule.CameraId.IsNone() && Player.IsValid() && ReturnTarget.IsValid())
+                Player->SetViewTarget(ReturnTarget.Get());
             Active->Stop(Reason);
             if (auto* World = Active->GetWorld())
             {
@@ -95,7 +138,7 @@ void UPresentationDirector::EndPlayback(EPresentationEndReason Reason)
                 World->GetLatentActionManager().RemoveActionsForObject(Active.Get());
                 World->GetTimerManager().ClearAllTimersForObject(Active.Get());
             }
-            if (Player.IsValid() && ReturnTarget.IsValid()) Player->SetViewTarget(ReturnTarget.Get());
+            if (!Current.Rule.bBuiltIn && Player.IsValid() && ReturnTarget.IsValid()) Player->SetViewTarget(ReturnTarget.Get());
         }
         Active = nullptr;
         bPlaying = false;

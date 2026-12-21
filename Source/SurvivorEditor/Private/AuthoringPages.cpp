@@ -111,7 +111,7 @@ void SAuthoringWorkbench::RenderReview()
     const auto Errors=C.Problems();
     const auto Diff=C.Draft.Diff();
     Title(0,TEXT("正式资产"));
-    Add(0,Label(TEXT("DA_GameSettings 与六张表。只保存差异涉及的资产。应用前请结束 PIE，关闭原表的编辑窗口。")));
+    Add(0,Label(TEXT("DA_GameSettings、六张表与 DA_RoomProfile。只保存有差异的资产。应用前请结束 PIE，关闭原资产的编辑窗口。")));
     Add(0,Button(TEXT("应用并保存…"),[this]{
         if (FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(
             TEXT("确认将以下草稿写入正式 UE 资产？\n\n")+FString::Join(C.Draft.Diff(),TEXT("\n")).Left(900)))==EAppReturnType::Yes)

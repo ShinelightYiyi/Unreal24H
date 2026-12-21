@@ -2,7 +2,7 @@
 
 [项目上下文](ProjectContext.md) · [玩法与故事](GameDesign.md) · [美术与交互](ArtDirection.md) · [试玩与调表](Prototype.md)
 
-**2026-12-18 · 密室白盒。** [试玩指南](Prototype.md)支持六小时快玩和全天生存。阶段划分见[密室版架构计划](ArchitecturePlan.md)。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
+**2026-12-21 · 密室白盒与可视化配置。** [试玩指南](Prototype.md)支持六小时快玩和全天生存。阶段划分见[密室版架构计划](ArchitecturePlan.md)。 [运行时模块](../Source/EmptyProject/EmptyProject.Build.cs) 只有一个，场景、蓝图与配置在 [Content/Survivor](../Content/Survivor)。地图局部指定游戏模式，保留原工程的启动地图。
 
 ## MVC 边界
 
@@ -20,10 +20,10 @@
 
 ## 可配置演绎
 
-**当前可用。** [PresentationDirector](../Source/EmptyProject/Controller/PresentationDirector.cpp) 由控制器持有，负责匹配、串行、跳过、超时和机位恢复。[PresentationClip](../Source/EmptyProject/View/PresentationClip.h) 负责播放。演绎既能响应已结算的结果，也可以响应无玩法提交的切机位或开面板。不会消耗游戏小时或占用整点主事件。现有地图没有绑定正式片段，空表保留旧的操作方式。
+**当前可用。** [PresentationDirector](../Source/EmptyProject/Controller/PresentationDirector.cpp) 由控制器持有，负责匹配、串行、跳过、超时和机位恢复。[PresentationClip](../Source/EmptyProject/View/PresentationClip.h) 负责播放。演绎既能响应已结算的结果，也可以响应无玩法提交的切机位或开面板。不会消耗游戏小时或占用整点主事件。密室默认配置含 `PrinterInspection` 样例。优先使用[工作台 → 演绎](AuthoringManual.md#演绎)调试内置演绎或选择蓝图。以下为需要自定义蓝图片段或兼容旧表时的接入步骤。
 
 1. 在内容浏览器创建以 `PresentationClip` 为父类的蓝图。实现 `Play(Controller, CueId, MatchId)`，播放镜头、Sequence、音效或特效。结束时调用一次 `Finish`。实现 `Stop(Reason)`，无论正常结束、取消、跳过或超时，都清理自己创建的特效、声音、遮罩和序列。每次播放都会创建独立实例。
-2. 创建行结构为 [PresentationCueRow](../Source/EmptyProject/Controller/PresentationDirector.h) 的 DataTable，建议命名 `DT_PresentationCues`。在 `BP_OfficeMode` 类默认值中指定 `PresentationCues`。行名是稳定的演绎 ID。换素材保持行名即可保留一次性播放记录。
+2. 密室可将蓝图类直接绑定到工作台的演绎 ID。使用旧表时，创建行结构为 [PresentationCueRow](../Source/EmptyProject/Controller/PresentationDirector.h) 的 DataTable，建议命名 `DT_PresentationCues`。在 `BP_OfficeMode` 类默认值中指定 `PresentationCues`。行名是稳定的演绎 ID。换素材保持行名即可保留一次性播放记录。 旧表与房间配置重复时，旧表的行优先，包括停用行。
 3. 设置 `Hook`、`MatchId`、`Clip` 和 `bEnabled`。目标为空时匹配该时机的所有对象。同一次触发中按 `Order` 由小到大，再按行名排序。`DelaySeconds` 是开始前等待，`TimeoutSeconds` 从正式播放开始计时。两者均使用世界计时器，与游戏小时无关。
 4. `bOncePerRun` 表示本轮只触发一次，在取得播放权、开始等待前记录。`bSkippable` 允许空格、Esc 或蓝图调用 `SkipPresentation` 跳过当前片段。等待和播放期间暂时隐藏主界面，阻止提交与切位置。队列结束恢复镜头与输入。丢失或无效资源会被跳过。结束时机位优先回到片段开始时的 ViewTarget。蓝图仍需自行复原它直接改变的材质、灯光和其他对象属性。
 
@@ -58,14 +58,14 @@
 
 ## 状态与数据
 
-- **配置**　[DA_GameSettings](../Content/Survivor/Data/DA_GameSettings.uasset) 持有基础数值、版本、随机种子和六张玩法表。演绎表由关卡模式独立引用。编辑器里回菜单后重新加载规则，切机位或重绑关卡不会清空本轮。
+- **配置**　[DA_GameSettings](../Content/Survivor/Data/DA_GameSettings.uasset) 持有基础数值、版本、随机种子和六张玩法表。[DA_RoomProfile](../Content/Survivor/Data/DA_RoomProfile.uasset) 维护密室交互、镜头、灯光和演绎。几何与相机姿态留在地图。模式可另引旧演绎表。编辑器里回菜单后重新加载规则，切机位或重绑关卡不会清空本轮。
 - **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。实物送达门口后需另行领取。
 - **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。新结构为版本 3。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
 - **边界**　`BindScene` 只在没有活动局时初始化。`Start` 新建局 ID，`Resume` 恢复已完成的提交，`LeaveToMenu` 才主动离开。调试局隔离，场景重绑保留隔离状态。
 
 ## 自动化验证
 
-[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 15 个用例与进程退出码，均以 `Survivor.` 开头。
+[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 18 个用例与进程退出码，均以 `Survivor.` 开头。
 
 | 测试 | 覆盖范围 |
 | --- | --- |
@@ -80,6 +80,8 @@
 | `Play.CueIntegration` | 测试地图中临时创建门口机位与演绎表，检查接管输入、跳过、即时收件和待选项恢复 |
 | `Play.Walkthrough` | 离屏窗口中点击抢答、桌钟、补给架和电箱，拖放线索，验证错配、停电、复电、举报与交班 |
 | `Room.Walkthrough` | 在密室中转身、点击四区与具体物件、拆袋、停复电、饮水休息、从沙发回打印机处理待办、举报、收件与交班 |
+| `Room.Configured`、`Room.PrinterInspection` | 入口改绑、中键与版本取消、快捷键、镜头、待办恢复、每轮一次、跳过与超时 |
+| `Presentation.BuiltIn` | 内置片段、旧表优先、纯闪屏、禁用、异常资源和清理 |
 
 ## 密室物资与时间
 
@@ -101,7 +103,9 @@
 
 以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。继续补正式演绎样例、特殊电路故障与应急道具，再扩展抢答赛、全天调查和多周目。热更新素材不能改变玩法结算。
 
-[玩法工作台](AuthoringManual.md) 位于仅编辑器模块 [SurvivorEditor](../Source/SurvivorEditor)。`FAuthoringDraft` 管理配置副本、历史、差异和安全保存。`FAuthoringController` 负责选中行、分支关联和命令。`SAuthoringWorkbench` 用 Slate 编辑和呈现。视图用表名、行 ID 和字段定位，每次修订重新取值，不跨版本保留行指针。校验复用 `UShiftSettings::CheckRules`，试跑使用隔离的 `FShiftModel`。正式资产写入前核查内存和磁盘，保存后独立读回复核。JSON 只用于对照。
+[玩法工作台](AuthoringManual.md) 位于仅编辑器模块 [SurvivorEditor](../Source/SurvivorEditor)。`FAuthoringDraft` 管理配置副本、历史、差异和安全保存。`FAuthoringController` 负责选中行、分支关联和命令。`SAuthoringWorkbench` 用 Slate 编辑和呈现。视图用表名、行 ID 和字段定位，每次修订重新取值，不跨版本保留行指针。校验复用 `UShiftSettings::CheckRules`，试跑使用隔离的 `FShiftModel`。正式资产写入前核查内存和磁盘，保存后独立读回复核。导出的 JSON 只用于对照。
+
+[RoomProfile](../Source/EmptyProject/View/RoomProfile.h) 只描述已有交互和表现。控制器按 ID 选择处理入口、检查输入与调度挂点。房间与案件共享 48 步草稿历史及写盘回滚。编辑器通过 [RoomCatalog](../Source/SurvivorEditor/Private/RoomCatalog.cpp) 读取关卡目录，不更换当前地图。[独立排练](../Source/SurvivorEditor/Private/AuthoringRoomController.cpp) 使用 GUID 临时文件传递房间配置，在加载正式存档前启用隔离。启动参数只在 Editor 构建中生效。运行 `Tools/Test-Authoring.ps1 -ExportDefaults` 另测工作台与 `Survivor.Rehearsal.Profile`。
 
 [案件图](AuthoringManual.md#案件关系)从表的稳定 ID 构建。编辑器 `AuthoringCase::Build` 提供关系、来源组和检查，快照与界面共用。控制器按当前起点取子图，每次改线都写回草稿原字段。Slate 画布只发送选择和拖放意图。玩家视图只读取隔离模型生成的逐时已知 ID 和对应公开文字，禁止显示作者关系、身份和未来回执。草稿或试跑参数变更时清空轨迹。
 

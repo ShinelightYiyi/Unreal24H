@@ -3,15 +3,18 @@
 #include "CoreMinimal.h"
 #include "Model/ShiftData.h"
 #include "UObject/StrongObjectPtr.h"
+#include "View/RoomProfile.h"
 
-// One detached graph of settings and tables per revision. Views re-query Get()
-// after Edit/Undo/Redo and never retain a row pointer across those calls.
+// Each revision owns a pair of snapshots. Only the domain being edited is
+// cloned. Views must re-query after every change and never mutate a snapshot.
 class FAuthoringDraft
 {
 public:
-    bool Load(UShiftSettings* Source, FString& Error);
-    UShiftSettings* Get() const { return Current.Get(); }
+    bool Load(UShiftSettings* Source, FString& Error, URoomProfile* Profile = nullptr);
+    UShiftSettings* Get() const { return Current.Rules.Get(); }
+    URoomProfile* Room() const { return Current.Profile.Get(); }
     bool Edit(TFunctionRef<void(UShiftSettings&)> Change);
+    bool EditRoom(TFunctionRef<void(URoomProfile&)> Change);
     bool Undo();
     bool Redo();
     bool CanUndo() const { return !Past.IsEmpty(); }
@@ -22,7 +25,16 @@ public:
     bool Apply(FString& Error);
 
 private:
-    using FRevision = TStrongObjectPtr<UShiftSettings>;
+    struct FRevision
+    {
+        TStrongObjectPtr<UShiftSettings> Rules;
+        TStrongObjectPtr<URoomProfile> Profile;
+
+        FRevision Clone() const;
+        TArray<UObject*> Assets() const;
+        bool Differs(const FRevision& Other, TArray<FString>* Lines = nullptr) const;
+    };
+    bool Commit(FRevision&& Next);
     FRevision Original;
     FRevision Baseline;
     FRevision Current;

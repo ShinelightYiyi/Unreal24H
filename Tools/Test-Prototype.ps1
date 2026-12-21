@@ -45,9 +45,11 @@ if ($Scene -ne 'Room') {
         'Survivor.Model.RandomSignals', 'Survivor.Model.DiskRoundTrip', 'Survivor.Model.CommitContract',
         'Survivor.Model.SessionLifecycle', 'Survivor.Presentation.Routing', 'Survivor.Play.Walkthrough',
         'Survivor.Play.CueIntegration', 'Survivor.Model.PowerGrid', 'Survivor.Model.BoardAndRisk',
-        'Survivor.Model.SurvivalDay', 'Survivor.Model.RoomInteractions'
+        'Survivor.Model.SurvivalDay', 'Survivor.Model.RoomInteractions', 'Survivor.Presentation.BuiltIn'
     )
 }
 if ($Scene -ne 'Office') {
-    Invoke-SurvivorTests 'L_RoomBlockout' 'Survivor.Room.' 'RoomPlay' @('Survivor.Room.Walkthrough')
+    Invoke-SurvivorTests 'L_RoomBlockout' 'Survivor.Room.' 'RoomPlay' @(
+        'Survivor.Room.Walkthrough', 'Survivor.Room.Configured', 'Survivor.Room.PrinterInspection'
+    )
 }

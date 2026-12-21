@@ -1,0 +1,112 @@
+#include "RoomCatalog.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Controller/OfficeController.h"
+#include "JsonObjectConverter.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRoomDefaultsTest,"Survivor.Authoring.RoomDefaults",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRoomDefaultsTest::RunTest(const FString&)
+{
+    FRoomCatalog Map;
+    Map.Read();
+    for (const auto& Issue : Map.Issues) AddError(Issue);
+    if (!Map.Issues.IsEmpty()) return false;
+    auto* Rules=LoadObject<UShiftSettings>(nullptr,TEXT("/Game/Survivor/Data/DA_GameSettings.DA_GameSettings"));
+    if (!TestNotNull(TEXT("Rules"),Rules)) return false;
+    auto* ModeClass=LoadClass<AOfficeMode>(nullptr,TEXT("/Game/Survivor/Blueprints/BP_OfficeMode.BP_OfficeMode_C"));
+    if (!TestNotNull(TEXT("Office mode"),ModeClass)) return false;
+    const auto* Mode=ModeClass->GetDefaultObject<AOfficeMode>();
+    for (const auto& Pair : Map.Cameras)
+        AddInfo(FString::Printf(TEXT("ROOM_CAMERA %s %s %s %.1f"),*Pair.Key.ToString(),*Pair.Value.Position.ToString(),
+            *Pair.Value.Rotation.ToString(),Pair.Value.FieldOfView));
+    for (const auto& Pair : Map.Volumes)
+    {
+        const auto* Hot=CastChecked<ARoomHotspot>(Pair.Value.Actor.Get());
+        AddInfo(FString::Printf(TEXT("ROOM_BINDING %s %s %s => %s %s %s"),*Pair.Key.ToString(),*Pair.Value.Position.ToString(),
+            *Hot->FromZone.ToString(),*Hot->TargetZone.ToString(),*URoomProfile::StationName(Hot->Station).ToString(),*Hot->Prompt));
+    }
+    const FString PackageName=FPackageName::ObjectPathToPackageName(FString(URoomProfile::Path()));
+    if (FParse::Param(FCommandLine::Get(),TEXT("CreateRoomDefaults")) && !FPackageName::DoesPackageExist(PackageName))
+    {
+        // Explicit, create-only migration. Never regenerate an author's existing profile.
+        auto* Package=CreatePackage(*PackageName);
+        auto* Profile=NewObject<URoomProfile>(Package,TEXT("DA_RoomProfile"),RF_Public|RF_Standalone);
+        Profile->EventStations=Mode->EventStations;
+        Profile->FadeOut=Mode->CameraStyle.FadeOut;
+        Profile->FadeIn=Mode->CameraStyle.FadeIn;
+        Profile->BlackHold=Mode->CameraStyle.BlackHold;
+        for (const auto& Pair : Map.Volumes)
+        {
+            const auto* Hot=CastChecked<ARoomHotspot>(Pair.Value.Actor.Get());
+            auto& H=Profile->Hotspots.AddDefaulted_GetRef();
+            H.ActorId=Pair.Key; H.Prompt=Hot->Prompt; H.FromZone=Hot->FromZone;
+            H.TargetZone=Hot->TargetZone; H.Station=Hot->Station;
+        }
+        for (FName Name : URoomProfile::Views())
+        {
+            auto& View=Profile->Transitions.AddDefaulted_GetRef();
+            View.CameraId=Name;
+            if (Name.ToString().StartsWith(TEXT("Hall")))
+            {
+                View.BlendSeconds=.24f; View.HoldSeconds=.01f;
+            }
+            else View.ReturnView=Name=="Desk" ? "HallDesk" : Name=="Sofa" ? "HallSofa" : "Hall";
+        }
+        using S=EDeskStation;
+        for (S Station : {S::Clock,S::Terminal,S::Board,S::Phone,S::Printer,S::Supplies,S::Notebook,S::Power,S::Door,S::Rest})
+        {
+            auto& Panel=Profile->Panels.AddDefaulted_GetRef();
+            Panel.Station=Station;
+            Panel.Shortcut=Station<=S::Notebook ? int32(Station) : Station==S::Power ? 8 : 0;
+            for (auto Verb : URoomProfile::PanelVerbs(Station))
+                for (FName Id : Rules->Actions->GetRowNames())
+                    if (Rules->Action(Id)->Verb==Verb) Panel.Actions.Add(Id);
+        }
+        auto& Cut=Profile->Cues.Add("PrinterInspection");
+        Cut.Hook=EPresentationHook::StationOpened;
+        Cut.MatchId="Printer"; Cut.RequiredEvent="EVT_PRINT_03";
+        Cut.bBuiltIn=true; Cut.CameraId="Desk"; Cut.FieldOfView=52.f;
+        Cut.HoldSeconds=.32f; Cut.TimeoutSeconds=2.f; Cut.bOncePerRun=true;
+        const auto Errors=Profile->Check(*Rules);
+        for (const auto& Issue : Errors) AddError(Issue);
+        if (!Errors.IsEmpty()) return false;
+        FSavePackageArgs Args;
+        Args.TopLevelFlags=RF_Public|RF_Standalone;
+        const FString File=FPackageName::LongPackageNameToFilename(PackageName,FPackageName::GetAssetPackageExtension());
+        if (!TestTrue(TEXT("Create profile in UE"),UPackage::SavePackage(Package,Profile,*File,Args))) return false;
+    }
+    auto* Actual=URoomProfile::LoadDefault();
+    if (!TestNotNull(TEXT("Room asset"),Actual)) return false;
+    TestTrue(TEXT("Real map bindings"),Map.Check(*Actual).IsEmpty());
+    TestTrue(TEXT("Room configuration"),Actual->Check(*Rules).IsEmpty());
+    auto* Preview=NewObject<URoomProfile>();
+    if (!TestTrue(TEXT("Parse the rehearsal document"),
+        FJsonObjectConverter::JsonObjectStringToUStruct(Actual->Snapshot(false),Preview,CPF_Edit,CPF_Transient))) return false;
+    TestTrue(TEXT("Preview retains bindings, colors, camera settings and clips"),
+        Preview->Check(*Rules).IsEmpty() && Actual->Snapshot(false)==Preview->Snapshot(false));
+    auto Bad=[&](const TCHAR* What, TFunctionRef<void(URoomProfile&)> Mutate)
+    {
+        auto* Profile=DuplicateObject<URoomProfile>(Actual,GetTransientPackage());
+        Mutate(*Profile);
+        TestFalse(What,Profile->Check(*Rules).IsEmpty());
+    };
+    Bad(TEXT("Power must remain reachable"),[](auto& P){
+        for(auto& H:P.Hotspots) if(H.TargetZone=="Power") H.bEnabled=false;});
+    Bad(TEXT("Physical panel entrance required"),[](auto& P){
+        for(auto& H:P.Hotspots) if(H.Station==EDeskStation::Power) H.bEnabled=false;});
+    Bad(TEXT("Shortcut conflict"),[](auto& P){for(auto& Panel:P.Panels) Panel.Shortcut=1;});
+    Bad(TEXT("Detect missing returns"),[](auto& P){
+        for(auto& V:P.Transitions) if(V.CameraId=="Sofa") V.ReturnView="Door";});
+    Bad(TEXT("Reject unknown target"),[](auto& P){
+        auto& Cue=P.Cues.Add("Invalid"); Cue.bBuiltIn=true; Cue.Hook=EPresentationHook::StationOpened; Cue.MatchId="Missing";});
+    Bad(TEXT("No unbounded clips"),[](auto& P){
+        auto& Cue=P.Cues.Add("Invalid"); Cue.bBuiltIn=true; Cue.TimeoutSeconds=0;});
+    return true;
+}
+#endif

@@ -1,6 +1,7 @@
 #include "View/OfficeView.h"
 #include "View/ClueBoard.h"
 #include "View/PowerPanel.h"
+#include "View/RoomProfile.h"
 #include "Controller/OfficeController.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Widgets/Layout/SBorder.h"
@@ -116,10 +117,19 @@ struct FPage
         }
         Row(C,Button(Label,[P=PC,Q]{P->Submit(Q);},bLit,Offer.Allowed(),15));
     }
-    void Action(V Verb, FName Target = NAME_None, FName Clue = NAME_None, FString Label = {}, bool bLit = false)
+    void EachAction(std::initializer_list<V> LegacyOrder, TFunctionRef<void(FName,V)> Draw)
     {
-        for (FName Id : D->Actions->GetRowNames())
-            if (D->Action(Id)->Verb == Verb) Command(Id,Target,Clue,Label,bLit);
+        if (const auto* Panel = PC->RoomProfile ? PC->RoomProfile->FindPanel(Screen) : nullptr)
+        {
+            for (FName Id : Panel->Actions)
+                if (const auto* Action = D->Action(Id)) Draw(Id,Action->Verb);
+            return;
+        }
+        // The original desk has no profile. Preserve its verb-based ordering.
+        const auto Rows = D->Actions->GetRowNames();
+        for (V Verb : LegacyOrder)
+            for (FName Id : Rows)
+                if (D->Action(Id)->Verb == Verb) Draw(Id,Verb);
     }
     void Roster()
     {
@@ -211,30 +221,33 @@ struct FPage
     }
     void Deliveries()
     {
-        if (!S.bBagOpen)
+        EachAction({V::OpenBag,V::Collect},[&](FName Act,V Verb)
         {
-            Line(TEXT("一只密封的纸袋。夹层里露出蓝色的复写纸。"));
-            Action(V::OpenBag,NAME_None,NAME_None,{},true);
-        }
-        if (!S.DoorStock.IsEmpty())
-        {
-            Section(TEXT("门外送来的配给"));
-            for (FName Key : D->Items->GetRowNames())
-                if (const int32 Count = S.DoorStock.FindRef(Key); Count > 0)
-                    Line(FString::Printf(TEXT("%s    × %d"),*D->Item(Key)->Label,Count),Cyan);
-            Action(V::Collect,NAME_None,NAME_None,{},true);
-        }
-        else if (Screen == E::Door && S.bBagOpen)
+            if (Verb==V::OpenBag && !S.bBagOpen)
+            {
+                Line(TEXT("一只密封的纸袋。夹层里露出蓝色的复写纸。"));
+                Command(Act,NAME_None,NAME_None,{},true);
+            }
+            if (Verb==V::Collect && !S.DoorStock.IsEmpty())
+            {
+                Section(TEXT("门外送来的配给"));
+                for (FName Key : D->Items->GetRowNames())
+                    if (const int32 Count = S.DoorStock.FindRef(Key); Count > 0)
+                        Line(FString::Printf(TEXT("%s    × %d"),*D->Item(Key)->Label,Count),Cyan);
+                Command(Act,NAME_None,NAME_None,{},true);
+            }
+        });
+        if (S.DoorStock.IsEmpty() && Screen == E::Door && S.bBagOpen)
             Line(TEXT("门缝下空了。暂时没有新配给。"),Muted,15);
     }
-    void Inventory()
+    void Inventory(FName Act)
     {
         for (FName Key : D->Items->GetRowNames())
         {
             const auto& Item = *D->Item(Key);
             FString Info = FString::Printf(TEXT("%s   × %d    "),*Item.Label,S.Stock.FindRef(Key));
             Info += Cost(Item.Restore).Replace(TEXT("-"),TEXT("+"));
-            Action(V::UseItem,Key,NAME_None,Info);
+            Command(Act,Key,NAME_None,Info);
         }
     }
     void Work()
@@ -277,7 +290,7 @@ struct FPage
             if (D->IsDehydrated(S.Vitals.Water)) Line(TEXT("水分偏低，注意补充饮水。"),Rust);
             for (const FString& T : S.Promises) Line(T,Cyan,15);
             if (S.Power.bWarning) Link(E::Power,S.Power.bBlackout ? TEXT("黑暗会消耗理智，去复电    >") : TEXT("下一小时将停电，先调压    >"));
-            Action(V::Wait);
+            EachAction({V::Wait},[&](FName Act,V){ Command(Act); });
             Section(TEXT("本班记录    /    LATEST"));
             Log(4);
             break;
@@ -298,31 +311,31 @@ struct FPage
             break;
         case E::Rest:
         case E::Supplies:
-            if (PC->IsRoom())
+            if (!PC->IsRoom()) Deliveries();
+            EachAction({V::UseItem,V::Rest},[&](FName Act,V Verb)
             {
-                Section(TEXT("茶几    /    随身物资"));
-                Inventory();
-                if (Screen == E::Rest)
+                if (Verb==V::UseItem)
+                {
+                    if (PC->IsRoom()) Section(TEXT("茶几    /    随身物资"));
+                    Inventory(Act);
+                }
+                else if (Screen==E::Rest && Verb==V::Rest)
                 {
                     Section(TEXT("休息    /    一小时"));
                     Line(FString::Printf(TEXT("理智 +%d。休息期间照常消耗食水。"),D->RestSanity),Cyan);
                     if (S.Power.bBlackout)
                         Line(FString::Printf(TEXT("停电中，黑暗会额外消耗 %d 点理智。"),D->Power.DarkSanityCost),Rust,15);
-                    Action(V::Rest);
+                    Command(Act);
                 }
-            }
-            else
+            });
+            if (!PC->IsRoom() && S.bBagOpen)
             {
-                Deliveries();
-                Inventory();
-                if (S.bBagOpen)
-                {
-                    Link(E::Board,TEXT("去线索板比对纸联   >"));
-                    Link(E::Terminal,TEXT("去终端核验纸联   >"));
-                }
+                Link(E::Board,TEXT("去线索板比对纸联   >"));
+                Link(E::Terminal,TEXT("去终端核验纸联   >"));
             }
             break;
         case E::Terminal:
+        {
             if (!Person) break;
             if (!S.bBagOpen)
             {
@@ -330,29 +343,31 @@ struct FPage
                 else Link(E::Supplies,TEXT("先去补给架拆袋   >"));
             }
             if (!S.PendingConsult.IsEmpty()) Link(E::Clock,TEXT("去翻页钟等待回信   /   ") + S.PendingConsult);
-            Action(V::Verify,Id);
-            Action(V::Search,Id);
-            Action(V::Hypothesis,Id);
-            Link(E::Board,TEXT("整理证据   >   线索板"));
-            if (S.bRosterOpen)
+            const int32 Depth = S.Depth.FindRef(Id);
+            bool bResonance = false;
+            EachAction({V::Verify,V::Search,V::Hypothesis,V::Listen,V::Deepen,V::Original,V::Consult},
+                [&](FName Act,V Verb)
             {
-                Section(TEXT("RESONANCE    /    监听异常信号"));
-                int32 Depth = S.Depth.FindRef(Id);
-                if (!Depth) Action(V::Listen,Id);
-                else
+                const bool bInvestigation = Verb==V::Verify || Verb==V::Search || Verb==V::Hypothesis;
+                if (!bInvestigation && !bResonance)
                 {
-                    Line(TEXT("待查  /  ") + Person->Voice,Cyan);
-                    if (Depth < 2) Action(V::Deepen,Id);
-                    else
+                    bResonance = true;
+                    Link(E::Board,TEXT("整理证据   >   线索板"));
+                    if (S.bRosterOpen)
                     {
-                        Line(Person->Memory,Amber);
-                        Action(V::Original,Id);
+                        Section(TEXT("RESONANCE    /    监听异常信号"));
+                        if (Depth) Line(TEXT("待查  /  ") + Person->Voice,Cyan);
+                        if (Depth>=2) Line(Person->Memory,Amber);
                     }
-                    Action(V::Consult,Id);
+                    else Line(TEXT("收到班表后可开启共鸣。"),Muted,14);
                 }
-            }
-            else Line(TEXT("收到班表后可开启共鸣。"),Muted,14);
+                if (bInvestigation || (S.bRosterOpen &&
+                    ((Verb==V::Listen && !Depth) || (Verb==V::Deepen && Depth==1) ||
+                     (Verb==V::Original && Depth>=2) || (Verb==V::Consult && Depth>0))))
+                    Command(Act,Id);
+            });
             break;
+        }
         case E::Phone:
         case E::Printer:
             if (Screen == E::Printer)
@@ -366,7 +381,7 @@ struct FPage
                 Section(TEXT("指控材料    /    ") + Person->Label);
                 for (const auto& Pin : S.Pins) if (Pin.Person == Id) Line(D->Clue(Pin.Clue)->Label);
                 Link(E::Board,TEXT("返回线索板选择材料"));
-                Action(V::Report,Id);
+                EachAction({V::Report},[&](FName Act,V){ Command(Act,Id); });
                 Line(TEXT("本班次回执"),Muted,14);
                 for (const auto& Pair : S.Reports)
                     Line(D->Person(Pair.Key)->Label + (Pair.Value ? TEXT("    正确") : TEXT("    误报")),Pair.Value ? Cyan : Rust);

@@ -4,6 +4,12 @@
 #include "PresentationClip.generated.h"
 
 class APlayerController;
+class ACameraActor;
+class UAudioComponent;
+class UGameViewportClient;
+class USoundBase;
+class SWidget;
+struct FPresentationCueRow;
 
 UENUM(BlueprintType)
 enum class EPresentationEndReason : uint8
@@ -24,7 +30,7 @@ public:
     void Play(APlayerController* Controller, FName CueId, FName MatchId);
 
     // Release sounds, overlays, sequences and other resources immediately, even on cancellation.
-    UFUNCTION(BlueprintImplementableEvent, Category="Presentation")
+    UFUNCTION(BlueprintNativeEvent, Category="Presentation")
     void Stop(EPresentationEndReason Reason);
 
     UFUNCTION(BlueprintCallable, Category="Presentation")
@@ -33,4 +39,32 @@ public:
 private:
     friend class UPresentationDirector;
     FSimpleDelegate OnFinished;
+};
+
+// Per-playback resources only. Never edit the source actor or the controller's clock fade.
+UCLASS(Transient, NotBlueprintable)
+class URoomShotClip final : public UPresentationClip
+{
+    GENERATED_BODY()
+public:
+    bool Prepare(const FPresentationCueRow& Cue);
+    virtual void Play_Implementation(APlayerController* Controller, FName CueId, FName MatchId) override;
+    virtual void Stop_Implementation(EPresentationEndReason Reason) override;
+
+private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FBuiltInPresentationTest;
+#endif
+    TWeakObjectPtr<ACameraActor> Source;
+    FName AimZone;
+    TWeakObjectPtr<ACameraActor> Shot;
+    UPROPERTY() TObjectPtr<USoundBase> Sound;
+    TWeakObjectPtr<UAudioComponent> Audio;
+    TWeakObjectPtr<UGameViewportClient> Viewport;
+    TSharedPtr<SWidget> Flash;
+    float Fov = 0.f;
+    float Blend = 0.f;
+    float Duration = 0.f;
+    float Strength = 0.f;
+    bool bUseCamera = false;
 };

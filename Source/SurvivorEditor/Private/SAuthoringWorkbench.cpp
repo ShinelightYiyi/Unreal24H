@@ -137,6 +137,10 @@ void SAuthoringWorkbench::Title(int32 Column,const FString& Text)
 void SAuthoringWorkbench::Show(EWorkbenchPage Page)
 {
     C.Page = Page;
+    // The engine can restore the tab before level editor startup. Read the world on demand.
+    if (Page==EWorkbenchPage::Space || Page==EWorkbenchPage::Camera) C.RoomMap.Read();
+    if (Page>=EWorkbenchPage::Space && Page<=EWorkbenchPage::Cues)
+        C.Message(TEXT("房间排练使用当前房间草稿与已保存的玩法。独立窗口与正式存档隔离。"));
     bResetScroll = true;
 }
 
@@ -161,14 +165,15 @@ void SAuthoringWorkbench::Refresh()
     Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4,0,14,0)
         [ SNew(STextBlock).Text(Txt(bDirty ? TEXT("24H   /   草稿 *") : TEXT("24H   /   同步"))).ColorAndOpacity(Mint) ];
     const bool bCasePage=C.Page==EWorkbenchPage::Case;
-    if (bCasePage!=bWide)
+    const bool bRoomPage=C.Page>=EWorkbenchPage::Space && C.Page<=EWorkbenchPage::Cues;
+    if ((bCasePage || bRoomPage)!=bWide)
     {
-        bWide=bCasePage;
+        bWide=bCasePage || bRoomPage;
         Panels->SlotAt(0).SetSizeValue(bWide?.17f:.21f);
         Panels->SlotAt(1).SetSizeValue(bWide?.57f:.43f);
         Panels->SlotAt(2).SetSizeValue(bWide?.26f:.36f);
     }
-    const TCHAR* Pages[] = {TEXT("事件流程"),TEXT("内容库"),TEXT("案件关系"),TEXT("隔离试跑"),TEXT("检查与应用")};
+    const TCHAR* Pages[] = {TEXT("事件流程"),TEXT("内容库"),TEXT("案件关系"),TEXT("空间交互"),TEXT("镜头与灯光"),TEXT("演绎"),TEXT("隔离试跑"),TEXT("检查与应用")};
     for (int32 Index=0; Index<UE_ARRAY_COUNT(Pages); ++Index)
     {
         auto Page = static_cast<EWorkbenchPage>(Index);
@@ -184,7 +189,9 @@ void SAuthoringWorkbench::Refresh()
     }
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("撤销"),[this]{C.History(false);},false,C.Draft.CanUndo())];
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("重做"),[this]{C.History(true);},false,C.Draft.CanRedo())];
-    if (bCasePage)
+    if (bRoomPage)
+        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("排练房间草稿"),[this]{C.PreviewRoom(false);})];
+    else if (bCasePage)
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 纸边压痕"),[this]{
             if (C.ExampleEvidence()) { CaseCategory="Events"; bResetScroll=true; }
         })];
@@ -195,6 +202,9 @@ void SAuthoringWorkbench::Refresh()
     case EWorkbenchPage::Flow: RenderFlow(); break;
     case EWorkbenchPage::Library: RenderLibrary(); break;
     case EWorkbenchPage::Case: RenderCase(); break;
+    case EWorkbenchPage::Space: RenderSpace(); break;
+    case EWorkbenchPage::Camera: RenderCamera(); break;
+    case EWorkbenchPage::Cues: RenderCues(); break;
     case EWorkbenchPage::Simulate: RenderSimulation(); break;
     case EWorkbenchPage::Review: RenderReview(); break;
     }
@@ -203,6 +213,7 @@ void SAuthoringWorkbench::Refresh()
 void SAuthoringWorkbench::CopyControls(int32 Column, const FString& Caption, TFunction<void(FName)> OnCreate)
 {
     const FName Key=C.Page==EWorkbenchPage::Library ? C.TableId :
+        C.Page==EWorkbenchPage::Cues ? FName("Cues") :
         C.Page==EWorkbenchPage::Case ? FName("CaseClue") : FName(Column==0 ? "Events" : "Options");
     Add(Column,SNew(SEditableTextBox).Text(Txt(PendingIds.FindRef(Key))).HintText(Txt(TEXT("输入新 ID")))
         .OnTextChanged_Lambda([this,Key](const FText& T){PendingIds.Add(Key,T.ToString());}));

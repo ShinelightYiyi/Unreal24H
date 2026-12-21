@@ -11,7 +11,7 @@ public class SurvivorEditor : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "EmptyProject"));
         PrivateDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "EmptyProject", "UnrealEd", "ToolMenus",
-            "Slate", "SlateCore", "InputCore", "Json", "JsonUtilities", "UMG", "Projects"
+            "Slate", "SlateCore", "InputCore", "Json", "JsonUtilities", "UMG", "Projects", "PropertyEditor"
         });
     }
 }

@@ -1582,8 +1582,361 @@
 			}
 		}
 	},
-	"revision": "4cdac5eb2af34d1f11adb5f270bd8e2b",
-	"formatVersion": 1,
+	"room":
+	{
+		"Hotspots": [
+			{
+				"ActorId": "RoomHotspot_0",
+				"FromZone": "Hall",
+				"TargetZone": "Desk",
+				"Station": "Desk",
+				"Prompt": "靠近工作桌   /   调查、核验与举报",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_1",
+				"FromZone": "Hall",
+				"TargetZone": "Desk",
+				"Station": "Desk",
+				"Prompt": "靠近工作桌   /   调查、核验与举报",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_2",
+				"FromZone": "Hall",
+				"TargetZone": "Door",
+				"Station": "Desk",
+				"Prompt": "前往门口   /   检查门缝和包裹",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_3",
+				"FromZone": "Hall",
+				"TargetZone": "Power",
+				"Station": "Desk",
+				"Prompt": "查看配电箱   /   三路电压",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_4",
+				"FromZone": "Hall",
+				"TargetZone": "Sofa",
+				"Station": "Desk",
+				"Prompt": "前往沙发   /   休息与补给",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_5",
+				"FromZone": "Hall",
+				"TargetZone": "Sofa",
+				"Station": "Desk",
+				"Prompt": "前往休息区   /   沙发与茶几",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_6",
+				"FromZone": "Door",
+				"TargetZone": "None",
+				"Station": "Door",
+				"Prompt": "检查门口   /   查看门缝与领取补给",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_7",
+				"FromZone": "Power",
+				"TargetZone": "None",
+				"Station": "Power",
+				"Prompt": "操作电箱   /   点击后选线调压",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_8",
+				"FromZone": "Sofa",
+				"TargetZone": "None",
+				"Station": "Rest",
+				"Prompt": "坐到沙发上   /   休息一小时",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_9",
+				"FromZone": "Sofa",
+				"TargetZone": "None",
+				"Station": "Supplies",
+				"Prompt": "检查茶几   /   进食与饮水",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_10",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Board",
+				"Prompt": "线索板   /   匹配人物与材料",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_11",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Terminal",
+				"Prompt": "电脑终端   /   核验、搜查与共鸣",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_12",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Clock",
+				"Prompt": "翻页钟   /   等待一小时",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_13",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Printer",
+				"Prompt": "打印机   /   查看纸质材料",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_14",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Phone",
+				"Prompt": "电话   /   复核材料与举报",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			},
+			{
+				"ActorId": "RoomHotspot_15",
+				"FromZone": "Desk",
+				"TargetZone": "None",
+				"Station": "Notebook",
+				"Prompt": "笔记本   /   查阅记录和待办",
+				"bEnabled": true,
+				"InputKey": "LeftMouseButton"
+			}
+		],
+		"Panels": [
+			{
+				"Station": "Clock",
+				"Shortcut": 1,
+				"Actions": [
+					"Wait"
+				]
+			},
+			{
+				"Station": "Terminal",
+				"Shortcut": 2,
+				"Actions": [
+					"Verify",
+					"Search",
+					"Test",
+					"Hear",
+					"Deep",
+					"Fetch",
+					"Request"
+				]
+			},
+			{
+				"Station": "Board",
+				"Shortcut": 3,
+				"Actions": [
+					"Pin"
+				]
+			},
+			{
+				"Station": "Phone",
+				"Shortcut": 4,
+				"Actions": [
+					"Report"
+				]
+			},
+			{
+				"Station": "Printer",
+				"Shortcut": 5,
+				"Actions": []
+			},
+			{
+				"Station": "Supplies",
+				"Shortcut": 6,
+				"Actions": [
+					"Use"
+				]
+			},
+			{
+				"Station": "Notebook",
+				"Shortcut": 7,
+				"Actions": []
+			},
+			{
+				"Station": "Power",
+				"Shortcut": 8,
+				"Actions": [
+					"AdjustVoltage"
+				]
+			},
+			{
+				"Station": "Door",
+				"Shortcut": 0,
+				"Actions": [
+					"OpenBag",
+					"Collect"
+				]
+			},
+			{
+				"Station": "Rest",
+				"Shortcut": 0,
+				"Actions": [
+					"Use",
+					"Rest"
+				]
+			}
+		],
+		"EventStations":
+		{
+			"EVT_PRINT_03": "Printer"
+		},
+		"Transitions": [
+			{
+				"CameraId": "Hall",
+				"ReturnView": "None",
+				"FieldOfView": 0,
+				"BlendSeconds": 0.23999999463558197,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0.0099999997764825821,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "HallDesk",
+				"ReturnView": "None",
+				"FieldOfView": 0,
+				"BlendSeconds": 0.23999999463558197,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0.0099999997764825821,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "HallSofa",
+				"ReturnView": "None",
+				"FieldOfView": 0,
+				"BlendSeconds": 0.23999999463558197,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0.0099999997764825821,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "Desk",
+				"ReturnView": "HallDesk",
+				"FieldOfView": 0,
+				"BlendSeconds": 0,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "Door",
+				"ReturnView": "Hall",
+				"FieldOfView": 0,
+				"BlendSeconds": 0,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "Sofa",
+				"ReturnView": "HallSofa",
+				"FieldOfView": 0,
+				"BlendSeconds": 0,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0,
+				"bSmooth": true
+			},
+			{
+				"CameraId": "Power",
+				"ReturnView": "Hall",
+				"FieldOfView": 0,
+				"BlendSeconds": 0,
+				"FadeSeconds": 0.15999999642372131,
+				"FadeOpacity": 0.85000002384185791,
+				"HoldSeconds": 0,
+				"bSmooth": true
+			}
+		],
+		"FadeOut": 0.15999999642372131,
+		"BlackHold": 0.25999999046325684,
+		"FadeIn": 0.34999999403953552,
+		"Lighting":
+		{
+			"MainScale": 1,
+			"EmergencyScale": 1,
+			"AlarmBase": 55,
+			"AlarmAmplitude": 42,
+			"AlarmSpeed": 4.5,
+			"AlarmColor":
+			{
+				"R": 1,
+				"G": 0.035000000149011612,
+				"B": 0.012000000104308128,
+				"A": 1
+			},
+			"HoverColor":
+			{
+				"R": 1,
+				"G": 0.50999999046325684,
+				"B": 0.11999999731779099,
+				"A": 1
+			},
+			"MarkerSize": 6
+		},
+		"BreadItem": "Bread",
+		"WaterItem": "Bottle",
+		"Cues":
+		{
+			"PrinterInspection":
+			{
+				"bEnabled": true,
+				"Hook": "StationOpened",
+				"MatchId": "Printer",
+				"RequiredEvent": "EVT_PRINT_03",
+				"bBuiltIn": true,
+				"Clip": "None",
+				"CameraId": "Desk",
+				"bAimAtStation": true,
+				"FieldOfView": 52,
+				"BlendSeconds": 0.11999999731779099,
+				"HoldSeconds": 0.31999999284744263,
+				"FlashStrength": 0.11999999731779099,
+				"Sound": "None",
+				"Order": 0,
+				"bOncePerRun": true,
+				"bSkippable": true,
+				"DelaySeconds": 0,
+				"TimeoutSeconds": 2
+			}
+		}
+	},
+	"revision": "20dcd02e8c0779b06b8e9464a80dd7ad",
+	"formatVersion": 2,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
 	"rulesVersion": 3,

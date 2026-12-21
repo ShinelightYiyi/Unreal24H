@@ -60,9 +60,9 @@
 ## 改表现
 
 - [密室白盒](../Content/Survivor/Maps/L_RoomBlockout.umap)内的墙体、家具、灯光、相机和点击范围可分别在关卡里改。移动相机时保留 `OfficeZone.*` 标签。`Hall`、`HallDesk`、`HallSofa` 共用一个位置、朝向不同。`Desk`（另有 `OfficeSeat` 标签）、`Door`、`Sofa`、`Power` 是近景。
-- 移动家具后一起调整对应的 `RoomHotspot` 盒子。`FromZone` 指定在哪个位置能点。远景填 `Hall` 和目标 `TargetZone`，近景填所在区域与 `Station` 并清空 `TargetZone`。`Prompt` 是悬停提示。装饰几何体不要阻挡 `Visibility` 射线。
+- 移动家具后一起调整对应的 `RoomHotspot` 盒子。保留 Actor 名，装饰几何体不要阻挡 `Visibility` 射线。绑定、提示、数字键、行动、灯光倍率与待办位置在[工作台 → 空间交互](AuthoringManual.md#空间交互)配置，白盒使用 `DA_RoomProfile` 的设置。
 - 需要停电熄灭的灯光 Actor 加 `OfficeMains`。替换物件保留 `RoomState` 与用途标签，如 `RoomClock`、`RoomParcel`、`RoomReward`、`RoomL1`。对照 [RoomStage](../Source/EmptyProject/View/RoomStage.cpp) 查看状态绑定。
-- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 的 `Office` 分类可换 `HourCue` 报时音、`Settings` 配置和 `CameraStyle` 整点黑场。连续转头和靠近参数只影响旧地图。一次性片段参照[可配置演绎](DevelopmentFramework.md#可配置演绎)。
+- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 可换 `HourCue` 报时音和 `Settings`。白盒的视野角、转场、整点黑场在[镜头与灯光](AuthoringManual.md#镜头与灯光)配置。出现《第三联》待办后首次打开打印机会播放短镜头，空格可跳过，详见[演绎](AuthoringManual.md#演绎)。原办公室保留 `CameraStyle`。
 - 当前界面由 C++ 绘制。要自行排版，新建以 `UserWidget` 为父类的 Widget 蓝图，填入 `BP_OfficeMode.InterfaceClass`。用 `Get Owning Player` 转为 `OfficeController`，绑定 `OnDisplay`，构建时主动读一次 `Session.GetSnapshot`。用 `GetSettings` 取表，用 `Session.MakeRequest` 生成带局 ID 与版本号的请求，按钮调用 `Submit` 和 `Confirm`。具体字段见 [MVC 文档](DevelopmentFramework.md#从一次点击到下一整点)。
 
 ## 调试、存档与复查
@@ -75,6 +75,6 @@
 .\Tools\Test-Prototype.ps1
 ```
 
-脚本构建 Editor 并分两个离屏进程运行 15 项测试。可用 `-Scene Room` 单跑密室，`-Scene Office` 跑模型、演绎与原办公室，`-SkipBuild` 复用已编译版本。结果见 `Saved/Logs/RoomPlay.log` 和 `OfficePlay.log`，实机截图在 `Saved/Screenshots`。
+脚本构建 Editor 并分两个离屏进程运行 18 项测试。可用 `-Scene Room` 单跑密室，`-Scene Office` 跑模型、演绎与原办公室，`-SkipBuild` 复用已编译版本。结果见 `Saved/Logs/RoomPlay.log` 和 `OfficePlay.log`，实机截图在 `Saved/Screenshots`。
 
 **范围**　快玩终点取 `EndHour`，生存模式固定到 24:00。三种记忆开放对比。目前用白盒场景和操作面板验证节奏。完整抢答赛、正式美术、特殊故障和应急道具、后半天剧情、正式局间解锁及结局仍待制作。

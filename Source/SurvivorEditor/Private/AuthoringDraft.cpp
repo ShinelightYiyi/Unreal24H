@@ -40,7 +40,7 @@ T* Detached(T* Asset)
     return Copy;
 }
 
-static TStrongObjectPtr<UShiftSettings> Clone(UShiftSettings* Source)
+static TStrongObjectPtr<UShiftSettings> CloneRules(UShiftSettings* Source)
 {
     TStrongObjectPtr<UShiftSettings> Copy(Detached(Source));
     for (const FTableBinding& Binding : Tables)
@@ -48,17 +48,63 @@ static TStrongObjectPtr<UShiftSettings> Clone(UShiftSettings* Source)
     return Copy;
 }
 
-static bool IsSetting(const FProperty* Property)
+static bool EditableValue(const UStruct* Type, const FProperty* Property)
 {
-    // DA table references always point at the existing assets, never at the draft.
-    return Property->HasAnyPropertyFlags(CPF_Edit) && !Property->IsA<FObjectPropertyBase>();
+    // Preserve the fixed table bindings. Room fields include soft asset references.
+    return Property->HasAnyPropertyFlags(CPF_Edit) &&
+        (Type != UShiftSettings::StaticClass() || !Property->IsA<FObjectPropertyBase>());
 }
 
-static FString ValueText(const FProperty* Property, const void* Data)
+static FString ValueText(const FProperty* Property, const void* Value)
 {
     FString Text;
-    Property->ExportTextItem_Direct(Text, Property->ContainerPtrToValuePtr<void>(Data), nullptr, nullptr, PPF_None);
+    Property->ExportTextItem_Direct(Text, Value, nullptr, nullptr, PPF_None);
     return Text;
+}
+
+// Report only the changed subfield of a transition, hotspot or cue. Showing an
+// entire reflected map for each slider edit makes the save review unreadable.
+static void DescribeRoomChange(const FProperty* P, const void* A, const void* B, const FString& Path, TArray<FString>& Lines)
+{
+    if (!A || !B)
+    {
+        Lines.Add(FString(A ? TEXT("删除 ") : TEXT("新增 ")) + Path + TEXT("  ") + ValueText(P, A ? A : B));
+        return;
+    }
+    if (P->Identical(A,B)) return;
+    const int32 Start = Lines.Num();
+    if (const auto* Array = CastField<FArrayProperty>(P))
+    {
+        FScriptArrayHelper Old(Array,A), New(Array,B);
+        for (int32 I = 0; I < FMath::Max(Old.Num(),New.Num()); ++I)
+            DescribeRoomChange(Array->Inner, Old.IsValidIndex(I) ? Old.GetRawPtr(I) : nullptr,
+                New.IsValidIndex(I) ? New.GetRawPtr(I) : nullptr, Path + FString::Printf(TEXT("[%d]"),I), Lines);
+    }
+    else if (const auto* Map = CastField<FMapProperty>(P))
+    {
+        FScriptMapHelper Old(Map,A), New(Map,B);
+        for (auto It = Old.CreateIterator(); It; ++It)
+        {
+            const auto* Key = Old.GetKeyPtr(It);
+            DescribeRoomChange(Map->ValueProp, Old.GetValuePtr(It), New.FindValueFromHash(Key),
+                Path + TEXT("/") + ValueText(Map->KeyProp,Key), Lines);
+        }
+        for (auto It = New.CreateIterator(); It; ++It)
+        {
+            const auto* Key = New.GetKeyPtr(It);
+            if (!Old.FindValueFromHash(Key))
+                DescribeRoomChange(Map->ValueProp, nullptr, New.GetValuePtr(It),
+                    Path + TEXT("/") + ValueText(Map->KeyProp,Key), Lines);
+        }
+    }
+    else if (const auto* Struct = CastField<FStructProperty>(P))
+    {
+        for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
+            DescribeRoomChange(*It, It->ContainerPtrToValuePtr<void>(A), It->ContainerPtrToValuePtr<void>(B),
+                Path + TEXT(".") + It->GetName(), Lines);
+    }
+    if (Lines.Num()==Start)
+        Lines.Add(Path + TEXT("  ") + ValueText(P,A) + TEXT(" → ") + ValueText(P,B));
 }
 
 static bool FieldsDiffer(const UStruct* Type, const void* Before, const void* After, const FString& Path, TArray<FString>* Lines)
@@ -66,11 +112,14 @@ static bool FieldsDiffer(const UStruct* Type, const void* Before, const void* Af
     bool bChanged = false;
     for (TFieldIterator<FProperty> It(Type, EFieldIterationFlags::None); It; ++It)
     {
-        if (Type == UShiftSettings::StaticClass() && !IsSetting(*It)) continue;
+        if (Type->IsA<UClass>() && !EditableValue(Type,*It)) continue;
         if (It->Identical_InContainer(Before, After)) continue;
         if (!Lines) return true;
-        Lines->Add(FString::Printf(TEXT("%s.%s  %s → %s"), *Path, *It->GetName(),
-            *ValueText(*It, Before), *ValueText(*It, After)));
+        const FString Field = Path + TEXT(".") + It->GetName();
+        const void* A = It->ContainerPtrToValuePtr<void>(Before);
+        const void* B = It->ContainerPtrToValuePtr<void>(After);
+        if (Type == URoomProfile::StaticClass()) DescribeRoomChange(*It,A,B,Field,*Lines);
+        else Lines->Add(Field + TEXT("  ") + ValueText(*It,A) + TEXT(" → ") + ValueText(*It,B));
         bChanged = true;
     }
     return bChanged;
@@ -115,12 +164,12 @@ static bool TableDiffers(const UDataTable* Before, const UDataTable* After, cons
     return bChanged;
 }
 
-static bool Differs(const UShiftSettings* A, const UShiftSettings* B, TArray<FString>* Lines = nullptr)
+static bool AssetDiffers(const UObject* A, const UObject* B)
 {
-    bool bChanged = FieldsDiffer(UShiftSettings::StaticClass(), A, B, TEXT("配置"), Lines);
-    for (const FTableBinding& Binding : Tables)
-        bChanged |= TableDiffers(A->*Binding.Table, B->*Binding.Table, Binding.Label, Lines);
-    return bChanged;
+    if (auto* Table = Cast<UDataTable>(A))
+        return TableDiffers(Table, CastChecked<UDataTable>(B), TEXT(""), nullptr);
+    const auto* Type = A->IsA<URoomProfile>() ? URoomProfile::StaticClass() : UShiftSettings::StaticClass();
+    return FieldsDiffer(Type,A,B,FString(),nullptr);
 }
 
 static FString FileFor(const UObject* Asset)
@@ -128,13 +177,6 @@ static FString FileFor(const UObject* Asset)
     FString Filename;
     FPackageName::TryConvertLongPackageNameToFilename(Asset->GetPackage()->GetName(), Filename, FPackageName::GetAssetPackageExtension());
     return Filename;
-}
-
-static TArray<UObject*> Assets(UShiftSettings* Settings)
-{
-    TArray<UObject*> Result { Settings };
-    for (const FTableBinding& Binding : Tables) Result.Add((Settings->*Binding.Table).Get());
-    return Result;
 }
 
 // Inspect a fresh package under /Temp (Saved) without unloading or replacing a live editor object.
@@ -151,16 +193,12 @@ static bool MatchesDisk(UObject* Asset, const FString& File)
     bool bMatches = false;
     if (Readback && Readback->GetClass() == Asset->GetClass())
     {
+        bMatches = !AssetDiffers(Asset,Readback);
         if (auto* Settings = Cast<UShiftSettings>(Asset))
         {
             auto* Persisted = CastChecked<UShiftSettings>(Readback);
-            bMatches = !FieldsDiffer(UShiftSettings::StaticClass(), Settings, Persisted, FString(), nullptr);
             for (const FTableBinding& Binding : Tables)
                 bMatches &= Settings->*Binding.Table == Persisted->*Binding.Table;
-        }
-        else
-        {
-            bMatches = !TableDiffers(CastChecked<UDataTable>(Asset), CastChecked<UDataTable>(Readback), TEXT(""), nullptr);
         }
         Readback->ClearFlags(RF_Standalone);
     }
@@ -197,18 +235,54 @@ static void Update(UObject* Target, const UObject* From)
     }
     Target->Modify();
     Target->PreEditChange(static_cast<FProperty*>(nullptr));
-    for (TFieldIterator<FProperty> It(UShiftSettings::StaticClass(), EFieldIterationFlags::None); It; ++It)
-        if (IsSetting(*It) && !It->Identical_InContainer(Target, From)) It->CopyCompleteValue_InContainer(Target, From);
+    const auto* Type = Target->IsA<URoomProfile>() ? URoomProfile::StaticClass() : UShiftSettings::StaticClass();
+    for (TFieldIterator<FProperty> It(Type, EFieldIterationFlags::None); It; ++It)
+        if (EditableValue(Type,*It) && !It->Identical_InContainer(Target, From)) It->CopyCompleteValue_InContainer(Target, From);
     Target->PostEditChange();
 }
 }
 
 using namespace SurvivorAuthoring;
 
-bool FAuthoringDraft::Load(UShiftSettings* Source, FString& Error)
+FAuthoringDraft::FRevision FAuthoringDraft::FRevision::Clone() const
+{
+    FRevision Copy;
+    Copy.Rules = CloneRules(Rules.Get());
+    if (Profile.IsValid()) Copy.Profile.Reset(Detached(Profile.Get()));
+    return Copy;
+}
+
+TArray<UObject*> FAuthoringDraft::FRevision::Assets() const
+{
+    TArray<UObject*> Result { Rules.Get() };
+    if (Profile.IsValid()) Result.Add(Profile.Get());
+    for (const FTableBinding& Binding : Tables) Result.Add((Rules.Get()->*Binding.Table).Get());
+    return Result;
+}
+
+bool FAuthoringDraft::FRevision::Differs(const FRevision& Other, TArray<FString>* Lines) const
+{
+    bool bChanged = false;
+    const auto* A = Rules.Get();
+    const auto* B = Other.Rules.Get();
+    if (A != B)
+    {
+        bChanged = FieldsDiffer(UShiftSettings::StaticClass(), A, B, TEXT("配置"), Lines);
+        for (const FTableBinding& Binding : Tables)
+            bChanged |= TableDiffers(A->*Binding.Table, B->*Binding.Table, Binding.Label, Lines);
+    }
+    if (Profile.Get() != Other.Profile.Get())
+    {
+        if (!Profile.IsValid() || !Other.Profile.IsValid()) return true;
+        bChanged |= FieldsDiffer(URoomProfile::StaticClass(),Profile.Get(),Other.Profile.Get(),TEXT("房间"),Lines);
+    }
+    return bChanged;
+}
+
+bool FAuthoringDraft::Load(UShiftSettings* Source, FString& Error, URoomProfile* Profile)
 {
     Error.Reset();
-    if (bApplying || !IsValid(Source))
+    if (bApplying || !IsValid(Source) || (Profile && !IsValid(Profile)))
     {
         Error = TEXT("无法加载配置，请检查配置资产。");
         return false;
@@ -222,13 +296,14 @@ bool FAuthoringDraft::Load(UShiftSettings* Source, FString& Error)
             return false;
         }
     }
-    Original.Reset(Source);
-    Baseline = Clone(Source);
-    Current = Clone(Source);
+    Original.Rules.Reset(Source);
+    Original.Profile.Reset(Profile);
+    Baseline = Original.Clone();
+    Current = Original.Clone();
     Past.Reset();
     Future.Reset();
     SourceFiles.Reset();
-    for (UObject* Asset : Assets(Source))
+    for (UObject* Asset : Original.Assets())
     {
         const FString File = FileFor(Asset);
         if (!File.IsEmpty() && IFileManager::Get().FileExists(*File))
@@ -240,13 +315,28 @@ bool FAuthoringDraft::Load(UShiftSettings* Source, FString& Error)
 bool FAuthoringDraft::Edit(TFunctionRef<void(UShiftSettings&)> Change)
 {
     if (!Get() || bApplying) return false;
-    FRevision Next = Clone(Get());
-    const TArray<UObject*> Bindings = Assets(Next.Get());
-    Change(*Next.Get());
-    if (Assets(Next.Get()) != Bindings) return false;
+    FRevision Next = Current;
+    Next.Rules = CloneRules(Get());
+    const TArray<UObject*> Bindings = Next.Assets();
+    Change(*Next.Rules.Get());
+    if (Next.Assets() != Bindings) return false;
     for (const FTableBinding& Binding : Tables)
-        if ((Next.Get()->*Binding.Table)->GetRowStruct() != Binding.RowType()) return false;
-    if (!Differs(Get(), Next.Get())) return false;
+        if ((Next.Rules.Get()->*Binding.Table)->GetRowStruct() != Binding.RowType()) return false;
+    return Commit(MoveTemp(Next));
+}
+
+bool FAuthoringDraft::EditRoom(TFunctionRef<void(URoomProfile&)> Change)
+{
+    if (!Room() || bApplying) return false;
+    FRevision Next = Current;
+    Next.Profile.Reset(Detached(Room()));
+    Change(*Next.Profile.Get());
+    return Commit(MoveTemp(Next));
+}
+
+bool FAuthoringDraft::Commit(FRevision&& Next)
+{
+    if (!Current.Differs(Next)) return false;
     if (Past.Num() >= 48) Past.RemoveAt(0);
     Past.Add(MoveTemp(Current));
     Current = MoveTemp(Next);
@@ -272,7 +362,7 @@ bool FAuthoringDraft::Redo()
 
 bool FAuthoringDraft::IsDirty() const
 {
-    return Get() && Differs(Baseline.Get(), Get());
+    return Get() && Baseline.Differs(Current);
 }
 
 TArray<FString> FAuthoringDraft::Validate() const
@@ -286,20 +376,21 @@ TArray<FString> FAuthoringDraft::Validate() const
     }
     auto Errors=Get()->CheckRules();
     Errors.Append(AuthoringCase::Build(*Get()).Errors);
+    if (Room()) Errors.Append(Room()->Check(*Get()));
     return Errors;
 }
 
 TArray<FString> FAuthoringDraft::Diff() const
 {
     TArray<FString> Lines;
-    if (Get()) Differs(Baseline.Get(), Get(), &Lines);
+    if (Get()) Baseline.Differs(Current, &Lines);
     return Lines;
 }
 
 bool FAuthoringDraft::Apply(FString& Error)
 {
     Error.Reset();
-    if (bApplying || !IsValid(Original.Get()) || (GEditor && GEditor->PlayWorld))
+    if (bApplying || !IsValid(Original.Rules.Get()) || (Room() && !IsValid(Original.Profile.Get())) || (GEditor && GEditor->PlayWorld))
     {
         Error = TEXT("请先结束试玩，确认配置已加载且未在保存中。");
         return false;
@@ -312,16 +403,16 @@ bool FAuthoringDraft::Apply(FString& Error)
         return false;
     }
     if (!IsDirty()) return true;
-    if (Differs(Baseline.Get(), Original.Get()))
+    if (Baseline.Differs(Original))
     {
         Error = TEXT("正式配置已被其他操作修改。请先处理外部更改，再重新加载。");
         return false;
     }
 
     IFileManager& Files = IFileManager::Get();
-    const TArray<UObject*> Live = Assets(Original.Get());
-    const TArray<UObject*> Before = Assets(Baseline.Get());
-    const TArray<UObject*> After = Assets(Get());
+    const TArray<UObject*> Live = Original.Assets();
+    const TArray<UObject*> Before = Baseline.Assets();
+    const TArray<UObject*> After = Current.Assets();
     TArray<int32> Changed;
     auto UnchangedOnDisk = [&](UObject* Asset)
     {
@@ -338,10 +429,7 @@ bool FAuthoringDraft::Apply(FString& Error)
                 *GetNameSafe(Asset));
             return false;
         }
-        const bool bChanged = Index == 0
-            ? FieldsDiffer(UShiftSettings::StaticClass(), Before[Index], After[Index], FString(), nullptr)
-            : TableDiffers(CastChecked<UDataTable>(Before[Index]), CastChecked<UDataTable>(After[Index]), TEXT(""), nullptr);
-        if (!bChanged) continue;
+        if (!AssetDiffers(Before[Index],After[Index])) continue;
         if (Files.IsReadOnly(*FileFor(Asset)) || !MatchesDisk(Asset, FileFor(Asset)))
         {
             Error = Asset->GetName() + TEXT(" 文件只读，或编辑器与磁盘内容不一致。请确认后重试。");
@@ -416,13 +504,13 @@ bool FAuthoringDraft::Apply(FString& Error)
             return Rollback();
         }
     }
-    if (Differs(Get(), Original.Get()))
+    if (Current.Differs(Original))
     {
         Error = TEXT("保存后的内容与草稿不一致，已中止。");
         return Rollback();
     }
     Cleanup();
     SourceFiles.Append(MoveTemp(NewFiles));
-    Baseline = Clone(Original.Get());
+    Baseline = Original.Clone();
     return true;
 }

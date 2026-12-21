@@ -25,6 +25,7 @@ bool FAuthoringDraftTest::RunTest(const FString&)
         Draft.Get()->Items != Source->Items && Draft.Get()->Characters != Source->Characters &&
         Draft.Get()->Clues != Source->Clues);
     TestFalse(TEXT("No-op creates no history"), Draft.Edit([](UShiftSettings&) {}));
+    TestTrue(TEXT("Rules-only use keeps the room optional"), !Draft.Room() && !Draft.EditRoom([](URoomProfile&) {}));
     TestFalse(TEXT("Cannot rebind a live table"), Draft.Edit([&](UShiftSettings& D){ D.Items = Source->Items; }));
     TestFalse(TEXT("No undo yet"), Draft.CanUndo());
     Draft.Edit([](UShiftSettings& D)
@@ -40,6 +41,21 @@ bool FAuthoringDraftTest::RunTest(const FString&)
     Draft.Edit([](UShiftSettings& D){ D.Events->RemoveRow("EVT_PRINT_03"); });
     TestTrue(TEXT("Delete tracked and redo branch discarded"), Draft.IsDirty() && !Draft.CanRedo());
     TestTrue(TEXT("Undo restores row"), Draft.Undo() && Draft.Get()->Event("EVT_PRINT_03") && !Draft.IsDirty());
+    auto* Room = URoomProfile::LoadDefault();
+    if (!TestNotNull(TEXT("Default room"),Room) || !TestTrue(TEXT("Load paired draft"),Draft.Load(Source,Error,Room)) ||
+        !TestTrue(TEXT("Detached room"),Draft.Room() && Draft.Room()!=Room)) return false;
+    TestFalse(TEXT("Room no-op creates no history"),Draft.EditRoom([](URoomProfile&) {}));
+    const float Fade = Room->FadeOut;
+    const int32 Seed = Source->Seed;
+    Draft.EditRoom([](URoomProfile& R){ R.FadeOut = -1.f; });
+    TestTrue(TEXT("Room validity blocks the whole draft"),!Draft.Validate().IsEmpty() && Room->FadeOut==Fade);
+    Draft.Edit([](UShiftSettings& D){ D.Seed = D.Seed == 0 ? 1 : 0; });
+    TestTrue(TEXT("Undo gameplay leaves the room edit"),Draft.Undo() && Draft.Get()->Seed==Seed && Draft.Room()->FadeOut==-1.f);
+    TestTrue(TEXT("Undo room returns to the starting pair"),Draft.Undo() && !Draft.IsDirty() && Draft.Room()->FadeOut==Fade);
+    TestTrue(TEXT("Redo interleaved revisions"),Draft.Redo() && Draft.Redo() &&
+        Draft.Get()->Seed!=Seed && Draft.Room()->FadeOut==-1.f);
+    if (!TestTrue(TEXT("Reload without room clears its history"),Draft.Load(Source,Error) && !Draft.Room() &&
+        !Draft.IsDirty() && !Draft.CanUndo())) return false;
     return true;
 }
 
@@ -49,7 +65,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAuthoringSaveTest, "Survivor.Authoring.Isolate
 bool FAuthoringSaveTest::RunTest(const FString&)
 {
     auto* Source = LoadObject<UShiftSettings>(nullptr, TEXT("/Game/Survivor/Data/DA_GameSettings.DA_GameSettings"));
+    auto* RoomSource = URoomProfile::LoadDefault();
     if (!TestNotNull(TEXT("Demo settings"), Source) || !TestTrue(TEXT("Valid demo"), Source->CheckRules().IsEmpty()) ||
+        !TestNotNull(TEXT("Demo room"), RoomSource) ||
+        !TestTrue(TEXT("Demo hotspot and cue"), !RoomSource->Hotspots.IsEmpty() && !RoomSource->Cues.IsEmpty()) ||
         !TestNotNull(TEXT("Default event"), Source->Event("EVT_PRINT_03")) ||
         !TestNotNull(TEXT("Default option"), Source->Choice("TakeSheet"))) return false;
 
@@ -93,10 +112,17 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         if (!TestTrue(TEXT("Persist temporary table"), Save(Ref->Get()))) return false;
     }
     if (!TestTrue(TEXT("Persist temporary DA"), Save(Live))) return false;
+    URoomProfile* LiveRoom = Copy(RoomSource);
+    if (!TestTrue(TEXT("Persist temporary room"),Save(LiveRoom))) return false;
 
     FAuthoringDraft Draft;
     FString Error;
-    if (!TestTrue(TEXT("Read temporary copies"), Draft.Load(Live, Error))) return false;
+    if (!TestTrue(TEXT("Read temporary copies"), Draft.Load(Live, Error, LiveRoom))) return false;
+    const FName Cue = LiveRoom->Cues.CreateConstIterator().Key();
+    const bool bInitiallySkippable = LiveRoom->Cues.FindChecked(Cue).bSkippable;
+    const float InitialFade = LiveRoom->FadeOut;
+    const float NewFade = InitialFade==.15f ? .2f : .15f;
+    const FString OldPrompt = LiveRoom->Hotspots[0].Prompt;
     const int32 InitialSeed = Live->Seed;
     const int32 InitialHour = Live->Choice("TakeSheet")->FollowHour;
     const int32 NewHour = InitialHour == 5 ? 6 : 5;
@@ -114,6 +140,16 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         D.Events->FindRow<FDeskEventRow>("EVT_PRINT_03", TEXT("Test"))->Title += TEXT("测试");
         D.Options->FindRow<FDeskChoiceRow>("TakeSheet", TEXT("Test"))->FollowHour = NewHour;
     });
+    Draft.EditRoom([&](URoomProfile& R)
+    {
+        R.FadeOut = NewFade;
+        R.Hotspots[0].Prompt += TEXT("测试");
+        R.Cues.FindChecked(Cue).bSkippable = !bInitiallySkippable;
+    });
+    const auto Changes = Draft.Diff();
+    TestTrue(TEXT("Diff pinpoints room fields in arrays and maps"),
+        Changes.ContainsByPredicate([](const FString& Line){return Line.Contains(TEXT("Hotspots[0].Prompt"));}) &&
+        Changes.ContainsByPredicate([&](const FString& Line){return Line.Contains(Cue.ToString()+TEXT(".bSkippable"));}));
     Draft.Edit([](UShiftSettings& D){ D.EndHour = 0; });
     TestFalse(TEXT("Invalid draft rejected"), Draft.Apply(Error));
     Draft.Undo();
@@ -123,13 +159,16 @@ bool FAuthoringSaveTest::RunTest(const FString&)
     Live->Seed++;
     TestFalse(TEXT("External in-memory change rejected"), Draft.Apply(Error));
     Live->Seed = InitialSeed;
+    LiveRoom->FadeOut = NewFade;
+    TestFalse(TEXT("External room edit blocks a mixed save"),Draft.Apply(Error));
+    LiveRoom->FadeOut = InitialFade;
 
-    // Simulate an editor changing the next table while the first package is being saved.
+    // Simulate an editor changing a later table after both settings packages have been saved.
     bool bForcedConflict = false;
     const auto Handle = UPackage::PackageSavedWithContextEvent.AddLambda(
         [&](const FString&, UPackage* Package, FObjectPostSaveContext)
         {
-            if (Package == Live->GetPackage())
+            if (Package == LiveRoom->GetPackage())
             {
                 bForcedConflict = true;
                 OriginalTable->GetPackage()->SetDirtyFlag(true);
@@ -137,9 +176,12 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         });
     const bool bApplied = Draft.Apply(Error);
     UPackage::PackageSavedWithContextEvent.Remove(Handle);
-    TestTrue(TEXT("First package was saved before the conflict"), bForcedConflict);
+    TestTrue(TEXT("Room package was saved before the conflict"), bForcedConflict);
     TestFalse(TEXT("Partial save rejected"), bApplied);
     TestTrue(TEXT("Rolled back memory, kept draft"), Live->Seed == InitialSeed && !Live->Item("IsolatedItem") && Draft.IsDirty());
+    TestTrue(TEXT("Room rollback preserved live values and pending edits"),
+        LiveRoom->FadeOut==InitialFade && LiveRoom->Hotspots[0].Prompt==OldPrompt &&
+        LiveRoom->Cues.FindChecked(Cue).bSkippable==bInitiallySkippable && Draft.Room()->FadeOut==NewFade);
     OriginalTable->GetPackage()->SetDirtyFlag(false);
     if (!Draft.Apply(Error))
     {
@@ -150,16 +192,21 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         !Draft.IsDirty() && Live->Seed == InitialSeed + 1 && Live->Options == OriginalTable &&
         Live->Choice("TakeSheet") == OriginalRow && Live->Choice("TakeSheet")->FollowHour == NewHour);
     FAuthoringDraft Reopened;
-    TestTrue(TEXT("Reopen all six tables and DA"), Reopened.Load(Live, Error) && !Reopened.IsDirty() &&
+    TestTrue(TEXT("Reopen all six tables and both settings packages"), Reopened.Load(Live, Error, LiveRoom) && !Reopened.IsDirty() &&
+        Reopened.Room()->FadeOut==NewFade && Reopened.Room()->Hotspots[0].Prompt==OldPrompt+TEXT("测试") &&
+        Reopened.Room()->Cues.FindChecked(Cue).bSkippable!=bInitiallySkippable &&
         Reopened.Validate().IsEmpty() && Reopened.Get()->Item("IsolatedItem") &&
         Reopened.Get()->Event("EVT_PRINT_03")->Title.EndsWith(TEXT("测试")));
-    TestTrue(TEXT("Undo after apply creates a new diff"), Draft.Undo() && Draft.IsDirty());
+    TestTrue(TEXT("Undo after apply creates only a room diff"), Draft.Undo() && Draft.IsDirty() &&
+        Draft.Get()->Seed==InitialSeed+1 && Draft.Room()->FadeOut==InitialFade);
     Live->Seed++;
     if (!TestTrue(TEXT("External write to temporary DA"), Save(Live))) return false;
     Live->Seed--;
     TestFalse(TEXT("Disk-only change rejected"), Draft.Apply(Error));
     TestEqual(TEXT("Real DA untouched"), Source->Seed, InitialSeed);
     TestEqual(TEXT("Real table untouched"), Source->Choice("TakeSheet")->FollowHour, InitialHour);
+    TestTrue(TEXT("Real room untouched"),RoomSource->FadeOut==InitialFade &&
+        RoomSource->Hotspots[0].Prompt==OldPrompt && RoomSource->Cues.FindChecked(Cue).bSkippable==bInitiallySkippable);
     return true;
 }
 #endif

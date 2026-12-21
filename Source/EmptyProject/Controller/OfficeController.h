@@ -12,6 +12,7 @@
 class UUserWidget;
 class USoundBase;
 class UPresentationDirector;
+class URoomProfile;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDeskRefresh);
 
 UCLASS()
@@ -21,6 +22,7 @@ class EMPTYPROJECT_API AOfficeMode : public AGameModeBase
 public:
     AOfficeMode();
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") FOfficeCameraStyle CameraStyle;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<URoomProfile> RoomProfile;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<UShiftSettings> Settings;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TSubclassOf<UUserWidget> InterfaceClass;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<USoundBase> HourCue;
@@ -42,6 +44,7 @@ public:
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
     UPROPERTY(BlueprintReadOnly, Category="Office") TObjectPtr<UShiftSession> Session;
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Office") TObjectPtr<URoomProfile> RoomProfile;
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Screen = EDeskStation::Home;
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Hover = EDeskStation::Desk;
     UPROPERTY(BlueprintReadOnly, Category="Office") FName SelectedPerson;
@@ -81,13 +84,25 @@ public:
 private:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FOfficeCueIntegration;
+    friend class FConfiguredRoomTest;
+    friend class FRoomPrinterInspectionTest;
 #endif
     friend class ARoomHUD;
     FOfficeCameraView CameraView;
     FRoomStage Room;
     TWeakObjectPtr<AOfficeFixture> Hovered;
+    TWeakObjectPtr<ARoomHotspot> Pressed;
+    FName PressedKey;
+    int32 PressedRevision = 0;
+    FGuid PressedRun;
     float TurnRemaining = 0;
+    float BlendWait = 0;
+    bool bZoneCue = false;
+    bool bStationCue = false;
     bool Turning() const { return TurnRemaining > 0.f; }
+    void ApplyBindings();
+    void DispatchNavigation();
+    FName StationZone(EDeskStation Station) const;
     void ResetCamera();
     bool MoveTo(FName Zone);
     UPROPERTY() TObjectPtr<UPresentationDirector> Director;
@@ -105,5 +120,5 @@ private:
     void OnPresentationIdle();
     void Present(const FShiftResult& Result);
     bool bDispatching = false;
-    bool CanInteract() const { return !bDispatching && !IsPresenting(); }
+    bool CanInteract() const { return !bDispatching && !Turning() && !IsPresenting(); }
 };

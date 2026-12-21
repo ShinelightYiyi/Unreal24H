@@ -36,7 +36,8 @@ void AOfficeFixture::ApplyBlackout(bool bBlackout)
             (Station == EDeskStation::Terminal && (Part->IsA<UTextRenderComponent>() || Part->IsA<ULightComponent>())))
             SwitchOff(Part);
 
-    if (Station != EDeskStation::Terminal) return;
+    // Room lighting is managed by FRoomStage even if the terminal hotspot is rebound.
+    if (Station != EDeskStation::Terminal || IsA<ARoomHotspot>()) return;
     // The original map predates OfficeMains. Its desk lamp and CRT are standalone point lights.
     const bool bPrototype = GetWorld()->GetMapName().EndsWith(TEXT("L_OfficePrototype"));
     for (TActorIterator<ALight> It(GetWorld()); It; ++It)

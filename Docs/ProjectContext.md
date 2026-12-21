@@ -13,7 +13,7 @@
 | 设计 C++、蓝图与配置的边界 | [03 · 开发框架与验收](DevelopmentFramework.md) |
 | 编辑事件与内容、试跑草稿、查看默认值 | [09 · 工作台配置说明书](AuthoringManual.md) · [打开工作台](../OpenAuthoring.cmd) · [默认配置快照](Defaults/SurvivorDefaults.json) |
 | 规划后续配置工具 | [08 · 工作台架构与计划](AuthoringPlan.md) · [六个工作区](AuthoringWorkflows.md) · [执行与交换约定](AuthoringContract.md) |
-| 优化底层架构或为交互插入切景、动画、特效 | [可配置演绎](DevelopmentFramework.md#可配置演绎) · 已有蓝图入口与自动化，正式演绎内容待制作 |
+| 优化底层架构或为交互插入切景、动画、特效 | [可配置演绎](DevelopmentFramework.md#可配置演绎) · 支持内置镜头、声音、闪屏和蓝图片段，已有打印机样例 |
 | 直接试玩、调表、换镜头或换界面 | [04 · 密室试玩指南](Prototype.md) |
 | 对照《心灵杀手 2》制作灯光、材质和心理特效 | [05 · 美术制作方案](ArtProduction.md) · [24 张实机参考与灯位](ArtBoard.html) |
 
@@ -27,9 +27,9 @@
 | --- | --- |
 | [EmptyProject.uproject](../EmptyProject.uproject) | 关联 5.9。运行中的编辑器、引擎 `Build.version` 和 MCP 均为 **5.9.0，CL 61469031**。本机引擎目录为 `D:\UE\UE_5.9\Engine`。 |
 | 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
-| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-21 实测。仅 Editor 加载，工具菜单打开「24 小时 · 玩法工作台」。支持事件流程、内容库、[案件关系与玩家逐时预览](AuthoringManual.md#案件关系)、隔离试跑、检查与应用。正式数据仍由配置资产与六表维护，JSON 只读。运行 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1) 独立验证。 |
+| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-21 · 工具菜单 →「24 小时 · 玩法工作台」。支持事件、内容、[案件关系](AuthoringManual.md#案件关系)、[空间交互与镜头](AuthoringManual.md#空间交互)、[演绎](AuthoringManual.md#演绎)、隔离试跑、检查与应用。房间草稿和单条演绎可在独立窗口排练，使用已保存玩法。JSON v2 只读。见 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1)。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
-| [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。一份 `DA_GameSettings` 引用六张 DataTable。模板资产未改。 |
+| [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。`DA_GameSettings` 引用六张 DataTable，`DA_RoomProfile` 控制 16 个热点、10 个面板、7 个机位及灯光和演绎。模板资产未改。 |
 
 ## C++ 编译环境
 
@@ -40,7 +40,7 @@
 | 本仓库 `EmptyProject.uproject` | UBT 报告 `Win64 VALID 10.0.26100.0` 和 `buildable: True`，Turnkey 报告 `Status=Valid`、`Sdk_HasBestVersion`。安装前打开的编辑器日志可能保留旧结果。 |
 | 独立测试工程 `SurvivalProbe` | 继承相同的项目插件声明。UBT 选用 MSVC **14.44.35230**，Win64 Development Editor 和 Game 均生成反射代码、编译并链接成功，已清理主要构建产物。 |
 | 本工程编译 | `EmptyProjectEditor` 和 `EmptyProject` 均已通过 Win64 Development 编译链接。引擎 Fab 插件未声明 ToolsetRegistry 依赖的警告未阻塞构建。未烘焙或打包发行版。 |
-| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。目前通过[自动化脚本](../Tools/Test-Prototype.ps1)验证 15 组模型、存档、演绎和地图交互测试。 |
+| 运行验证 | 在独立编辑器进程编译两份蓝图并启动、退出 PIE。目前通过[自动化脚本](../Tools/Test-Prototype.ps1)验证 18 组模型、存档、演绎和地图交互测试。 |
 
 在仓库根目录用 PowerShell 复查 SDK。以输出里的 `Win64 VALID` 为准。
 

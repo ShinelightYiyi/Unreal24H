@@ -39,20 +39,15 @@ UObject* FAuthoringController::Asset(FName Kind) const
 bool FAuthoringController::Open(UShiftSettings* Source)
 {
     FString Error;
-    if (!Source || !Draft.Load(Source,Error))
+    auto* Profile=URoomProfile::LoadDefault();
+    if (!Profile) { Message(TEXT("无法载入 DA_RoomProfile"),true); return false; }
+    if (!Source || !Draft.Load(Source,Error,Profile))
     {
         Message(Source ? Error : TEXT("无法载入 DA_GameSettings"),true);
         return false;
     }
     Original.Reset(Source);
     Seed = Source->Seed;
-    Stations.Reset();
-    if (const auto* Class = LoadClass<AOfficeMode>(nullptr,TEXT("/Game/Survivor/Blueprints/BP_OfficeMode.BP_OfficeMode_C")))
-    {
-        const auto* Mode = Class->GetDefaultObject<AOfficeMode>();
-        for (const auto& Pair : Mode->EventStations)
-            Stations.Add(Pair.Key,StaticEnum<EDeskStation>()->GetNameStringByValue(int64(Pair.Value)));
-    }
     Normalize();
     ResetTrace();
     Message(TEXT("编辑草稿与正式资产分离。修改后前往「检查与应用」保存。"));
@@ -67,9 +62,10 @@ FString FAuthoringController::Station(FName Id) const
         if (E->Hour < 0) return TEXT("到期回执");
         if (E->Choices.IsEmpty()) return TEXT("即时播报 · 无需操作");
     }
-    const auto* Found = Stations.Find(Id);
-    if (!Found) return TEXT("笔记本 · 默认入口");
-    return *Found == TEXT("Printer") ? TEXT("工作桌 / 打印机") : *Found;
+    if (Draft.Room())
+        if (const auto* Entry=Draft.Room()->EventStations.Find(Id))
+            return *Entry==EDeskStation::Printer ? TEXT("工作桌 / 打印机") : URoomProfile::StationName(*Entry).ToString();
+    return TEXT("笔记本 · 默认入口");
 }
 
 bool FAuthoringController::Reload()
@@ -81,6 +77,16 @@ void FAuthoringController::Normalize()
 {
     auto* D = Data();
     if (!D) return;
+    if (auto* Room=Draft.Room())
+    {
+        if (!Room->FindHotspot(HotspotId) && Room->Hotspots.Num())
+        {
+            auto* First=Room->Hotspots.FindByPredicate([](const auto& H){return H.Station==EDeskStation::Printer;});
+            SelectHotspot(First ? First->ActorId : Room->Hotspots[0].ActorId);
+        }
+        if (!Room->Cues.Contains(CueId)) CueId=Room->Cues.Num() ? Room->Cues.CreateConstIterator().Key() : NAME_None;
+        if (!D->Event(RoomEvent)) RoomEvent=EventId;
+    }
     if (!D->Event(EventId))
     {
         auto Keys = D->Events->GetRowNames();
@@ -258,6 +264,13 @@ bool FAuthoringController::Example()
 TArray<FString> FAuthoringController::Problems() const
 {
     auto Errors = Draft.Validate();
+    if (Draft.Room())
+    {
+        // Recheck bindings on the current map, even if the author moved or renamed an actor.
+        FRoomCatalog Current;
+        Current.Read();
+        Errors.Append(Current.Check(*Draft.Room()));
+    }
     if (!Data()) return Errors;
     const auto& D=*Data();
     if (D.BackupRosterHour < 0 || D.BackupRosterHour > 24)
@@ -319,7 +332,7 @@ bool FAuthoringController::Export()
     const auto Dir = FPaths::ProjectSavedDir()/TEXT("Authoring");
     IFileManager::Get().MakeDirectory(*Dir,true);
     const auto Path = Dir/TEXT("Draft.json");
-    const auto Json = AuthoringSnapshot::Export(*Data());
+    const auto Json = AuthoringSnapshot::Export(*Data(),Draft.Room());
     const bool bOK = !Json.IsEmpty() && FFileHelper::SaveStringToFile(Json,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     Message(bOK ? TEXT("已导出只读快照 · Saved/Authoring/Draft.json（含案件答案）") : TEXT("快照写入失败"),!bOK);
     return bOK;

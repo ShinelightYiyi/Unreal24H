@@ -89,7 +89,7 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     TestTrue(TEXT("Workbench registered"),FGlobalTabmanager::Get()->HasTabSpawner("SurvivorAuthoring"));
     if (FParse::Param(FCommandLine::Get(),TEXT("SurvivorAuthoring")))
         TestTrue(TEXT("Launcher opened a live tab"),FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId("SurvivorAuthoring")).IsValid());
-    const auto Initial=AuthoringSnapshot::Export(*Source);
+    const auto Initial=AuthoringSnapshot::Export(*Source,URoomProfile::LoadDefault());
     const auto Workbench=SNew(SAuthoringWorkbench);
     auto& C=Workbench->C;
     if (!TestNotNull(TEXT("View opened"),C.Data())) return false;
@@ -154,7 +154,22 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     C.Reload();
     Workbench->Show(EWorkbenchPage::Flow);
     Workbench->Refresh();
-    TestEqual(TEXT("Source unchanged"),AuthoringSnapshot::Export(*Source),Initial);
+    Click(TEXT("空间交互"));
+    TestTrue(TEXT("Selected physical hotspot"),C.Draft.Room()->FindHotspot(C.HotspotId)!=nullptr);
+    Click(TEXT("鼠标中键"));
+    TestTrue(TEXT("Physical gesture changed"),C.Draft.Room()->FindHotspot(C.HotspotId)->InputKey=="MiddleMouseButton");
+    Click(TEXT("撤销"));
+    Click(TEXT("镜头与灯光"));
+    Click(TEXT("暗场切换"));
+    TestTrue(TEXT("Camera preset"),C.Draft.Room()->FindView("Desk")->BlendSeconds==.36f);
+    Click(TEXT("撤销"));
+    Click(TEXT("演绎"));
+    Click(TEXT("每轮最多一次"));
+    TestFalse(TEXT("Cue policy changed"),C.Draft.Room()->Cues.FindRef("PrinterInspection").bOncePerRun);
+    Click(TEXT("撤销"));
+    TestFalse(TEXT("Room edits reverted"),C.Draft.IsDirty());
+    Click(TEXT("事件流程"));
+    TestEqual(TEXT("Source unchanged"),AuthoringSnapshot::Export(*Source,URoomProfile::LoadDefault()),Initial);
     if (FParse::Param(FCommandLine::Get(),TEXT("AuthoringExportDefaults")))
     {
         const FString Dir=FPaths::ProjectSavedDir()/TEXT("Authoring");
@@ -202,6 +217,21 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render player frame"),SaveShot(Workbench,Dir/TEXT("CasePlayer.png")));
+            Workbench->Show(EWorkbenchPage::Space);
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render room"),SaveShot(Workbench,Dir/TEXT("RoomSpace.png")));
+            Workbench->Show(EWorkbenchPage::Camera);
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render cameras"),SaveShot(Workbench,Dir/TEXT("RoomCamera.png")));
+            Workbench->Show(EWorkbenchPage::Cues);
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render cues"),SaveShot(Workbench,Dir/TEXT("RoomCues.png")));
             Window->RequestDestroyWindow();
         },.6f));
     }

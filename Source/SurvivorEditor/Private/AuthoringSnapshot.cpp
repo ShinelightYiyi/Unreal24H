@@ -8,6 +8,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "UObject/EnumProperty.h"
 #include "UObject/UnrealType.h"
+#include "View/RoomProfile.h"
 
 namespace AuthoringSnapshot
 {
@@ -309,7 +310,7 @@ TArray<FString> References(const UShiftSettings& Settings, FName TableId, FName 
     return Result;
 }
 
-FString Export(const UShiftSettings& Settings)
+FString Export(const UShiftSettings& Settings, const URoomProfile* Room)
 {
     const FObject Root = MakeShared<FJsonObject>();
     FValues Links;
@@ -327,11 +328,24 @@ FString Export(const UShiftSettings& Settings)
     const FObject Content = MakeShared<FJsonObject>();
     Content->SetObjectField(TEXT("settings"), Root->GetObjectField(TEXT("settings")));
     Content->SetObjectField(TEXT("tables"), Root->GetObjectField(TEXT("tables")));
+    if (Room)
+    {
+        TSharedPtr<FJsonObject> Space;
+        if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Room->Snapshot(true)), Space) || !Space) return {};
+        // Map insertion order is not a change to the authored content. Keep array order intact.
+        for (const auto* Key : {TEXT("Cues"), TEXT("EventStations")})
+        {
+            const TSharedPtr<FJsonObject>* Map = nullptr;
+            if (Space->TryGetObjectField(Key, Map)) (*Map)->Values.KeySort([](const auto& A, const auto& B){return FStringView(A)<FStringView(B);});
+        }
+        Root->SetObjectField(TEXT("room"), Space);
+        Content->SetObjectField(TEXT("room"), Space);
+    }
     FString Compact;
     if (!FJsonSerializer::Serialize(Content, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Compact))) return {};
     const FTCHARToUTF8 Bytes(*Compact);
     Root->SetStringField(TEXT("revision"), FMD5::HashBytes(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length()));
-    Root->SetNumberField(TEXT("formatVersion"), 1);
+    Root->SetNumberField(TEXT("formatVersion"), Room ? 2 : 1);
     Root->SetStringField(TEXT("projectId"), TEXT("Unreal24H"));
     Root->SetStringField(TEXT("caseId"), TEXT("DA_GameSettings"));
     Root->SetNumberField(TEXT("rulesVersion"), Settings.RulesVersion);

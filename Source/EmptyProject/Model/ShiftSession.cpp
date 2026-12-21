@@ -1,6 +1,19 @@
 #include "Model/ShiftSession.h"
 #include "Kismet/GameplayStatics.h"
 
+namespace
+{
+    bool IsRoomRehearsal()
+    {
+#if WITH_EDITOR
+        FString Token;
+        return FParse::Value(FCommandLine::Get(),TEXT("RoomPreview="),Token);
+#else
+        return false;
+#endif
+    }
+}
+
 bool UShiftSession::Check()
 {
     Problem = Rules ? FString::Join(Rules->CheckRules(), TEXT("  /  ")) : TEXT("缺少 DA_GameSettings");
@@ -33,6 +46,7 @@ void UShiftSession::Configure(UShiftSettings* InSettings)
     Model.Data = Rules;
     SaveSerial = 0;
     if (!Check()) return;
+    if (IsRoomRehearsal()) { bSandbox=true; return; }
     if (const auto* Old = LoadLatest())
     {
         SaveSerial = Old->SaveSerial;
@@ -78,7 +92,7 @@ bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftR
 {
     if (bProcessing || bUnsaved || (HasRun() && !bTest) || !Check() || Memory > EShiftMemory::Operator) return false;
     TGuardValue<bool> Guard(bProcessing,true);
-    bSandbox = bTest;
+    bSandbox = bTest || IsRoomRehearsal();
     ConsumedCues.Reset();
     auto Initial = Model.Start(Memory, InSeed, Options);
     Initial.SaveStatus = Save();

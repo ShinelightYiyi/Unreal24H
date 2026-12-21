@@ -5,6 +5,8 @@
 #include "Misc/Paths.h"
 #include "Model/ShiftData.h"
 #include "Serialization/JsonSerializer.h"
+#include "Sound/SoundBase.h"
+#include "View/RoomProfile.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAuthoringSnapshotTest, "Survivor.Authoring.Snapshot",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -20,14 +22,17 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     Draft->Clues = DuplicateObject<UDataTable>(Source->Clues, Draft);
     const FString Original = AuthoringSnapshot::Export(*Source);
     TestTrue(TEXT("Duplicated assets have identical portable content"), Original == AuthoringSnapshot::Export(*Draft));
-    TestFalse(TEXT("No UE resource paths or local content directory"),
-        Original.Contains(TEXT("/Game/")) || Original.Contains(TEXT("/Script/")) ||
-        Original.Contains(TEXT("/Engine/Transient")) || Original.Contains(FPaths::ProjectContentDir()));
+    auto HasLocalPaths = [](const FString& Json)
+    {
+        return Json.Contains(TEXT("/Game/")) || Json.Contains(TEXT("/Script/")) ||
+            Json.Contains(TEXT("/Engine/")) || Json.Contains(FPaths::ProjectContentDir());
+    };
+    TestFalse(TEXT("No UE resource paths or local content directory"), HasLocalPaths(Original));
 
     TSharedPtr<FJsonObject> Baseline;
     if (!TestTrue(TEXT("Readable JSON"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Original), Baseline))) return false;
     TestTrue(TEXT("Versioned read-only export"), Baseline->GetBoolField(TEXT("readOnly")) &&
-        Baseline->GetNumberField(TEXT("formatVersion")) == 1 &&
+        Baseline->GetNumberField(TEXT("formatVersion")) == 1 && !Baseline->HasField(TEXT("room")) &&
         Baseline->GetNumberField(TEXT("rulesVersion")) == Source->RulesVersion);
     const auto Schema = Baseline->GetObjectField(TEXT("schema"));
     const auto Actions = Schema->GetObjectField(TEXT("Actions"));
@@ -164,6 +169,50 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
                 Link->GetStringField(TEXT("field")) == TEXT("Choices[0]");
         }));
     TestTrue(TEXT("Export never edits the source"), Original == AuthoringSnapshot::Export(*Source));
+
+    auto* Room = URoomProfile::LoadDefault();
+    if (!TestNotNull(TEXT("Default room profile"), Room) ||
+        !TestTrue(TEXT("Room has hotspots, cameras and cues"), !Room->Hotspots.IsEmpty() &&
+            !Room->Transitions.IsEmpty() && !Room->Cues.IsEmpty())) return false;
+    const FString Paired = AuthoringSnapshot::Export(*Source, Room);
+    TSharedPtr<FJsonObject> Full;
+    if (!TestTrue(TEXT("Version 2 adds a room object"), FJsonSerializer::Deserialize(
+        TJsonReaderFactory<>::Create(Paired), Full) && Full->GetNumberField(TEXT("formatVersion")) == 2 &&
+        Full->GetBoolField(TEXT("readOnly")) && Full->HasTypedField<EJson::Object>(TEXT("room")))) return false;
+    TestFalse(TEXT("Default room is portable"), HasLocalPaths(Paired));
+    const auto Space = Full->GetObjectField(TEXT("room"));
+    TestTrue(TEXT("Space, camera, lighting and presentation come from the asset"),
+        Space->GetArrayField(TEXT("Hotspots")).Num() == Room->Hotspots.Num() &&
+        Space->GetArrayField(TEXT("Panels")).Num() == Room->Panels.Num() &&
+        Space->GetArrayField(TEXT("Transitions")).Num() == Room->Transitions.Num() &&
+        Space->GetObjectField(TEXT("Lighting"))->HasField(TEXT("MainScale")) &&
+        Space->GetObjectField(TEXT("EventStations"))->Values.Num() == Room->EventStations.Num() &&
+        Space->GetObjectField(TEXT("Cues"))->Values.Num() == Room->Cues.Num());
+    auto* RoomDraft = DuplicateObject<URoomProfile>(Room, GetTransientPackage());
+    RoomDraft->bPreview = true;
+    RoomDraft->PreviewCamera = TEXT("DraftOnlyCamera");
+    TestTrue(TEXT("Duplication and preview state have no effect"), AuthoringSnapshot::Export(*Source, RoomDraft) == Paired);
+    RoomDraft->Hotspots[0].Prompt += TEXT("（草稿）");
+    RoomDraft->Transitions[0].BlendSeconds = .375f;
+    auto& Added = RoomDraft->Cues.Add(TEXT("SnapshotTestCue"));
+    Added.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Room/Signal.Signal")));
+    Added.Clip = TSoftClassPtr<UPresentationClip>(FSoftObjectPath(TEXT("/Game/Room/BP_Cut.BP_Cut_C")));
+    const FString Modified = AuthoringSnapshot::Export(*Source, RoomDraft);
+    TSharedPtr<FJsonObject> ChangedRoom;
+    if (!TestTrue(TEXT("Room draft JSON"), FJsonSerializer::Deserialize(
+        TJsonReaderFactory<>::Create(Modified), ChangedRoom))) return false;
+    TestFalse(TEXT("Soft references do not leak project paths"), HasLocalPaths(Modified));
+    TestTrue(TEXT("Room edits alone update the content revision"), ChangedRoom->GetStringField(TEXT("revision")) !=
+        Full->GetStringField(TEXT("revision")));
+    const auto Values = ChangedRoom->GetObjectField(TEXT("room"));
+    const auto Cue = Values->GetObjectField(TEXT("Cues"))->GetObjectField(TEXT("SnapshotTestCue"));
+    TestTrue(TEXT("Draft preserves hotspot prompt, camera tuning and portable cue names"),
+        Values->GetArrayField(TEXT("Hotspots"))[0]->AsObject()->GetStringField(TEXT("Prompt")) == RoomDraft->Hotspots[0].Prompt &&
+        Values->GetArrayField(TEXT("Transitions"))[0]->AsObject()->GetNumberField(TEXT("BlendSeconds")) == .375 &&
+        Cue->GetStringField(TEXT("Sound")) == TEXT("Signal") && Cue->GetStringField(TEXT("Clip")) == TEXT("BP_Cut_C"));
+    RoomDraft->Cues.KeySort([](FName A, FName B) { return B.LexicalLess(A); });
+    TestTrue(TEXT("Map order does not change export"), AuthoringSnapshot::Export(*Source, RoomDraft) == Modified);
+    TestTrue(TEXT("Room asset unchanged"), AuthoringSnapshot::Export(*Source, Room) == Paired);
     return true;
 }
 #endif
