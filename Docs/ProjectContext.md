@@ -11,6 +11,7 @@
 | 理解前两轮为什么不同 | [01 · 玩法与故事](GameDesign.md) |
 | 布置办公室、选镜头和找实机图 | [02 · 美术与交互参考](ArtDirection.md) |
 | 设计 C++、蓝图与配置的边界 | [03 · 开发框架与验收](DevelopmentFramework.md) |
+| 规划 UE 和 Web 可视化配置工具 | [08 · 工作台架构与计划](AuthoringPlan.md) · [六个工作区](AuthoringWorkflows.md) · [执行与交换约定](AuthoringContract.md) · 设计阶段 |
 | 优化底层架构或为交互插入切景、动画、特效 | [可配置演绎](DevelopmentFramework.md#可配置演绎) · 已有蓝图入口与自动化，正式演绎内容待制作 |
 | 直接试玩、调表、换镜头或换界面 | [04 · 密室试玩指南](Prototype.md) |
 | 对照《心灵杀手 2》制作灯光、材质和心理特效 | [05 · 美术制作方案](ArtProduction.md) · [24 张实机参考与灯位](ArtBoard.html) |
