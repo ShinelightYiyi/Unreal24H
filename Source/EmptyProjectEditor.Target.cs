@@ -8,5 +8,6 @@ public class EmptyProjectEditorTarget : TargetRules
         DefaultBuildSettings = BuildSettingsVersion.V8;
         IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
         ExtraModuleNames.Add("EmptyProject");
+        ExtraModuleNames.Add("SurvivorEditor");
     }
 }

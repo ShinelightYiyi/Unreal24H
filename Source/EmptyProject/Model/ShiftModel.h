@@ -46,7 +46,7 @@ struct FDeskPin
 };
 
 USTRUCT(BlueprintType)
-struct FOfficeSnapshot
+struct EMPTYPROJECT_API FOfficeSnapshot
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) int32 Revision = 0;
@@ -135,7 +135,7 @@ public:
 };
 
 // World-independent gameplay. Only the owner holds GC references to settings.
-class FShiftModel
+class EMPTYPROJECT_API FShiftModel
 {
 public:
     const UShiftSettings* Data = nullptr;

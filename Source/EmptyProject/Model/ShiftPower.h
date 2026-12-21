@@ -4,7 +4,7 @@
 #include "ShiftPower.generated.h"
 
 USTRUCT(BlueprintType)
-struct FPowerRules
+struct EMPTYPROJECT_API FPowerRules
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0, ClampMax=100)) int32 CriticalSanity = 25;
@@ -28,7 +28,7 @@ struct FPowerReadout
 
 // Only the readout is player-facing. Each step is relative to nominal voltage.
 USTRUCT()
-struct FShiftPower
+struct EMPTYPROJECT_API FShiftPower
 {
     GENERATED_BODY()
     UPROPERTY() bool bBlackout = false;

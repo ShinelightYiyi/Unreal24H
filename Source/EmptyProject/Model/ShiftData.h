@@ -17,7 +17,7 @@ enum class EDeskVerb : uint8
 };
 
 USTRUCT(BlueprintType)
-struct FShiftVitals
+struct EMPTYPROJECT_API FShiftVitals
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Satiety = 0;
@@ -31,7 +31,7 @@ struct FShiftVitals
 };
 
 USTRUCT(BlueprintType)
-struct FSupplyRow : public FTableRowBase
+struct EMPTYPROJECT_API FSupplyRow : public FTableRowBase
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
@@ -41,7 +41,7 @@ struct FSupplyRow : public FTableRowBase
 };
 
 USTRUCT(BlueprintType)
-struct FDeskActionRow : public FTableRowBase
+struct EMPTYPROJECT_API FDeskActionRow : public FTableRowBase
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
@@ -57,7 +57,7 @@ struct FDeskActionRow : public FTableRowBase
 };
 
 USTRUCT(BlueprintType)
-struct FPersonRow : public FTableRowBase
+struct EMPTYPROJECT_API FPersonRow : public FTableRowBase
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
@@ -73,7 +73,7 @@ struct FPersonRow : public FTableRowBase
 };
 
 USTRUCT(BlueprintType)
-struct FCaseClueRow : public FTableRowBase
+struct EMPTYPROJECT_API FCaseClueRow : public FTableRowBase
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
@@ -87,7 +87,7 @@ struct FCaseClueRow : public FTableRowBase
 };
 
 USTRUCT(BlueprintType)
-struct FDeskChoiceRow : public FTableRowBase
+struct EMPTYPROJECT_API FDeskChoiceRow : public FTableRowBase
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Action;
@@ -102,7 +102,7 @@ struct FDeskChoiceRow : public FTableRowBase
 };
 
 USTRUCT(BlueprintType)
-struct FDeskEventRow : public FTableRowBase
+struct EMPTYPROJECT_API FDeskEventRow : public FTableRowBase
 {
     GENERATED_BODY()
     // -1 is reserved for callbacks. Equal hours form one mutually exclusive group.
@@ -119,7 +119,7 @@ struct FDeskEventRow : public FTableRowBase
 
 // A single timed opening question for the demo. Set Seconds to zero to skip the studio.
 USTRUCT(BlueprintType)
-struct FStudioQuestion
+struct EMPTYPROJECT_API FStudioQuestion
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0, ClampMax=120)) int32 Seconds = 15;

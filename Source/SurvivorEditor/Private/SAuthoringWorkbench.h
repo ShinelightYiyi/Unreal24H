@@ -1,0 +1,48 @@
+#pragma once
+
+#include "AuthoringController.h"
+#include "Widgets/SCompoundWidget.h"
+
+class SScrollBox;
+
+class SAuthoringWorkbench final : public SCompoundWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SAuthoringWorkbench) {}
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& Args);
+    bool CanClose() const;
+    void Tick(const FGeometry& Geometry, double Time, float Delta) override;
+
+private:
+    friend class FAuthoringWorkbenchTest;
+    FAuthoringController C;
+    bool bRoot = false;
+    bool bRefresh = false;
+    bool bResetScroll = false;
+    TSharedPtr<SScrollBox> Columns[3];
+    TSharedPtr<SBox> Header;
+    TMap<FName,FString> PendingIds;
+    bool bTextCommit = false;
+    using FLookup = TFunction<void*(UShiftSettings&)>;
+    using FWidget = TSharedRef<SWidget>;
+    FWidget Label(const FString& Text, int32 Size = 10, bool bEmphasis = false);
+    FWidget Button(const FString& Text, TFunction<void()> Click, bool bActive = false, bool bEnabled = true);
+    FWidget TextInput(const FString& Value, TFunction<void(FString)> OnCommit, bool bMultiline = false);
+    FWidget Pick(const FString& Value, TArray<FName> Items, TFunction<void(FName)> OnPick);
+    void Add(int32 Column, FWidget Widget);
+    void Title(int32 Column, const FString& Text);
+    void Refresh();
+    void Show(EWorkbenchPage Page);
+    void OpenAsset(FName Kind);
+    void RenderFlow();
+    void RenderLibrary();
+    void RenderSimulation();
+    void RenderReview();
+    void RenderEventList();
+    void RenderForm(int32 Column, FName Table, FName Row);
+    void RenderFields(int32 Column, const UStruct* Type, const FLookup& Resolve);
+    void References(int32 Column, FName Table, FName Row);
+    void CopyControls(int32 Column, const FString& Caption, TFunction<void(FName)> OnCreate);
+};

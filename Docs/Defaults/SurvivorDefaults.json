@@ -1,0 +1,2011 @@
+{
+	"settings":
+	{
+		"Quiz":
+		{
+			"Seconds": 15,
+			"Prompt": "安全范围为 215 至 225 V。\n一号 220 V，二号 230 V，三号 215 V。\n哪条线路需要降压？",
+			"Answers": [
+				"一号线路",
+				"二号线路",
+				"三号线路"
+			],
+			"CorrectIndex": 1,
+			"Prize": "Bread"
+		},
+		"EndHour": 6,
+		"Seed": 240011,
+		"RulesVersion": 3,
+		"Initial":
+		{
+			"Satiety": 40,
+			"Water": 48,
+			"Trust": 50,
+			"Sanity": 32
+		},
+		"HourlyCost":
+		{
+			"Satiety": 4,
+			"Water": 3,
+			"Trust": 0,
+			"Sanity": 0
+		},
+		"DryBelow": 24,
+		"RestSanity": 6,
+		"Power":
+		{
+			"CriticalSanity": 25,
+			"DarkSanityCost": 8,
+			"NominalVolts": 220,
+			"StepVolts": 5
+		},
+		"MatchSanity": 15,
+		"LowSanity": 45,
+		"LowFailPercent": 45,
+		"CriticalFailPercent": 75,
+		"LowTrust": 30,
+		"BackupRosterHour": 4,
+		"CorrectTrust": 15,
+		"WrongTrust": -25,
+		"RewardItem": "Bread",
+		"BagClue": "Ticket",
+		"HourlyClues": [
+			"Gate",
+			"Memo",
+			"Boots",
+			"Bus",
+			"Duty"
+		]
+	},
+	"tables":
+	{
+		"Events": [
+			{
+				"id": "EVT_PRINT_03",
+				"fields":
+				{
+					"Hour": 3,
+					"Priority": 100,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "第三联    /    03:00",
+					"Message": "打印机吐出半张日志，旧纸仍卡在里面。电话响了。值班员只在四点前接听。例行情报将在下一整点补发。",
+					"GrantClue": "Jam",
+					"bHoldBrief": true,
+					"Choices": [
+						"CallDuty",
+						"TakeSheet",
+						"ReadQueue",
+						"Leave"
+					]
+				}
+			},
+			{
+				"id": "Union",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "旧同事来电",
+					"Message": "“别交出原件。看看背面的时间，你比节目更早出现在这里。”",
+					"GrantClue": null,
+					"bHoldBrief": false,
+					"Choices": []
+				}
+			},
+			{
+				"id": "Audit",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "信息部来电",
+					"Message": "“请把 11 号登记目录留下，连同你查过它的证明。”",
+					"GrantClue": null,
+					"bHoldBrief": false,
+					"Choices": []
+				}
+			},
+			{
+				"id": "Voice",
+				"fields":
+				{
+					"Hour": 1,
+					"Priority": 0,
+					"Chance": 35,
+					"RequireClue": "Ticket",
+					"Title": "异常信号",
+					"Message": "电话线里传来演播室的掌声。",
+					"GrantClue": null,
+					"bHoldBrief": false,
+					"Choices": []
+				}
+			},
+			{
+				"id": "Static",
+				"fields":
+				{
+					"Hour": 1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "班次开始",
+					"Message": "电台反复报时。门已封闭。核对工卡和西门记录。",
+					"GrantClue": null,
+					"bHoldBrief": false,
+					"Choices": []
+				}
+			}
+		],
+		"Options": [
+			{
+				"id": "CallDuty",
+				"fields":
+				{
+					"Action": "CallDuty",
+					"Warning": "得到换岗证词。旧纸退回机内。",
+					"bSanityRisk": true,
+					"bNeedsPower": false,
+					"FailureText": "你报错了接线暗号。电话被挂断，没拿到证词。",
+					"Result": "值班员挂断了。纸角留着 K7。",
+					"GrantClue": "Roster",
+					"FollowUp": null,
+					"FollowHour": 0
+				}
+			},
+			{
+				"id": "TakeSheet",
+				"fields":
+				{
+					"Action": "TakeSheet",
+					"Warning": "取纸会错过电话。",
+					"bSanityRisk": true,
+					"bNeedsPower": false,
+					"FailureText": "手指一抖，第三联在滚轴里碎了。",
+					"Result": "你取出了第三联。听筒里只有忙音。",
+					"GrantClue": "Third",
+					"FollowUp": "Union",
+					"FollowHour": 6
+				}
+			},
+			{
+				"id": "ReadQueue",
+				"fields":
+				{
+					"Action": "ReadQueue",
+					"Warning": "调阅会留下访问记录，并错过电话。",
+					"bSanityRisk": true,
+					"bNeedsPower": true,
+					"FailureText": "输错了工号。队列已清空。",
+					"Result": "旧目录还在。信息部已记录本次访问。",
+					"GrantClue": "Index",
+					"FollowUp": "Audit",
+					"FollowHour": 6
+				}
+			},
+			{
+				"id": "Leave",
+				"fields":
+				{
+					"Action": "Leave",
+					"Warning": "放弃电话和旧纸，保留这一小时。",
+					"bSanityRisk": false,
+					"bNeedsPower": false,
+					"FailureText": "",
+					"Result": "机器继续运转。半页日志已收好。",
+					"GrantClue": null,
+					"FollowUp": null,
+					"FollowHour": 0
+				}
+			}
+		],
+		"Actions": [
+			{
+				"id": "Wait",
+				"fields":
+				{
+					"Label": "等待下一整点",
+					"Verb": "Wait",
+					"Hours": 1,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "OpenBag",
+				"fields":
+				{
+					"Label": "拆开密封纸袋",
+					"Verb": "OpenBag",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Use",
+				"fields":
+				{
+					"Label": "使用物资",
+					"Verb": "UseItem",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Verify",
+				"fields":
+				{
+					"Label": "核验纸联",
+					"Verb": "Verify",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Pin",
+				"fields":
+				{
+					"Label": "比对线索",
+					"Verb": "Pin",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Test",
+				"fields":
+				{
+					"Label": "提出涉案假设",
+					"Verb": "Hypothesis",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Search",
+				"fields":
+				{
+					"Label": "申请搜查",
+					"Verb": "Search",
+					"Hours": 1,
+					"bStrenuous": true,
+					"MinTrust": 30,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 15,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Report",
+				"fields":
+				{
+					"Label": "拨号举报",
+					"Verb": "Report",
+					"Hours": 1,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Hear",
+				"fields":
+				{
+					"Label": "贴近录音",
+					"Verb": "Listen",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 8,
+						"Water": 6,
+						"Trust": 0,
+						"Sanity": 10
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Deep",
+				"fields":
+				{
+					"Label": "再听三秒",
+					"Verb": "Deepen",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 12,
+						"Water": 9,
+						"Trust": 0,
+						"Sanity": 10
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Fetch",
+				"fields":
+				{
+					"Label": "凭柜号立即提取",
+					"Verb": "Original",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Request",
+				"fields":
+				{
+					"Label": "申请调阅原件",
+					"Verb": "Consult",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "CallDuty",
+				"fields":
+				{
+					"Label": "回拨值班员",
+					"Verb": "Option",
+					"Hours": 1,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "TakeSheet",
+				"fields":
+				{
+					"Label": "取出旧纸联",
+					"Verb": "Option",
+					"Hours": 1,
+					"bStrenuous": true,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "Worker"
+				}
+			},
+			{
+				"id": "ReadQueue",
+				"fields":
+				{
+					"Label": "调阅打印队列",
+					"Verb": "Option",
+					"Hours": 1,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "Operator"
+				}
+			},
+			{
+				"id": "Leave",
+				"fields":
+				{
+					"Label": "让旧纸退回机内",
+					"Verb": "Option",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "AdjustVoltage",
+				"fields":
+				{
+					"Label": "调整线路电压",
+					"Verb": "AdjustVoltage",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Rest",
+				"fields":
+				{
+					"Label": "休息一小时",
+					"Verb": "Rest",
+					"Hours": 1,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "Collect",
+				"fields":
+				{
+					"Label": "领取门口配给",
+					"Verb": "Collect",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			}
+		],
+		"Characters": [
+			{
+				"id": "Elena",
+				"fields":
+				{
+					"Label": "伊莲娜",
+					"Profile": "档案员  /  蓝联  /  工号 17。她说自己一直在资料室。",
+					"Tags": [
+						"夜班",
+						"无车"
+					],
+					"bOnFirstCard": true,
+					"bTarget": true,
+					"VerifyClue": "Log17",
+					"SearchClue": "Ink",
+					"LockerClue": "Glass",
+					"Voice": "雨声。有人走了七步，在西门停下。",
+					"Memory": "她念出了你的工号。玻璃底片，柜号 17。"
+				}
+			},
+			{
+				"id": "Aaron",
+				"fields":
+				{
+					"Label": "亚伦",
+					"Profile": "检修工  /  蓝联  /  工号 23。袖口留有蓝色印泥。",
+					"Tags": [
+						"夜班",
+						"有车"
+					],
+					"bOnFirstCard": true,
+					"bTarget": false,
+					"VerifyClue": "Log23",
+					"SearchClue": "Valve",
+					"LockerClue": "Pump",
+					"Voice": "录音里有水泵的低鸣，又夹着广播声。",
+					"Memory": "他在替另一个人打卡。泵房记录在 23 号柜。"
+				}
+			},
+			{
+				"id": "Rosa",
+				"fields":
+				{
+					"Label": "罗莎",
+					"Profile": "会计  /  白联  /  工号 32。她听到过两次打卡声。",
+					"Tags": [
+						"早班",
+						"无车"
+					],
+					"bOnFirstCard": false,
+					"bTarget": false,
+					"VerifyClue": "Duty",
+					"SearchClue": "Bus",
+					"LockerClue": "Pump",
+					"Voice": "有人把两张卡叠在一起。",
+					"Memory": "她在车上记下泵房的轮值时间。柜号 23。"
+				}
+			},
+			{
+				"id": "Miller",
+				"fields":
+				{
+					"Label": "米勒",
+					"Profile": "调度员  /  黄联  /  工号 44。他收过一份换岗申请。",
+					"Tags": [
+						"早班",
+						"有车"
+					],
+					"bOnFirstCard": false,
+					"bTarget": false,
+					"VerifyClue": "Duty",
+					"SearchClue": "Roster",
+					"LockerClue": "Glass",
+					"Voice": "他对着观察窗说，这不是第一次。",
+					"Memory": "有人取走了登记本。17 号柜留着玻璃底片。"
+				}
+			}
+		],
+		"Clues": [
+			{
+				"id": "Ticket",
+				"fields":
+				{
+					"Label": "袋底的纸联",
+					"Body": "西门补领单   /   22:09。蓝联领取人勾了两栏，夜班、无私家车。",
+					"SourceId": "K7",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Log17",
+				"fields":
+				{
+					"Label": "蓝联底册 · 17",
+					"Body": "22:09，17 号在西门签领蓝联。当事人自称没有离开档案室。",
+					"SourceId": "K7",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Log23",
+				"fields":
+				{
+					"Label": "蓝联底册 · 23",
+					"Body": "23 号的蓝联于 21:40 作废。他没有补领。",
+					"SourceId": "K7",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Aaron"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Gate",
+				"fields":
+				{
+					"Label": "西门记录",
+					"Body": "22:10 交接记录被换。唯一进门者步行，胸牌末位是 7。",
+					"SourceId": "WEST",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Memo",
+				"fields":
+				{
+					"Label": "值班员便笺",
+					"Body": "03:00 到 04:00 只接一次电话。听见打印机响就回拨。",
+					"SourceId": "NOTE",
+					"bCanPin": false,
+					"MatchPersonIds": [],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Boots",
+				"fields":
+				{
+					"Label": "门房照片",
+					"Body": "西门水渍里只有一双平底鞋印。档案室发的是平底鞋。",
+					"SourceId": "PHOTO",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Bus",
+				"fields":
+				{
+					"Label": "夜班车票",
+					"Body": "22:08，32 和 44 号在东站上车，距西门二十分钟。",
+					"SourceId": "BUS",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Rosa",
+						"Miller"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Duty",
+				"fields":
+				{
+					"Label": "轮值签收",
+					"Body": "西门只收蓝联。罗莎和米勒均无蓝联。",
+					"SourceId": "SHIFT",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Rosa",
+						"Miller"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Ink",
+				"fields":
+				{
+					"Label": "搜查 · 复写带",
+					"Body": "17 号桌下有一截复写带。上面印着西门交接单新改过的编号。",
+					"SourceId": "TAPE",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Valve",
+				"fields":
+				{
+					"Label": "搜查 · 借用单",
+					"Body": "22:05，亚伦借走泵房钥匙。",
+					"SourceId": "TOOLS",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Aaron"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Glass",
+				"fields":
+				{
+					"Label": "原件 · 玻璃底片",
+					"Body": "22:10，玻璃映出西门内侧的 17 号工牌，持有人正在替换纸页。",
+					"SourceId": "FILM",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Pump",
+				"fields":
+				{
+					"Label": "原件 · 泵房签字",
+					"Body": "22:10，亚伦在泵房签字，另有两名目击者。",
+					"SourceId": "PUMP",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Aaron"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Roster",
+				"fields":
+				{
+					"Label": "值班员证词",
+					"Body": "值班员确认，工号 17 和 23 昨夜换过岗。两张蓝联只有一张仍然有效。",
+					"SourceId": "CALL",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena",
+						"Aaron"
+					],
+					"Supports": []
+				}
+			},
+			{
+				"id": "Third",
+				"fields":
+				{
+					"Label": "第三联 · 18:40",
+					"Body": "署名 17。背面印着 K7 受试登记：18:40，11 号。节目在 20:10 才开奖。",
+					"SourceId": "PAPER",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Index",
+				"fields":
+				{
+					"Label": "打印队列 · 19:00",
+					"Body": "17 号重印过交接记录。K7 目录里，11 号的工号与你相同。",
+					"SourceId": "QUEUE",
+					"bCanPin": true,
+					"MatchPersonIds": [
+						"Elena"
+					],
+					"Supports": [
+						"Elena"
+					]
+				}
+			},
+			{
+				"id": "Jam",
+				"fields":
+				{
+					"Label": "半页日志",
+					"Body": "每七天重复一次异常测试，署名被卷在打印机里。",
+					"SourceId": "SCRAP",
+					"bCanPin": false,
+					"MatchPersonIds": [],
+					"Supports": []
+				}
+			}
+		],
+		"Items": [
+			{
+				"id": "Bread",
+				"fields":
+				{
+					"Label": "黑麦面包",
+					"Initial": 2,
+					"InBag": 1,
+					"Restore":
+					{
+						"Satiety": 24,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					}
+				}
+			},
+			{
+				"id": "Bottle",
+				"fields":
+				{
+					"Label": "瓶装水",
+					"Initial": 1,
+					"InBag": 1,
+					"Restore":
+					{
+						"Satiety": 0,
+						"Water": 24,
+						"Trust": 0,
+						"Sanity": 0
+					}
+				}
+			}
+		]
+	},
+	"schema":
+	{
+		"Events":
+		{
+			"Hour":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "gameHour",
+				"min": -1,
+				"max": 23
+			},
+			"Priority":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "integer"
+			},
+			"Chance":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "percent",
+				"min": 0,
+				"max": 100
+			},
+			"RequireClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"Title":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Message":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"GrantClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"bHoldBrief":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"Choices":
+			{
+				"editable": true,
+				"array": true,
+				"type": "id",
+				"targetTable": "Options"
+			}
+		},
+		"Options":
+		{
+			"Action":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Actions"
+			},
+			"Warning":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"bSanityRisk":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"bNeedsPower":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"FailureText":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Result":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"GrantClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"FollowUp":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Events"
+			},
+			"FollowHour":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "gameHour"
+			}
+		},
+		"Actions":
+		{
+			"Label":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Verb":
+			{
+				"editable": true,
+				"type": "enum",
+				"values": [
+					"Wait",
+					"OpenBag",
+					"UseItem",
+					"Verify",
+					"Hypothesis",
+					"Pin",
+					"Search",
+					"Report",
+					"Listen",
+					"Deepen",
+					"Original",
+					"Consult",
+					"Option",
+					"AdjustVoltage",
+					"Collect",
+					"Rest"
+				],
+				"allowedHours":
+				{
+					"Wait": [
+						1
+					],
+					"OpenBag": [
+						0
+					],
+					"UseItem": [
+						0
+					],
+					"Verify": [
+						0
+					],
+					"Hypothesis": [
+						0
+					],
+					"Pin": [
+						0
+					],
+					"Search": [
+						1
+					],
+					"Report": [
+						1
+					],
+					"Listen": [
+						0
+					],
+					"Deepen": [
+						0
+					],
+					"Original": [
+						0
+					],
+					"Consult": [
+						0
+					],
+					"Option": [
+						0,
+						1
+					],
+					"AdjustVoltage": [
+						0
+					],
+					"Collect": [
+						0
+					],
+					"Rest": [
+						1
+					]
+				}
+			},
+			"Hours":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "gameHours",
+				"min": 0,
+				"max": 1
+			},
+			"bStrenuous":
+			{
+				"editable": false,
+				"type": "boolean"
+			},
+			"MinTrust":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points"
+			},
+			"Cost":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Satiety":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Water":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Trust":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Sanity":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					}
+				}
+			},
+			"Memory":
+			{
+				"editable": true,
+				"type": "enum",
+				"values": [
+					"None",
+					"Worker",
+					"Operator"
+				]
+			}
+		},
+		"Characters":
+		{
+			"Label":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Profile":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Tags":
+			{
+				"editable": true,
+				"array": true,
+				"type": "string"
+			},
+			"bOnFirstCard":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"bTarget":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"VerifyClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"SearchClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"LockerClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"Voice":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Memory":
+			{
+				"editable": true,
+				"type": "string"
+			}
+		},
+		"Clues":
+		{
+			"Label":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Body":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"SourceId":
+			{
+				"editable": true,
+				"type": "id"
+			},
+			"bCanPin":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"MatchPersonIds":
+			{
+				"editable": true,
+				"array": true,
+				"type": "id",
+				"targetTable": "Characters"
+			},
+			"Supports":
+			{
+				"editable": true,
+				"array": true,
+				"type": "id",
+				"targetTable": "Characters"
+			}
+		},
+		"Items":
+		{
+			"Label":
+			{
+				"editable": true,
+				"type": "string"
+			},
+			"Initial":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "count",
+				"min": 0
+			},
+			"InBag":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "count",
+				"min": 0
+			},
+			"Restore":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Satiety":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Water":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Trust":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Sanity":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					}
+				}
+			}
+		},
+		"Settings":
+		{
+			"Quiz":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Seconds":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "seconds",
+						"min": 0,
+						"max": 120
+					},
+					"Prompt":
+					{
+						"editable": true,
+						"type": "string"
+					},
+					"Answers":
+					{
+						"editable": true,
+						"array": true,
+						"type": "string"
+					},
+					"CorrectIndex":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "index0",
+						"min": 0
+					},
+					"Prize":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "Items"
+					}
+				}
+			},
+			"EndHour":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "gameHour",
+				"min": 1,
+				"max": 24
+			},
+			"Seed":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "integer"
+			},
+			"RulesVersion":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "integer"
+			},
+			"Initial":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Satiety":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Water":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Trust":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Sanity":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					}
+				}
+			},
+			"HourlyCost":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Satiety":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Water":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Trust":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Sanity":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points"
+					}
+				}
+			},
+			"DryBelow":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points"
+			},
+			"RestSanity":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points",
+				"min": 0,
+				"max": 100
+			},
+			"Power":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"CriticalSanity":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points",
+						"min": 0,
+						"max": 100
+					},
+					"DarkSanityCost":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "points",
+						"min": 0,
+						"max": 100
+					},
+					"NominalVolts":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "V",
+						"min": 1,
+						"max": 1000
+					},
+					"StepVolts":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "V",
+						"min": 1,
+						"max": 50
+					}
+				}
+			},
+			"MatchSanity":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points",
+				"min": 0,
+				"max": 100
+			},
+			"LowSanity":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points",
+				"min": 0,
+				"max": 100
+			},
+			"LowFailPercent":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "percent",
+				"min": 0,
+				"max": 100
+			},
+			"CriticalFailPercent":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "percent",
+				"min": 0,
+				"max": 100
+			},
+			"LowTrust":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points"
+			},
+			"BackupRosterHour":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "gameHour",
+				"min": 0,
+				"max": 24
+			},
+			"CorrectTrust":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points"
+			},
+			"WrongTrust":
+			{
+				"editable": true,
+				"type": "integer",
+				"unit": "points"
+			},
+			"RewardItem":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Items"
+			},
+			"BagClue":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Clues"
+			},
+			"HourlyClues":
+			{
+				"editable": true,
+				"array": true,
+				"type": "id",
+				"targetTable": "Clues"
+			}
+		}
+	},
+	"revision": "4cdac5eb2af34d1f11adb5f270bd8e2b",
+	"formatVersion": 1,
+	"projectId": "Unreal24H",
+	"caseId": "DA_GameSettings",
+	"rulesVersion": 3,
+	"readOnly": true,
+	"modes":
+	{
+		"quickHours": 6,
+		"fullDayHours": 24
+	},
+	"references": [
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "Quiz.Prize",
+			"targetTable": "Items",
+			"targetId": "Bread"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "RewardItem",
+			"targetTable": "Items",
+			"targetId": "Bread"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "BagClue",
+			"targetTable": "Clues",
+			"targetId": "Ticket"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "HourlyClues[0]",
+			"targetTable": "Clues",
+			"targetId": "Gate"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "HourlyClues[1]",
+			"targetTable": "Clues",
+			"targetId": "Memo"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "HourlyClues[2]",
+			"targetTable": "Clues",
+			"targetId": "Boots"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "HourlyClues[3]",
+			"targetTable": "Clues",
+			"targetId": "Bus"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "HourlyClues[4]",
+			"targetTable": "Clues",
+			"targetId": "Duty"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "EVT_PRINT_03",
+			"field": "GrantClue",
+			"targetTable": "Clues",
+			"targetId": "Jam"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "EVT_PRINT_03",
+			"field": "Choices[0]",
+			"targetTable": "Options",
+			"targetId": "CallDuty"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "EVT_PRINT_03",
+			"field": "Choices[1]",
+			"targetTable": "Options",
+			"targetId": "TakeSheet"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "EVT_PRINT_03",
+			"field": "Choices[2]",
+			"targetTable": "Options",
+			"targetId": "ReadQueue"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "EVT_PRINT_03",
+			"field": "Choices[3]",
+			"targetTable": "Options",
+			"targetId": "Leave"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "Voice",
+			"field": "RequireClue",
+			"targetTable": "Clues",
+			"targetId": "Ticket"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CallDuty",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "CallDuty"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CallDuty",
+			"field": "GrantClue",
+			"targetTable": "Clues",
+			"targetId": "Roster"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "TakeSheet",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "TakeSheet"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "TakeSheet",
+			"field": "GrantClue",
+			"targetTable": "Clues",
+			"targetId": "Third"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "TakeSheet",
+			"field": "FollowUp",
+			"targetTable": "Events",
+			"targetId": "Union"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "ReadQueue",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "ReadQueue"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "ReadQueue",
+			"field": "GrantClue",
+			"targetTable": "Clues",
+			"targetId": "Index"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "ReadQueue",
+			"field": "FollowUp",
+			"targetTable": "Events",
+			"targetId": "Audit"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "Leave",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "Leave"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Elena",
+			"field": "VerifyClue",
+			"targetTable": "Clues",
+			"targetId": "Log17"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Elena",
+			"field": "SearchClue",
+			"targetTable": "Clues",
+			"targetId": "Ink"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Elena",
+			"field": "LockerClue",
+			"targetTable": "Clues",
+			"targetId": "Glass"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Aaron",
+			"field": "VerifyClue",
+			"targetTable": "Clues",
+			"targetId": "Log23"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Aaron",
+			"field": "SearchClue",
+			"targetTable": "Clues",
+			"targetId": "Valve"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Aaron",
+			"field": "LockerClue",
+			"targetTable": "Clues",
+			"targetId": "Pump"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Rosa",
+			"field": "VerifyClue",
+			"targetTable": "Clues",
+			"targetId": "Duty"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Rosa",
+			"field": "SearchClue",
+			"targetTable": "Clues",
+			"targetId": "Bus"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Rosa",
+			"field": "LockerClue",
+			"targetTable": "Clues",
+			"targetId": "Pump"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Miller",
+			"field": "VerifyClue",
+			"targetTable": "Clues",
+			"targetId": "Duty"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Miller",
+			"field": "SearchClue",
+			"targetTable": "Clues",
+			"targetId": "Roster"
+		},
+		{
+			"sourceTable": "Characters",
+			"sourceId": "Miller",
+			"field": "LockerClue",
+			"targetTable": "Clues",
+			"targetId": "Glass"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Ticket",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Log17",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Log17",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Log23",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Aaron"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Gate",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Gate",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Boots",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Boots",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Bus",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Rosa"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Bus",
+			"field": "MatchPersonIds[1]",
+			"targetTable": "Characters",
+			"targetId": "Miller"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Duty",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Rosa"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Duty",
+			"field": "MatchPersonIds[1]",
+			"targetTable": "Characters",
+			"targetId": "Miller"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Ink",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Ink",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Valve",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Aaron"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Glass",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Glass",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Pump",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Aaron"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Roster",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Roster",
+			"field": "MatchPersonIds[1]",
+			"targetTable": "Characters",
+			"targetId": "Aaron"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Third",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Third",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Index",
+			"field": "MatchPersonIds[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		},
+		{
+			"sourceTable": "Clues",
+			"sourceId": "Index",
+			"field": "Supports[0]",
+			"targetTable": "Characters",
+			"targetId": "Elena"
+		}
+	]
+}
