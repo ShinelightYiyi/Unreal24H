@@ -54,7 +54,7 @@ bool FAuthoringController::Open(UShiftSettings* Source)
             Stations.Add(Pair.Key,StaticEnum<EDeskStation>()->GetNameStringByValue(int64(Pair.Value)));
     }
     Normalize();
-    Trace.Reset();
+    ResetTrace();
     Message(TEXT("编辑草稿与正式资产分离。修改后前往「检查与应用」保存。"));
     return true;
 }
@@ -90,6 +90,14 @@ void FAuthoringController::Normalize()
     if (!Event || !Event->Choices.Contains(OptionId))
         OptionId = Event && Event->Choices.Num() ? Event->Choices[0] : NAME_None;
     const auto* T = Table(*D,TableId);
+    auto FirstAvailable=[](const UDataTable* Source,FName Id) -> FName {
+        const auto& Rows=Source->GetRowMap();
+        if (Rows.Contains(Id)) return Id;
+        return Rows.IsEmpty() ? FName() : Rows.CreateConstIterator().Key();
+    };
+    Case.Clue=FirstAvailable(D->Clues,Case.Clue);
+    Case.Person=FirstAvailable(D->Characters,Case.Person);
+    if (const auto* Focus=Table(*D,Case.Table)) Case.Row=FirstAvailable(Focus,Case.Row);
     if (!T) RowId = NAME_None;
     else if (!T->GetRowMap().Contains(RowId))
     {
@@ -103,7 +111,7 @@ void FAuthoringController::SelectEvent(FName Id,FName Option)
     EventId = Id;
     OptionId = Option;
     Normalize();
-    Trace.Reset();
+    ResetTrace();
     const auto* O = Data()->Choice(OptionId);
     const auto* A = O ? Data()->Action(O->Action) : nullptr;
     if (A) Memory = A->Memory;
@@ -119,7 +127,7 @@ void FAuthoringController::SelectTable(FName Kind,FName Row)
 void FAuthoringController::Changed()
 {
     Normalize();
-    Trace.Reset();
+    ResetTrace();
     Message(TEXT("已更新草稿，正式资产不变。"));
 }
 
@@ -283,9 +291,11 @@ TArray<FString> FAuthoringController::Problems() const
 
 bool FAuthoringController::Simulate()
 {
+    ResetTrace();
     const auto Errors = Problems();
     if (!Errors.IsEmpty()) { Message(Errors[0],true); Trace = FString::Join(Errors,TEXT("\n")); return false; }
-    Trace = AuthoringSimulation::Run(Draft.Get(),EventId,OptionId,Memory,Seed,Sanity,bBlackout,bFullDay);
+    Trace = AuthoringSimulation::Run(Draft.Get(),EventId,OptionId,Memory,Seed,Sanity,bBlackout,bFullDay,&Playback);
+    if (Playback.Frames.IsEmpty()) { Message(TEXT("未生成可用轨迹，请检查试跑事件与设置。"),true); return false; }
     Message(TEXT("已试跑草稿。仅使用隔离模型，不写玩家存档。"));
     return true;
 }

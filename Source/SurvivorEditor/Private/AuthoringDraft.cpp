@@ -1,4 +1,5 @@
 #include "AuthoringDraft.h"
+#include "AuthoringCase.h"
 
 #include "DataTableEditorUtils.h"
 #include "Editor.h"
@@ -283,7 +284,9 @@ TArray<FString> FAuthoringDraft::Validate() const
         if (!Table || Table->GetRowMap().Contains(NAME_None))
             return { FString(Binding.Label) + TEXT(" 表缺失或行 ID 为空。") };
     }
-    return Get()->CheckRules();
+    auto Errors=Get()->CheckRules();
+    Errors.Append(AuthoringCase::Build(*Get()).Errors);
+    return Errors;
 }
 
 TArray<FString> FAuthoringDraft::Diff() const

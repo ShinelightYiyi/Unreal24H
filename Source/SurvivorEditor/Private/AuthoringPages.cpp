@@ -50,6 +50,8 @@ void SAuthoringWorkbench::RenderLibrary()
         Add(1,Button(Text,[this,Id]{C.SelectTable(C.TableId,Id); Columns[2]->SetScrollOffset(0);},Id==C.RowId));
     }
     if (C.RowId.IsNone()) return;
+    if (C.TableId=="Events" || C.TableId=="Clues" || C.TableId=="Characters")
+        Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase(C.TableId,C.RowId);}));
     if (C.TableId=="Items" || C.TableId=="Characters" || C.TableId=="Clues")
         CopyControls(0,TEXT("复制所选内容"),[this](FName Id){C.CopyContent(Id);});
     if (C.TableId=="Events")
@@ -78,26 +80,27 @@ void SAuthoringWorkbench::RenderSimulation()
     }
     Title(1,TEXT("记忆与路线"));
     Add(1,SNew(SHorizontalBox)
-        +SHorizontalBox::Slot()[Button(TEXT("无记忆"),[this]{C.Memory=EShiftMemory::None; C.Trace.Reset();},C.Memory==EShiftMemory::None)]
-        +SHorizontalBox::Slot()[Button(TEXT("工人"),[this]{C.Memory=EShiftMemory::Worker; C.Trace.Reset();},C.Memory==EShiftMemory::Worker)]
-        +SHorizontalBox::Slot()[Button(TEXT("终端熟练工"),[this]{C.Memory=EShiftMemory::Operator; C.Trace.Reset();},C.Memory==EShiftMemory::Operator)]);
+        +SHorizontalBox::Slot()[Button(TEXT("无记忆"),[this]{C.Memory=EShiftMemory::None; C.ResetTrace();},C.Memory==EShiftMemory::None)]
+        +SHorizontalBox::Slot()[Button(TEXT("工人"),[this]{C.Memory=EShiftMemory::Worker; C.ResetTrace();},C.Memory==EShiftMemory::Worker)]
+        +SHorizontalBox::Slot()[Button(TEXT("终端熟练工"),[this]{C.Memory=EShiftMemory::Operator; C.ResetTrace();},C.Memory==EShiftMemory::Operator)]);
     Add(1,Label(TEXT("随机种子")));
     Add(1,TextInput(FString::FromInt(C.Seed),[this](FString V){
         int32 Seed=0;
-        if (LexTryParseString(Seed,*V) && FString::FromInt(Seed)==V) { C.Seed=Seed; C.Trace.Reset(); }
+        if (LexTryParseString(Seed,*V) && FString::FromInt(Seed)==V) { C.Seed=Seed; C.ResetTrace(); }
         else C.Message(TEXT("种子需为整数。"),true);
     }));
     Add(1,Label(TEXT("目标时理智   /   -1 保留自然值，0 至 100 人工覆盖")));
     Add(1,TextInput(FString::FromInt(C.Sanity),[this](FString V){
         int32 Value=0;
         if (LexTryParseString(Value,*V) && FString::FromInt(Value)==V && FMath::IsWithinInclusive(Value,-1,100))
-        { C.Sanity=Value; C.Trace.Reset(); }
+        { C.Sanity=Value; C.ResetTrace(); }
         else C.Message(TEXT("理智需为 -1 或 0 至 100 的整数。"),true);
     }));
     Add(1,SNew(SHorizontalBox)
-        +SHorizontalBox::Slot()[Button(C.bFullDay ? TEXT("全天 · 24 小时") : TEXT("短班 · 配置时长"),[this]{C.bFullDay=!C.bFullDay; C.Trace.Reset();},C.bFullDay)]
-        +SHorizontalBox::Slot()[Button(C.bBlackout ? TEXT("断电路线") : TEXT("自动调压"),[this]{C.bBlackout=!C.bBlackout; C.Trace.Reset();},C.bBlackout)]);
+        +SHorizontalBox::Slot()[Button(C.bFullDay ? TEXT("全天 · 24 小时") : TEXT("短班 · 配置时长"),[this]{C.bFullDay=!C.bFullDay; C.ResetTrace();},C.bFullDay)]
+        +SHorizontalBox::Slot()[Button(C.bBlackout ? TEXT("断电路线") : TEXT("自动调压"),[this]{C.bBlackout=!C.bBlackout; C.ResetTrace();},C.bBlackout)]);
     Add(1,Button(TEXT("运行草稿   →"),[this]{C.Simulate(); Columns[2]->SetScrollOffset(0);},true));
+    Add(1,Button(TEXT("逐时查看玩家所见"),[this]{if(C.PlayerPreview()) bResetScroll=true;},false,!C.Playback.Frames.IsEmpty()));
     Add(1,Label(TEXT("从 00:00 开始，跳过抢答，自动开袋和补给。断电路线在目标时刻前不调压。受阻时自动走免费出口。")));
     Title(2,TEXT("独立模型   /   执行记录"));
     Add(2,Label(C.Trace.IsEmpty() ? TEXT("选择事件与分支，点击运行草稿。结果仅保存在当前工作台。") : C.Trace));
@@ -127,5 +130,9 @@ void SAuthoringWorkbench::RenderReview()
     Title(2,FString::Printf(TEXT("配置问题   /   %d"),Errors.Num()));
     if (Errors.IsEmpty()) Add(2,Label(TEXT("规则校验通过。保存前请试跑受影响的路线，确认时刻、资源与奖励。")));
     for (const auto& Line : Errors) Add(2,Label(Line,11));
+    const auto Graph=AuthoringCase::Build(*C.Data());
+    Title(2,FString::Printf(TEXT("案件提醒   /   %d"),Graph.Warnings.Num()));
+    for (const auto& Line : Graph.Warnings) Add(2,Label(Line));
+    Add(2,Button(TEXT("返回案件关系"),[this]{C.Case.bPlayer=false;Show(EWorkbenchPage::Case);}));
     Add(2,Button(TEXT("前往隔离试跑"),[this]{Show(EWorkbenchPage::Simulate);}));
 }

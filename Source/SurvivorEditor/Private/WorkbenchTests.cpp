@@ -6,6 +6,7 @@
 #include "Framework/Docking/TabManager.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
+#include "Input/DragAndDrop.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Widgets/Input/SButton.h"
@@ -15,6 +16,39 @@
 
 namespace
 {
+    TSharedPtr<SWidget> FindCard(TSharedRef<SWidget> Widget,FName Tag)
+    {
+        if (Widget->GetTag()==Tag) return Widget;
+        auto* Children=Widget->GetChildren();
+        for (int32 I=0;Children && I<Children->Num();++I)
+            if (auto Node=FindCard(Children->GetChildAt(I),Tag)) return Node;
+        return {};
+    }
+
+    bool TestDrop(const TSharedRef<SWidget>& Root,int32 Paper,int32 Destination,int32 Index)
+    {
+        auto Start=FindCard(Root,FName(*FString::Printf(TEXT("Case.1.%d"),Paper)));
+        auto End=FindCard(Root,FName(*FString::Printf(TEXT("Case.%d.%d"),Destination,Index)));
+        if (!Start || !End) return false;
+        const FPointerEvent Mouse;
+        const auto Drag=Start->OnDragDetected(Start->GetCachedGeometry(),Mouse).GetDragDropContent();
+        if (!Drag) return false;
+        const bool Handled=End->OnDrop(End->GetCachedGeometry(),FDragDropEvent(Mouse,Drag)).IsEventHandled();
+        Drag->OnDrop(Handled,Mouse);
+        return Handled;
+    }
+
+    bool SaveShot(TSharedRef<SWidget> Widget,const FString& Path)
+    {
+        FIntVector Size;
+        TArray<FColor> Pixels;
+        if (!FSlateApplication::Get().TakeScreenshot(Widget,Pixels,Size)) return false;
+        for (auto& Pixel : Pixels) Pixel.A=255;
+        TArray64<uint8> Bytes;
+        FImageUtils::PNGCompressImageArray(Size.X,Size.Y,Pixels,Bytes);
+        return FFileHelper::SaveArrayToFile(Bytes,*Path);
+    }
+
     TSharedPtr<SEditableTextBox> FindInput(TSharedRef<SWidget> Widget,FName Key)
     {
         if (Widget->GetTag()==Key && Widget->GetType()=="SEditableTextBox")
@@ -80,6 +114,19 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         TestTrue(TEXT("Redo"),C.Draft.IsDirty());
     }
     Click(TEXT("事件流程"));
+    Click(TEXT("案件关系"));
+    Click(TEXT("练习 · 纸边压痕"));
+    TestTrue(TEXT("Exercise selects return call"),C.Case.Row=="Union" && C.Case.Clue=="PaperMargin");
+    Click(TEXT("添加印证"));
+    TestTrue(TEXT("Inspector edited correct row"),C.Data()->Clue("PaperMargin") && C.Data()->Clue("PaperMargin")->Supports.Contains("Aaron"));
+    Click(TEXT("撤销"));
+    Click(TEXT("查看玩家所见   →"));
+    Click(TEXT("05:00"));
+    TestTrue(TEXT("Player hour"),C.Case.bPlayer && C.Case.Frame==5);
+    Click(TEXT("返回作者视图"));
+    Click(TEXT("撤销"));
+    TestFalse(TEXT("Reverted whole example"),C.Data()->Clue("PaperMargin")!=nullptr);
+    Click(TEXT("事件流程"));
     C.Edit([](UShiftSettings& Data){Data.Options->FindRow<FDeskChoiceRow>("TakeSheet",TEXT("Test"))->FollowHour=2;});
     TestTrue(TEXT("Invalid callback refused"),!C.Problems().IsEmpty() && !C.Simulate());
     C.History(false);
@@ -118,15 +165,7 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
             .UseOSWindowBorder(false).SupportsMaximize(false).SupportsMinimize(false)[Workbench];
         FSlateApplication::Get().AddWindow(Window);
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
-            FIntVector Size;
-            TArray<FColor> Pixels;
-            if (TestTrue(TEXT("Render Slate"),FSlateApplication::Get().TakeScreenshot(Workbench,Pixels,Size)))
-            {
-                for (auto& Pixel : Pixels) Pixel.A=255;
-                TArray64<uint8> Bytes;
-                FImageUtils::PNGCompressImageArray(Size.X,Size.Y,Pixels,Bytes);
-                TestTrue(TEXT("Save preview"),FFileHelper::SaveArrayToFile(Bytes,*(Dir/TEXT("Workbench.png"))));
-            }
+            TestTrue(TEXT("Render Slate"),SaveShot(Workbench,Dir/TEXT("Workbench.png")));
             // Commit an actual Slate field by changing focus, independent of the sample shortcut.
             const auto Field=FindInput(Workbench,"FollowHour");
             if (TestTrue(TEXT("Found the callback input"),Field.IsValid()))
@@ -140,8 +179,31 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
                 Editor.History(false);
                 TestFalse(TEXT("Undid the form edit"),Editor.Draft.IsDirty());
             }
-            Window->RequestDestroyWindow();
+            Workbench->OpenCase("Events","EVT_PRINT_03","TakeSheet");
+            Workbench->Refresh();
         },1.0f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render graph"),SaveShot(Workbench,Dir/TEXT("CaseGraph.png")));
+            auto& Controller=Workbench->C;
+            const auto Slice=Controller.CaseSlice(AuthoringCase::Build(*Controller.Data()));
+            const int32 Paper=Slice.Clues.IndexOfByKey("Third");
+            const int32 Person=Controller.Data()->Characters->GetRowNames().IndexOfByKey("Aaron");
+            const int32 Leave=Slice.Ports.IndexOfByPredicate([](const auto& Port){return Port.Option=="Leave";});
+            TestTrue(TEXT("Slate drag to a suspect"),TestDrop(Workbench,Paper,2,Person) &&
+                Controller.Data()->Clue("Third")->MatchPersonIds.Contains("Aaron"));
+            Controller.History(false);
+            TestTrue(TEXT("Slate drag to a vacant branch"),TestDrop(Workbench,Paper,0,Leave) &&
+                Controller.Data()->Choice("Leave")->GrantClue=="Third");
+            Controller.History(false);
+            TestFalse(TEXT("No persistent edits after drops"),Controller.Draft.IsDirty());
+            TestTrue(TEXT("Real playback"),Controller.PlayerPreview());
+            Controller.Case.Frame=3;
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render player frame"),SaveShot(Workbench,Dir/TEXT("CasePlayer.png")));
+            Window->RequestDestroyWindow();
+        },.6f));
     }
     return true;
 }

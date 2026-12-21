@@ -61,8 +61,9 @@ FName FindExit(const UShiftSettings& Data, const FDeskEventRow& Event)
 }
 
 FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemory Memory,
-    int32 Seed, int32 Sanity, bool bBlackout, bool bFullDay)
+    int32 Seed, int32 Sanity, bool bBlackout, bool bFullDay, FPlayback* Playback)
 {
+    if (Playback) Playback->Frames.Reset();
     if (!Settings) return TEXT("没有可试跑的配置。");
     const auto Errors = Settings->CheckRules();
     if (!Errors.IsEmpty()) return TEXT("请先修正配置。\n") + FString::Join(Errors, TEXT("\n"));
@@ -86,6 +87,21 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
     if (bBlackout) Log += TEXT("断电路线在目标时点前不调压，选项处理完再修复。\n");
     AppendResult(Log, S, Opening);
 
+    auto Capture = [&]()
+    {
+        if (!Playback) return;
+        auto& Frames = Playback->Frames;
+        if (Frames.IsEmpty() || Frames.Last().Hour != S.Hour) Frames.AddDefaulted();
+        auto& Frame = Frames.Last();
+        Frame.Hour = S.Hour;
+        Frame.People = S.People;
+        Frame.Evidence = S.Evidence;
+        // The model adds callbacks to Seen on delivery, not on scheduling.
+        Frame.Events = Model.Run.Seen;
+        Frame.bEnded = S.bEnded;
+    };
+    Capture();
+
     auto Request = [&](FName Action, FName Subject = NAME_None, FName Evidence = NAME_None)
     {
         return FDeskRequest{Action, Subject, Evidence, S.Revision, S.RunId};
@@ -95,7 +111,11 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         const auto Result = Model.Execute(Q);
         if (!Result.bAccepted)
             Log.Appendf(TEXT("%02d:00 %s 受阻，%s\n"), S.Hour, *Q.Action.ToString(), *Result.Reason);
-        else AppendResult(Log, S, Result);
+        else
+        {
+            AppendResult(Log, S, Result);
+            Capture();
+        }
         return Result.bAccepted;
     };
     const auto Actions = Settings->Actions->GetRowNames();

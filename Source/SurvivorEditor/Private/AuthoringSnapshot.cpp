@@ -1,5 +1,6 @@
 #include "AuthoringSnapshot.h"
 
+#include "AuthoringCase.h"
 #include "Dom/JsonObject.h"
 #include "Misc/SecureHash.h"
 #include "Model/ShiftData.h"
@@ -14,6 +15,73 @@ namespace
 {
     using FObject = TSharedRef<FJsonObject>;
     using FValues = TArray<TSharedPtr<FJsonValue>>;
+
+    const TCHAR* EdgeKind(AuthoringCase::EKind Kind)
+    {
+        using AuthoringCase::EKind;
+        switch (Kind)
+        {
+        case EKind::Bag: return TEXT("Bag");
+        case EKind::Hourly: return TEXT("Hourly");
+        case EKind::Verify: return TEXT("Verify");
+        case EKind::Search: return TEXT("Search");
+        case EKind::Locker: return TEXT("Locker");
+        case EKind::Require: return TEXT("Require");
+        case EKind::Grant: return TEXT("Grant");
+        case EKind::Choice: return TEXT("Choice");
+        case EKind::Callback: return TEXT("Callback");
+        case EKind::Match: return TEXT("Match");
+        case EKind::Support: return TEXT("Support");
+        }
+        checkNoEntry();
+        return TEXT("Unknown");
+    }
+
+    // Author-only projection of the same graph used by the editor. Keep it outside the content revision.
+    FObject CaseGraph(const UShiftSettings& Settings)
+    {
+        auto Graph = AuthoringCase::Build(Settings);
+        const FObject Result = MakeShared<FJsonObject>();
+        Result->SetNumberField(TEXT("version"), 1);
+        Result->SetBoolField(TEXT("authorOnly"), true);
+        FValues Edges;
+        for (const auto& Edge : Graph.Edges)
+        {
+            const FObject Item = MakeShared<FJsonObject>();
+            Item->SetStringField(TEXT("kind"), EdgeKind(Edge.Kind));
+            Item->SetStringField(TEXT("clue"), Edge.Clue.ToString());
+            if (!Edge.Person.IsNone()) Item->SetStringField(TEXT("person"), Edge.Person.ToString());
+            if (!Edge.Event.IsNone()) Item->SetStringField(TEXT("event"), Edge.Event.ToString());
+            if (!Edge.Option.IsNone()) Item->SetStringField(TEXT("option"), Edge.Option.ToString());
+            if (Edge.Hour >= 0) Item->SetNumberField(TEXT("hour"), Edge.Hour);
+            Edges.Add(MakeShared<FJsonValueObject>(Item));
+        }
+        Result->SetArrayField(TEXT("edges"), Edges);
+
+        Graph.SourceGroups.KeySort(FNameLexicalLess());
+        FValues Groups;
+        for (auto& Pair : Graph.SourceGroups)
+        {
+            Pair.Value.Sort(FNameLexicalLess());
+            FValues Clues;
+            for (const FName Id : Pair.Value) Clues.Add(MakeShared<FJsonValueString>(Id.ToString()));
+            const FObject Group = MakeShared<FJsonObject>();
+            Group->SetStringField(TEXT("sourceId"), Pair.Key.ToString());
+            Group->SetArrayField(TEXT("clues"), Clues);
+            Groups.Add(MakeShared<FJsonValueObject>(Group));
+        }
+        Result->SetArrayField(TEXT("sourceGroups"), Groups);
+        auto WriteMessages = [&](const TCHAR* Field, TArray<FString>& Messages)
+        {
+            Messages.Sort();
+            FValues List;
+            for (const FString& Text : Messages) List.Add(MakeShared<FJsonValueString>(Text));
+            Result->SetArrayField(Field, List);
+        };
+        WriteMessages(TEXT("warnings"), Graph.Warnings);
+        WriteMessages(TEXT("errors"), Graph.Errors);
+        return Result;
+    }
 
     // SourceId names an independent source of evidence. It is not a clue row reference.
     const TMap<FString, FString> Targets = {
@@ -273,6 +341,7 @@ FString Export(const UShiftSettings& Settings)
     Modes->SetNumberField(TEXT("fullDayHours"), 24);
     Root->SetObjectField(TEXT("modes"), Modes);
     Root->SetArrayField(TEXT("references"), Links);
+    Root->SetObjectField(TEXT("caseGraph"), CaseGraph(Settings));
     FString Json;
     if (!FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json))) return {};
     return Json;

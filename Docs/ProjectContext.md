@@ -27,7 +27,7 @@
 | --- | --- |
 | [EmptyProject.uproject](../EmptyProject.uproject) | 关联 5.9。运行中的编辑器、引擎 `Build.version` 和 MCP 均为 **5.9.0，CL 61469031**。本机引擎目录为 `D:\UE\UE_5.9\Engine`。 |
 | 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
-| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-21 实测。仅 Editor 加载，工具菜单打开「24 小时 · 玩法工作台」。支持事件流程、内容库、隔离试跑、检查与应用。正式数据仍由配置资产与六表维护，JSON 只读。运行 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1) 独立验证。 |
+| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-21 实测。仅 Editor 加载，工具菜单打开「24 小时 · 玩法工作台」。支持事件流程、内容库、[案件关系与玩家逐时预览](AuthoringManual.md#案件关系)、隔离试跑、检查与应用。正式数据仍由配置资产与六表维护，JSON 只读。运行 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1) 独立验证。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
 | [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。一份 `DA_GameSettings` 引用六张 DataTable。模板资产未改。 |
 

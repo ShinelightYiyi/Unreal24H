@@ -101,6 +101,8 @@
 
 以[架构计划](ArchitecturePlan.md)中的阶段 2 至 5 为准。继续补正式演绎样例、特殊电路故障与应急道具，再扩展抢答赛、全天调查和多周目。热更新素材不能改变玩法结算。
 
-[工作台首版](AuthoringManual.md) 位于仅编辑器模块 [SurvivorEditor](../Source/SurvivorEditor)。`FAuthoringDraft` 管理配置副本、历史、差异和安全保存。`FAuthoringController` 负责选中行、分支关联和命令。`SAuthoringWorkbench` 用 Slate 编辑和呈现。视图用表名、行 ID 和字段定位，每次修订重新取值，不跨版本保留行指针。校验复用 `UShiftSettings::CheckRules`，试跑使用隔离的 `FShiftModel`。正式资产写入前核查内存和磁盘，保存后独立读回复核。JSON 只用于对照。
+[玩法工作台](AuthoringManual.md) 位于仅编辑器模块 [SurvivorEditor](../Source/SurvivorEditor)。`FAuthoringDraft` 管理配置副本、历史、差异和安全保存。`FAuthoringController` 负责选中行、分支关联和命令。`SAuthoringWorkbench` 用 Slate 编辑和呈现。视图用表名、行 ID 和字段定位，每次修订重新取值，不跨版本保留行指针。校验复用 `UShiftSettings::CheckRules`，试跑使用隔离的 `FShiftModel`。正式资产写入前核查内存和磁盘，保存后独立读回复核。JSON 只用于对照。
+
+[案件图](AuthoringManual.md#案件关系)从表的稳定 ID 构建。编辑器 `AuthoringCase::Build` 提供关系、来源组和检查，快照与界面共用。控制器按当前起点取子图，每次改线都写回草稿原字段。Slate 画布只发送选择和拖放意图。玩家视图只读取隔离模型生成的逐时已知 ID 和对应公开文字，禁止显示作者关系、身份和未来回执。草稿或试跑参数变更时清空轨迹。
 
 后续开发顺序见[工作台架构与计划](AuthoringPlan.md)。当前只维护 UE 内的一份配置。Web 编辑端与 `data` 分支留待单独立项。具体规则和测试回查[策划案 §4、§8、§10、§13、§15 与附录 A](https://chatgpt.com/space/page_4607984854588191a774dfad2c42fccd)。

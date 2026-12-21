@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class SScrollBox;
+class SSplitter;
 
 class SAuthoringWorkbench final : public SCompoundWidget
 {
@@ -23,6 +24,9 @@ private:
     bool bResetScroll = false;
     TSharedPtr<SScrollBox> Columns[3];
     TSharedPtr<SBox> Header;
+    TSharedPtr<SSplitter> Panels;
+    bool bWide = false;
+    FName CaseCategory = "Events";
     TMap<FName,FString> PendingIds;
     bool bTextCommit = false;
     using FLookup = TFunction<void*(UShiftSettings&)>;
@@ -39,6 +43,10 @@ private:
     void RenderFlow();
     void RenderLibrary();
     void RenderSimulation();
+    void RenderCase();
+    void RenderPlayerCase();
+    void OpenCase(FName Table,FName Id,FName Option=NAME_None);
+    void Wire(const AuthoringCase::FEdge& Slot,FName Material);
     void RenderReview();
     void RenderEventList();
     void RenderForm(int32 Column, FName Table, FName Row);

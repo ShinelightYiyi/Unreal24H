@@ -38,7 +38,7 @@ void SAuthoringWorkbench::Construct(const FArguments& Args)
         ChildSlot[Label(C.Notice)];
         return;
     }
-    TSharedRef<SSplitter> Panels = SNew(SSplitter).PhysicalSplitterHandleSize(5);
+    Panels = SNew(SSplitter).PhysicalSplitterHandleSize(5);
     for (int32 I=0; I<3; ++I)
     {
         Panels->AddSlot().Value(I==0 ? .21f : I==1 ? .43f : .36f).MinSize(160)
@@ -52,11 +52,12 @@ void SAuthoringWorkbench::Construct(const FArguments& Args)
     [
         SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight().Padding(8,6)[ SAssignNew(Header,SBox) ]
-        +SVerticalBox::Slot().FillHeight(1)[ Panels ]
+        +SVerticalBox::Slot().FillHeight(1)[ Panels.ToSharedRef() ]
         +SVerticalBox::Slot().AutoHeight().Padding(12,6)
         [
             SNew(STextBlock).AutoWrapText(true)
-            .Text_Lambda([this]{return Txt(C.Notice);})
+            .Text_Lambda([this]{return Txt(C.Page==EWorkbenchPage::Case && C.Case.bPlayer ?
+                TEXT("玩家所见   /   只读 · 跟随本次试跑已公开的信息。编辑请返回作者视图。") : C.Notice);})
             .ColorAndOpacity_Lambda([this]{return FSlateColor(C.bError ? FLinearColor(1,.45f,.28f) : Mint);})
         ]
     ];
@@ -159,21 +160,41 @@ void SAuthoringWorkbench::Refresh()
     const bool bDirty = C.Draft.IsDirty();
     Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4,0,14,0)
         [ SNew(STextBlock).Text(Txt(bDirty ? TEXT("24H   /   草稿 *") : TEXT("24H   /   同步"))).ColorAndOpacity(Mint) ];
-    const TCHAR* Pages[] = {TEXT("事件流程"),TEXT("内容库"),TEXT("隔离试跑"),TEXT("检查与应用")};
-    for (int32 Index=0; Index<4; ++Index)
+    const bool bCasePage=C.Page==EWorkbenchPage::Case;
+    if (bCasePage!=bWide)
+    {
+        bWide=bCasePage;
+        Panels->SlotAt(0).SetSizeValue(bWide?.17f:.21f);
+        Panels->SlotAt(1).SetSizeValue(bWide?.57f:.43f);
+        Panels->SlotAt(2).SetSizeValue(bWide?.26f:.36f);
+    }
+    const TCHAR* Pages[] = {TEXT("事件流程"),TEXT("内容库"),TEXT("案件关系"),TEXT("隔离试跑"),TEXT("检查与应用")};
+    for (int32 Index=0; Index<UE_ARRAY_COUNT(Pages); ++Index)
     {
         auto Page = static_cast<EWorkbenchPage>(Index);
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(Pages[Index],[this,Page]{Show(Page);},Page==C.Page)];
     }
     Bar->AddSlot().FillWidth(1)[SNullWidget::NullWidget];
+    if (bCasePage && C.Case.bPlayer)
+    {
+        Bar->AddSlot().AutoWidth()[Button(TEXT("返回作者视图"),[this]{C.Case.bPlayer=false; bResetScroll=true;},true)];
+        Header->SetContent(Bar);
+        RenderPlayerCase();
+        return;
+    }
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("撤销"),[this]{C.History(false);},false,C.Draft.CanUndo())];
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("重做"),[this]{C.History(true);},false,C.Draft.CanRedo())];
-    Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 改到 05:00"),[this]{C.Example(); bRoot=false; bResetScroll=true;})];
+    if (bCasePage)
+        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 纸边压痕"),[this]{
+            if (C.ExampleEvidence()) { CaseCategory="Events"; bResetScroll=true; }
+        })];
+    else Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 改到 05:00"),[this]{C.Example(); bRoot=false; bResetScroll=true;})];
     Header->SetContent(Bar);
     switch(C.Page)
     {
     case EWorkbenchPage::Flow: RenderFlow(); break;
     case EWorkbenchPage::Library: RenderLibrary(); break;
+    case EWorkbenchPage::Case: RenderCase(); break;
     case EWorkbenchPage::Simulate: RenderSimulation(); break;
     case EWorkbenchPage::Review: RenderReview(); break;
     }
@@ -181,7 +202,8 @@ void SAuthoringWorkbench::Refresh()
 
 void SAuthoringWorkbench::CopyControls(int32 Column, const FString& Caption, TFunction<void(FName)> OnCreate)
 {
-    const FName Key=C.Page==EWorkbenchPage::Library ? C.TableId : FName(Column==0 ? "Events" : "Options");
+    const FName Key=C.Page==EWorkbenchPage::Library ? C.TableId :
+        C.Page==EWorkbenchPage::Case ? FName("CaseClue") : FName(Column==0 ? "Events" : "Options");
     Add(Column,SNew(SEditableTextBox).Text(Txt(PendingIds.FindRef(Key))).HintText(Txt(TEXT("输入新 ID")))
         .OnTextChanged_Lambda([this,Key](const FText& T){PendingIds.Add(Key,T.ToString());}));
     Add(Column,Button(Caption,[this,OnCreate,Key]{
@@ -226,6 +248,7 @@ void SAuthoringWorkbench::RenderEventList()
 void SAuthoringWorkbench::RenderFlow()
 {
     RenderEventList();
+    Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase("Events",C.EventId,C.OptionId);}));
     Title(0,TEXT("新增事件"));
     Add(0,Label(TEXT("复制后共享原选项。普通事件初始概率为 0%。")));
     CopyControls(0,TEXT("复制所选事件"),[this](FName Id){if(C.Duplicate(Id,true)) bRoot=true;});

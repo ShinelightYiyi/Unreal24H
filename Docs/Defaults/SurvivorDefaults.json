@@ -2007,5 +2007,346 @@
 			"targetTable": "Characters",
 			"targetId": "Elena"
 		}
-	]
+	],
+	"caseGraph":
+	{
+		"version": 1,
+		"authorOnly": true,
+		"edges": [
+			{
+				"kind": "Bag",
+				"clue": "Ticket"
+			},
+			{
+				"kind": "Hourly",
+				"clue": "Gate",
+				"hour": 1
+			},
+			{
+				"kind": "Hourly",
+				"clue": "Memo",
+				"hour": 2
+			},
+			{
+				"kind": "Hourly",
+				"clue": "Boots",
+				"hour": 3
+			},
+			{
+				"kind": "Hourly",
+				"clue": "Bus",
+				"hour": 4
+			},
+			{
+				"kind": "Hourly",
+				"clue": "Duty",
+				"hour": 5
+			},
+			{
+				"kind": "Verify",
+				"clue": "Log17",
+				"person": "Elena"
+			},
+			{
+				"kind": "Search",
+				"clue": "Ink",
+				"person": "Elena"
+			},
+			{
+				"kind": "Locker",
+				"clue": "Glass",
+				"person": "Elena"
+			},
+			{
+				"kind": "Verify",
+				"clue": "Log23",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Search",
+				"clue": "Valve",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Locker",
+				"clue": "Pump",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Verify",
+				"clue": "Duty",
+				"person": "Rosa"
+			},
+			{
+				"kind": "Search",
+				"clue": "Bus",
+				"person": "Rosa"
+			},
+			{
+				"kind": "Locker",
+				"clue": "Pump",
+				"person": "Rosa"
+			},
+			{
+				"kind": "Verify",
+				"clue": "Duty",
+				"person": "Miller"
+			},
+			{
+				"kind": "Search",
+				"clue": "Roster",
+				"person": "Miller"
+			},
+			{
+				"kind": "Locker",
+				"clue": "Glass",
+				"person": "Miller"
+			},
+			{
+				"kind": "Require",
+				"clue": "Ticket",
+				"event": "Voice",
+				"hour": 1
+			},
+			{
+				"kind": "Grant",
+				"clue": "Jam",
+				"event": "EVT_PRINT_03",
+				"hour": 3
+			},
+			{
+				"kind": "Choice",
+				"clue": "Roster",
+				"event": "EVT_PRINT_03",
+				"option": "CallDuty",
+				"hour": 4
+			},
+			{
+				"kind": "Choice",
+				"clue": "Third",
+				"event": "EVT_PRINT_03",
+				"option": "TakeSheet",
+				"hour": 4
+			},
+			{
+				"kind": "Choice",
+				"clue": "Index",
+				"event": "EVT_PRINT_03",
+				"option": "ReadQueue",
+				"hour": 4
+			},
+			{
+				"kind": "Match",
+				"clue": "Ticket",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Log17",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Log17",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Log23",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Match",
+				"clue": "Gate",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Gate",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Boots",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Boots",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Bus",
+				"person": "Rosa"
+			},
+			{
+				"kind": "Match",
+				"clue": "Bus",
+				"person": "Miller"
+			},
+			{
+				"kind": "Match",
+				"clue": "Duty",
+				"person": "Rosa"
+			},
+			{
+				"kind": "Match",
+				"clue": "Duty",
+				"person": "Miller"
+			},
+			{
+				"kind": "Match",
+				"clue": "Ink",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Ink",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Valve",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Match",
+				"clue": "Glass",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Glass",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Pump",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Match",
+				"clue": "Roster",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Roster",
+				"person": "Aaron"
+			},
+			{
+				"kind": "Match",
+				"clue": "Third",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Third",
+				"person": "Elena"
+			},
+			{
+				"kind": "Match",
+				"clue": "Index",
+				"person": "Elena"
+			},
+			{
+				"kind": "Support",
+				"clue": "Index",
+				"person": "Elena"
+			}
+		],
+		"sourceGroups": [
+			{
+				"sourceId": "BUS",
+				"clues": [
+					"Bus"
+				]
+			},
+			{
+				"sourceId": "CALL",
+				"clues": [
+					"Roster"
+				]
+			},
+			{
+				"sourceId": "FILM",
+				"clues": [
+					"Glass"
+				]
+			},
+			{
+				"sourceId": "K7",
+				"clues": [
+					"Log17",
+					"Log23",
+					"Ticket"
+				]
+			},
+			{
+				"sourceId": "NOTE",
+				"clues": [
+					"Memo"
+				]
+			},
+			{
+				"sourceId": "PAPER",
+				"clues": [
+					"Third"
+				]
+			},
+			{
+				"sourceId": "PHOTO",
+				"clues": [
+					"Boots"
+				]
+			},
+			{
+				"sourceId": "PUMP",
+				"clues": [
+					"Pump"
+				]
+			},
+			{
+				"sourceId": "QUEUE",
+				"clues": [
+					"Index"
+				]
+			},
+			{
+				"sourceId": "SCRAP",
+				"clues": [
+					"Jam"
+				]
+			},
+			{
+				"sourceId": "SHIFT",
+				"clues": [
+					"Duty"
+				]
+			},
+			{
+				"sourceId": "TAPE",
+				"clues": [
+					"Ink"
+				]
+			},
+			{
+				"sourceId": "TOOLS",
+				"clues": [
+					"Valve"
+				]
+			},
+			{
+				"sourceId": "WEST",
+				"clues": [
+					"Gate"
+				]
+			}
+		],
+		"warnings": [
+			"K7  同源材料对同一人最多计一份。  Ticket、Log17、Log23"
+		],
+		"errors": []
+	}
 }

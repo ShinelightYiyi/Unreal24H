@@ -1,8 +1,35 @@
 #pragma once
 
 #include "AuthoringDraft.h"
+#include "AuthoringCase.h"
+#include "AuthoringSimulation.h"
 
-enum class EWorkbenchPage : uint8 { Flow, Library, Simulate, Review };
+enum class EWorkbenchPage : uint8 { Flow, Library, Case, Simulate, Review };
+
+struct FCaseSelection
+{
+    FName Table = "Events";
+    FName Row = "EVT_PRINT_03";
+    FName Clue = "Third";
+    FName Person = "Elena";
+    AuthoringCase::FEdge Port{AuthoringCase::EKind::Choice,"Third",NAME_None,"EVT_PRINT_03","TakeSheet"};
+    bool bPlayer = false;
+    int32 Frame = 0;
+};
+
+struct FCaseSlice
+{
+    TArray<AuthoringCase::FEdge> Ports;
+    TArray<FName> Clues;
+    int32 Selected=INDEX_NONE;
+};
+
+struct FCaseCoverage
+{
+    int32 Sources=0, Supporting=0;
+    int32 Observed=0, ObservedSupporting=0;
+    int32 PairHour=INDEX_NONE, CorroboratedHour=INDEX_NONE;
+};
 
 // Selection is by logical ID only. A draft revision can replace every table at once.
 class FAuthoringController
@@ -22,6 +49,17 @@ public:
     bool bFullDay = false;
     EShiftMemory Memory = EShiftMemory::Worker;
     FString Trace;
+    FCaseSelection Case;
+    AuthoringSimulation::FPlayback Playback;
+    void ResetTrace();
+    void FocusCase(FName Kind,FName Id,FName Option=NAME_None);
+    bool SetRelation(FName Clue,FName Person,AuthoringCase::EKind Kind,bool bConnect);
+    bool SetPort(const AuthoringCase::FEdge& Port,FName Clue);
+    bool TogglePersonFlag(bool bTarget);
+    bool ExampleEvidence();
+    bool PlayerPreview();
+    FCaseSlice CaseSlice(const AuthoringCase::FGraph& Graph) const;
+    FCaseCoverage Coverage(FName Person) const;
 
     bool Open(UShiftSettings* Source);
     bool Reload();

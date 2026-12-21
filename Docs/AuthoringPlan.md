@@ -2,7 +2,7 @@
 
 **设计提案 · 2026-12-18 · 对照版本 `17b539d`**
 
-**2026-12-21 实施进度**　首版已交付第 0–2 批的事件编辑与隔离试跑，并提前开放第 3 批的基础表单和引用反查。详见[配置说明书](AuthoringManual.md)和[默认配置](Defaults/SurvivorDefaults.json)。下文保留总体目标，案件关系图、空间布局、演绎时间轴、跨会话草稿、JSON 导入和 Web 尚未交付。
+**2026-12-21 实施进度**　已交付第 0–3 批的事件编辑、隔离试跑、内容库、案件关系图、作者与玩家视图。见[配置说明书](AuthoringManual.md#案件关系)和[默认配置](Defaults/SurvivorDefaults.json)。下文保留总体目标，空间布局、演绎时间轴、跨会话草稿、JSON 导入和 Web 尚未交付。
 
 [当前框架](DevelopmentFramework.md) · [玩法与编辑操作](AuthoringWorkflows.md) · [执行、数据与 Web 约定](AuthoringContract.md) · [开发顺序](#开发顺序)
 
