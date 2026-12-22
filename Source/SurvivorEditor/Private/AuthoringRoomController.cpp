@@ -8,7 +8,8 @@ void FAuthoringController::SelectHotspot(FName Id)
     if (const auto* Binding=Draft.Room()->FindHotspot(Id))
     {
         HotspotId=Id;
-        if (Binding->TargetZone.IsNone()) RoomPanel=Binding->Station;
+        RoomPanel=Binding->Station;
+        if (URoomProfile::Views().Contains(Binding->FromZone)) ViewId=Binding->FromZone;
     }
 }
 
@@ -32,8 +33,7 @@ bool FAuthoringController::PreviewRoom(bool bSingleCue)
     FName Camera=ViewId;
     if (Page==EWorkbenchPage::Space)
         if (const auto* Spot=Room->FindHotspot(HotspotId))
-            Camera=Spot->FromZone=="Hall" ? (Spot->TargetZone=="Desk" ? "HallDesk" :
-                Spot->TargetZone=="Sofa" ? "HallSofa" : "Hall") : Spot->FromZone;
+            Camera=Spot->FromZone;
     if (bSingleCue)
     {
         const auto* Cue=Room->Cues.Find(CueId);

@@ -46,17 +46,13 @@ bool FRoomDefaultsTest::RunTest(const FString&)
             const auto* Hot=CastChecked<ARoomHotspot>(Pair.Value.Actor.Get());
             auto& H=Profile->Hotspots.AddDefaulted_GetRef();
             H.ActorId=Pair.Key; H.Prompt=Hot->Prompt; H.FromZone=Hot->FromZone;
-            H.TargetZone=Hot->TargetZone; H.Station=Hot->Station;
+            H.Station=Hot->Station;
         }
         for (FName Name : URoomProfile::Views())
         {
             auto& View=Profile->Transitions.AddDefaulted_GetRef();
             View.CameraId=Name;
-            if (Name.ToString().StartsWith(TEXT("Hall")))
-            {
-                View.BlendSeconds=.24f; View.HoldSeconds=.01f;
-            }
-            else View.ReturnView=Name=="Desk" ? "HallDesk" : Name=="Sofa" ? "HallSofa" : "Hall";
+            View.ReturnView=Name=="Desk" ? "Door" : "Desk";
         }
         using S=EDeskStation;
         for (S Station : {S::Clock,S::Terminal,S::Board,S::Phone,S::Printer,S::Supplies,S::Notebook,S::Power,S::Door,S::Rest})
@@ -85,6 +81,17 @@ bool FRoomDefaultsTest::RunTest(const FString&)
     if (!TestNotNull(TEXT("Room asset"),Actual)) return false;
     TestTrue(TEXT("Real map bindings"),Map.Check(*Actual).IsEmpty());
     TestTrue(TEXT("Room configuration"),Actual->Check(*Rules).IsEmpty());
+    TestTrue(TEXT("Two physical views, each turns to the other"),
+        Map.Cameras.Num()==2 && Actual->Transitions.Num()==2 &&
+        Actual->FindView("Desk") && Actual->FindView("Desk")->ReturnView=="Door" &&
+        Actual->FindView("Door") && Actual->FindView("Door")->ReturnView=="Desk");
+    TestTrue(TEXT("Default room has ten physical interactions"),Actual->Hotspots.Num()==10 && Map.Volumes.Num()==10);
+    for (const auto& H : Actual->Hotspots)
+    {
+        const bool bAtDoor=H.Station==EDeskStation::Door || H.Station==EDeskStation::Power;
+        TestTrue(TEXT("Panel opens without additional travel: ")+H.ActorId.ToString(),
+            H.bEnabled && H.TargetZone.IsNone() && H.FromZone==(bAtDoor ? "Door" : "Desk"));
+    }
     auto* Preview=NewObject<URoomProfile>();
     if (!TestTrue(TEXT("Parse the rehearsal document"),
         FJsonObjectConverter::JsonObjectStringToUStruct(Actual->Snapshot(false),Preview,CPF_Edit,CPF_Transient))) return false;
@@ -96,13 +103,16 @@ bool FRoomDefaultsTest::RunTest(const FString&)
         Mutate(*Profile);
         TestFalse(What,Profile->Check(*Rules).IsEmpty());
     };
-    Bad(TEXT("Power must remain reachable"),[](auto& P){
-        for(auto& H:P.Hotspots) if(H.TargetZone=="Power") H.bEnabled=false;});
+    Bad(TEXT("A hotspot cannot move the player"),[](auto& P){
+        for(auto& H:P.Hotspots) if(H.Station==EDeskStation::Rest) H.TargetZone="Door";});
     Bad(TEXT("Physical panel entrance required"),[](auto& P){
         for(auto& H:P.Hotspots) if(H.Station==EDeskStation::Power) H.bEnabled=false;});
     Bad(TEXT("Shortcut conflict"),[](auto& P){for(auto& Panel:P.Panels) Panel.Shortcut=1;});
-    Bad(TEXT("Detect missing returns"),[](auto& P){
-        for(auto& V:P.Transitions) if(V.CameraId=="Sofa") V.ReturnView="Door";});
+    Bad(TEXT("The turn button cannot point to its own view"),[](auto& P){
+        for(auto& V:P.Transitions) if(V.CameraId=="Desk") V.ReturnView="Desk";});
+    Bad(TEXT("A panel is not a camera target"),[](auto& P){
+        auto& Cue=P.Cues.Add("Invalid"); Cue.bEnabled=true; Cue.bBuiltIn=true;
+        Cue.Hook=EPresentationHook::ZoneEntered; Cue.MatchId="Power";});
     Bad(TEXT("Reject unknown target"),[](auto& P){
         auto& Cue=P.Cues.Add("Invalid"); Cue.bBuiltIn=true; Cue.Hook=EPresentationHook::StationOpened; Cue.MatchId="Missing";});
     Bad(TEXT("No unbounded clips"),[](auto& P){

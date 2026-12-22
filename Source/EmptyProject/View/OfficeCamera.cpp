@@ -14,26 +14,14 @@ void FOfficeCameraView::Begin(APlayerController& Owner, const FOfficeCameraStyle
     for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
     {
         if (It->ActorHasTag("OfficeSeat")) Camera = *It;
-        if (It->ActorHasTag("OfficeZone.Hall")) bRoom = true;
+        if (It->ActorHasTag("OfficeZone.Door")) bRoom = true;
     }
     if (!Camera.IsValid())
         Camera = Owner.GetWorld()->SpawnActor<ACameraActor>(FVector(-118,0,138), FRotator(-16,0,0));
     if (!Camera.IsValid()) return;
     Seat = Camera->GetActorLocation();
     Forward = Camera->GetActorRotation();
-    if (!bRoom || !FocusZone(Owner,"Hall")) Owner.SetViewTarget(Camera.Get());
-}
-
-namespace
-{
-const FName RoomViews[] = {"Hall","HallDesk","HallSofa"};
-
-int32 HallIndex(FName View)
-{
-    for (int32 I=0; I<int32(UE_ARRAY_COUNT(RoomViews)); ++I)
-        if (RoomViews[I]==View) return I;
-    return INDEX_NONE;
-}
+    Owner.SetViewTarget(Camera.Get());
 }
 
 void FOfficeCameraView::ConfigureRoom(APlayerController& Owner, URoomProfile* InProfile)
@@ -59,17 +47,8 @@ void FOfficeCameraView::ConfigureRoom(APlayerController& Owner, URoomProfile* In
     }
 }
 
-void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition, bool bTurn)
+void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition)
 {
-    const auto* Settings = Profile.IsValid() ? Profile->FindView(View) : nullptr;
-    if (bRoom)
-    {
-        int32 Next = HallIndex(View);
-        if (Next==INDEX_NONE && Settings) Next=HallIndex(Settings->ReturnView);
-        if (Next==INDEX_NONE) Next = View=="Desk" ? 1 : View=="Sofa" ? 2 : 0;
-        Heading = Next;
-    }
-
     Travel = 0.f;
     if (!bTransition || !bRoom)
     {
@@ -77,30 +56,13 @@ void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Targe
         return;
     }
     CancelFade(Owner);
-    const float Blend = Settings ? Settings->BlendSeconds : bTurn ? .24f : 0.f;
-    const float Fade = Settings ? Settings->FadeSeconds : bTurn ? 0.f : .16f;
-    const float Opacity = Settings ? Settings->FadeOpacity : .85f;
-    const float Hold = Settings ? Settings->HoldSeconds : bTurn ? .01f : 0.f;
-    const bool bFade = Fade>0.f && Opacity>0.f && Owner.PlayerCameraManager;
-    Owner.SetViewTargetWithBlend(Target,Blend,Settings && !Settings->bSmooth ? VTBlend_Linear : VTBlend_Cubic);
-    if (bFade) Owner.PlayerCameraManager->StartCameraFade(Opacity,0.f,Fade,FLinearColor::Black);
-    Travel = FMath::Max(Blend,bFade ? Fade : 0.f)+Hold;
-}
-
-bool FOfficeCameraView::TurnRoom(APlayerController& Owner, int32 Direction)
-{
-    if (!bRoom || (Direction != 1 && Direction != -1)) return false;
-    const int32 Count = UE_ARRAY_COUNT(RoomViews);
-    const int32 Next = (Heading+Direction+Count)%Count;
-    const FName Tag(*(TEXT("OfficeZone.") + RoomViews[Next].ToString()));
-    for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
-    {
-        if (!It->ActorHasTag(Tag)) continue;
-        FixedZone = *It;
-        SwitchView(Owner,*It,RoomViews[Next],true,true);
-        return true;
-    }
-    return false;
+    const auto* Settings = Profile.IsValid() ? Profile->FindView(View) : nullptr;
+    const FRoomTransition Defaults{};
+    const auto& StyleForView = Settings ? *Settings : Defaults;
+    Owner.SetViewTargetWithBlend(Target,StyleForView.BlendSeconds,StyleForView.bSmooth ? VTBlend_Cubic : VTBlend_Linear);
+    const bool bFade = StyleForView.FadeSeconds>0.f && StyleForView.FadeOpacity>0.f && Owner.PlayerCameraManager;
+    if (bFade) Owner.PlayerCameraManager->StartCameraFade(StyleForView.FadeOpacity,0.f,StyleForView.FadeSeconds,FLinearColor::Black);
+    Travel = FMath::Max(StyleForView.BlendSeconds,bFade ? StyleForView.FadeSeconds : 0.f)+StyleForView.HoldSeconds;
 }
 
 bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTransition)
@@ -109,16 +71,16 @@ bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTr
     if (Zone == "Desk")
     {
         FixedZone.Reset();
-        SwitchView(Owner,Camera.Get(),Zone,bTransition,false);
+        SwitchView(Owner,Camera.Get(),Zone,bTransition);
         return true;
     }
-    if (bRoom && Zone == "Hall") Zone = RoomViews[Heading];
+    if (bRoom && Zone != "Door") return false;
     const FName Tag(*(TEXT("OfficeZone.") + Zone.ToString()));
     for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
     {
         if (!It->ActorHasTag(Tag)) continue;
         FixedZone = *It;
-        SwitchView(Owner,*It,Zone,bTransition,false);
+        SwitchView(Owner,*It,Zone,bTransition);
         return true;
     }
     return false;

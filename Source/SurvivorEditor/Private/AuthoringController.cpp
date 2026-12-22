@@ -60,9 +60,15 @@ FString FAuthoringController::Station(FName Id) const
         if (E->IsCallback()) return TEXT("到期回执");
         if (E->Choices.IsEmpty()) return TEXT("即时播报 · 无需操作");
     }
-    if (Draft.Room())
-        if (const auto* Entry=Draft.Room()->EventStations.Find(Id))
-            return *Entry==EDeskStation::Printer ? TEXT("工作桌 / 打印机") : URoomProfile::StationName(*Entry).ToString();
+    if (const auto* Room=Draft.Room())
+        if (const auto* Entry=Room->EventStations.Find(Id))
+        {
+            const auto* H=Room->Hotspots.FindByPredicate([Entry](const auto& Spot){
+                return Spot.bEnabled && Spot.Station==*Entry;
+            });
+            const FString Panel=FRoomCatalog::PanelLabel(*Entry);
+            return H ? FRoomCatalog::ViewLabel(H->FromZone)+TEXT(" / ")+Panel : Panel;
+        }
     return TEXT("笔记本 · 默认入口");
 }
 
@@ -170,7 +176,11 @@ bool FAuthoringController::Edit(TFunctionRef<void(UShiftSettings&)> Change)
 
 void FAuthoringController::History(bool bRedo)
 {
-    if (bRedo ? Draft.Redo() : Draft.Undo()) Changed();
+    if (bRedo ? Draft.Redo() : Draft.Undo())
+    {
+        Changed();
+        if (Page==EWorkbenchPage::Space && Draft.Room()) SelectHotspot(HotspotId);
+    }
 }
 
 bool FAuthoringController::Reorder(int32 Delta)

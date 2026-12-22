@@ -62,7 +62,11 @@ $defaults = Get-Content -LiteralPath (Join-Path $folder 'Defaults.json') -Raw -E
 if ($defaults.formatVersion -ne 3 -or !$defaults.room) { throw 'Expected a v3 export with a room profile.' }
 $room = $defaults.room
 $desk = @($room.Transitions | Where-Object { $_.CameraId -eq 'Desk' })
-if ($desk.Count -ne 1) { throw 'The exported room needs exactly one Desk camera.' }
+$door = @($room.Transitions | Where-Object { $_.CameraId -eq 'Door' })
+if ($room.Transitions.Count -ne 2 -or $desk.Count -ne 1 -or $door.Count -ne 1 -or
+    $desk[0].ReturnView -ne 'Door' -or $door[0].ReturnView -ne 'Desk') {
+    throw 'The exported room needs exactly two camera views, Desk and Door, linked both ways.'
+}
 $desk[0].FieldOfView = 68
 
 # Portable cue references are asset names, not loadable object paths. Isolate

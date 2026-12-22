@@ -16,7 +16,7 @@ URoomProfile* URoomProfile::LoadDefault()
 
 TArray<FName> URoomProfile::Views()
 {
-    return {"Hall","HallDesk","HallSofa","Desk","Door","Sofa","Power"};
+    return {"Desk","Door"};
 }
 
 FName URoomProfile::StationName(KPanel Id)
@@ -40,7 +40,7 @@ TArray<KVerb> URoomProfile::PanelVerbs(KPanel Id)
     case KPanel::Phone: return {KVerb::Report};
     case KPanel::Door: return {KVerb::OpenBag,KVerb::Collect};
     case KPanel::Supplies: return {KVerb::UseItem};
-    case KPanel::Rest: return {KVerb::UseItem,KVerb::Rest};
+    case KPanel::Rest: return {KVerb::Rest};
     case KPanel::Power: return {KVerb::AdjustVoltage};
     default: return {};
     }
@@ -66,11 +66,10 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
     using Hook=EPresentationHook;
     TArray<FString> Errors;
     auto Valid=[](float Value,float Max=10.f){return FMath::IsFinite(Value) && Value>=0 && Value<=Max;};
-    const TArray<FName> Areas={"Desk","Door","Power","Sofa"};
-    const TArray<FName> Hall={"Hall","HallDesk","HallSofa"};
+    const auto Areas=Views();
     const TArray<KPanel> Required={KPanel::Clock,KPanel::Terminal,KPanel::Board,KPanel::Phone,KPanel::Printer,
         KPanel::Supplies,KPanel::Notebook,KPanel::Power,KPanel::Door,KPanel::Rest};
-    TSet<FName> Seen,Reachable;
+    TSet<FName> Seen;
     TSet<KPanel> Stations;
     for (const auto& H : Hotspots)
     {
@@ -80,23 +79,21 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
         if (!H.bEnabled) continue;
         if ((H.InputKey!="LeftMouseButton" && H.InputKey!="MiddleMouseButton") || H.Prompt.TrimStartAndEnd().IsEmpty())
             Errors.Add(Key+TEXT("  请填写点击提示并选择有效鼠标键"));
-        if (H.FromZone=="Hall" && Areas.Contains(H.TargetZone) && H.Station==KPanel::Desk) Reachable.Add(H.TargetZone);
-        else if (Areas.Contains(H.FromZone) && H.TargetZone.IsNone() && Required.Contains(H.Station))
+        if (Areas.Contains(H.FromZone) && H.TargetZone.IsNone() && Required.Contains(H.Station))
             Stations.Add(H.Station);
-        else Errors.Add(Key+TEXT("  中央热点应前往区域，区域热点应打开面板"));
+        else Errors.Add(Key+TEXT("  热点只能在主桌面或门口打开物件面板"));
     }
-    for (FName Id : Areas) if (!Reachable.Contains(Id)) Errors.Add(Id.ToString()+TEXT("  没有从中央进入的热点"));
     Seen.Reset();
     for (const auto& V : Transitions)
     {
-        if (Seen.Contains(V.CameraId) || !Views().Contains(V.CameraId) ||
-            (Areas.Contains(V.CameraId) && !Hall.Contains(V.ReturnView)) ||
+        if (Seen.Contains(V.CameraId) || !Areas.Contains(V.CameraId) ||
+            !Areas.Contains(V.ReturnView) || V.ReturnView==V.CameraId ||
             !Valid(V.BlendSeconds,3) || !Valid(V.FadeSeconds,3) || !Valid(V.HoldSeconds,3) || !Valid(V.FadeOpacity,1) ||
             (V.FieldOfView!=0 && (!Valid(V.FieldOfView,150) || V.FieldOfView<20)))
-            Errors.Add(V.CameraId.ToString()+TEXT("  检查机位 ID、返回朝向、视野角和转场参数"));
+            Errors.Add(V.CameraId.ToString()+TEXT("  检查机位 ID、转身目标、视野角和转场参数"));
         Seen.Add(V.CameraId);
     }
-    for (FName Id : Views()) if (!Seen.Contains(Id)) Errors.Add(Id.ToString()+TEXT("  缺少机位配置"));
+    for (FName Id : Areas) if (!Seen.Contains(Id)) Errors.Add(Id.ToString()+TEXT("  缺少机位配置"));
     TSet<int32> UsedKeys;
     TSet<KPanel> UsedPanels;
     for (const auto& Panel : Panels)
@@ -126,7 +123,7 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
     for (const auto& Pair : EventStations)
         if (!Rules.Event(Pair.Key) || !CanReceiveEvent(Pair.Value))
             Errors.Add(Pair.Key.ToString()+TEXT("  事件入口无效"));
-    if (!Rules.Item(BreadItem) || !Rules.Item(WaterItem)) Errors.Add(TEXT("茶几物资 ID 无效"));
+    if (!Rules.Item(BreadItem) || !Rules.Item(WaterItem)) Errors.Add(TEXT("主桌面物资 ID 无效"));
     if (!Valid(FadeOut,3) || !Valid(FadeIn,3) || !Valid(BlackHold,3)) Errors.Add(TEXT("整点转场每段需在 0–3 秒之间"));
     const auto& L=Lighting;
     auto ColorOK=[&](const FLinearColor& Col){return Valid(Col.R,1)&&Valid(Col.G,1)&&Valid(Col.B,1)&&Valid(Col.A,1);};
@@ -149,7 +146,7 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
         bool bKnown=true;
         switch(Cue.Hook)
         {
-        case Hook::ZoneEntered: bKnown=Areas.Contains(Id)||Id=="Hall"; break;
+        case Hook::ZoneEntered: bKnown=Areas.Contains(Id); break;
         case Hook::StationOpened: bKnown=Required.ContainsByPredicate([&](auto P){return StationName(P)==Id;}); break;
         case Hook::EventTriggered: bKnown=Rules.Event(Id)!=nullptr; break;
         case Hook::BeforeOptions: bKnown=Rules.Event(Id) && Rules.Event(Id)->Choices.Num()>0; break;

@@ -17,6 +17,8 @@ struct FRoomCatalog
     TMap<FName,FRoomEntry> Volumes;
     TArray<FString> Issues;
     static const TCHAR* LevelPath(){return TEXT("/Game/Survivor/Maps/L_RoomBlockout.L_RoomBlockout");}
+    static FString ViewLabel(FName View);
+    static FString PanelLabel(EDeskStation Station);
     void Read();
     TArray<FString> Check(const URoomProfile& Profile) const;
 };

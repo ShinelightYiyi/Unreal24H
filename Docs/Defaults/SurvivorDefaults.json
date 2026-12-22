@@ -3370,60 +3370,6 @@
 	{
 		"Hotspots": [
 			{
-				"ActorId": "RoomHotspot_0",
-				"FromZone": "Hall",
-				"TargetZone": "Desk",
-				"Station": "Desk",
-				"Prompt": "靠近工作桌   /   调查、核验与举报",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
-				"ActorId": "RoomHotspot_1",
-				"FromZone": "Hall",
-				"TargetZone": "Desk",
-				"Station": "Desk",
-				"Prompt": "靠近工作桌   /   调查、核验与举报",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
-				"ActorId": "RoomHotspot_2",
-				"FromZone": "Hall",
-				"TargetZone": "Door",
-				"Station": "Desk",
-				"Prompt": "前往门口   /   检查门缝和包裹",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
-				"ActorId": "RoomHotspot_3",
-				"FromZone": "Hall",
-				"TargetZone": "Power",
-				"Station": "Desk",
-				"Prompt": "查看配电箱   /   三路电压",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
-				"ActorId": "RoomHotspot_4",
-				"FromZone": "Hall",
-				"TargetZone": "Sofa",
-				"Station": "Desk",
-				"Prompt": "前往沙发   /   休息与补给",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
-				"ActorId": "RoomHotspot_5",
-				"FromZone": "Hall",
-				"TargetZone": "Sofa",
-				"Station": "Desk",
-				"Prompt": "前往休息区   /   沙发与茶几",
-				"bEnabled": true,
-				"InputKey": "LeftMouseButton"
-			},
-			{
 				"ActorId": "RoomHotspot_6",
 				"FromZone": "Door",
 				"TargetZone": "None",
@@ -3434,28 +3380,28 @@
 			},
 			{
 				"ActorId": "RoomHotspot_7",
-				"FromZone": "Power",
+				"FromZone": "Door",
 				"TargetZone": "None",
 				"Station": "Power",
-				"Prompt": "操作电箱   /   点击后选线调压",
+				"Prompt": "配电箱   /   查看三路电压与调压",
 				"bEnabled": true,
 				"InputKey": "LeftMouseButton"
 			},
 			{
 				"ActorId": "RoomHotspot_8",
-				"FromZone": "Sofa",
+				"FromZone": "Desk",
 				"TargetZone": "None",
 				"Station": "Rest",
-				"Prompt": "坐到沙发上   /   休息一小时",
+				"Prompt": "休息垫   /   伏案休息一小时",
 				"bEnabled": true,
 				"InputKey": "LeftMouseButton"
 			},
 			{
 				"ActorId": "RoomHotspot_9",
-				"FromZone": "Sofa",
+				"FromZone": "Desk",
 				"TargetZone": "None",
 				"Station": "Supplies",
-				"Prompt": "检查茶几   /   进食与饮水",
+				"Prompt": "补给盘   /   进食与饮水",
 				"bEnabled": true,
 				"InputKey": "LeftMouseButton"
 			},
@@ -3585,7 +3531,6 @@
 				"Station": "Rest",
 				"Shortcut": 0,
 				"Actions": [
-					"Use",
 					"Rest"
 				]
 			}
@@ -3597,38 +3542,8 @@
 		},
 		"Transitions": [
 			{
-				"CameraId": "Hall",
-				"ReturnView": "None",
-				"FieldOfView": 0,
-				"BlendSeconds": 0.23999999463558197,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0.0099999997764825821,
-				"bSmooth": true
-			},
-			{
-				"CameraId": "HallDesk",
-				"ReturnView": "None",
-				"FieldOfView": 0,
-				"BlendSeconds": 0.23999999463558197,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0.0099999997764825821,
-				"bSmooth": true
-			},
-			{
-				"CameraId": "HallSofa",
-				"ReturnView": "None",
-				"FieldOfView": 0,
-				"BlendSeconds": 0.23999999463558197,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0.0099999997764825821,
-				"bSmooth": true
-			},
-			{
 				"CameraId": "Desk",
-				"ReturnView": "HallDesk",
+				"ReturnView": "Door",
 				"FieldOfView": 0,
 				"BlendSeconds": 0,
 				"FadeSeconds": 0.15999999642372131,
@@ -3638,27 +3553,7 @@
 			},
 			{
 				"CameraId": "Door",
-				"ReturnView": "Hall",
-				"FieldOfView": 0,
-				"BlendSeconds": 0,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0,
-				"bSmooth": true
-			},
-			{
-				"CameraId": "Sofa",
-				"ReturnView": "HallSofa",
-				"FieldOfView": 0,
-				"BlendSeconds": 0,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0,
-				"bSmooth": true
-			},
-			{
-				"CameraId": "Power",
-				"ReturnView": "Hall",
+				"ReturnView": "Desk",
 				"FieldOfView": 0,
 				"BlendSeconds": 0,
 				"FadeSeconds": 0.15999999642372131,
@@ -3720,7 +3615,7 @@
 			}
 		}
 	},
-	"revision": "b36d97bb1f7de2aba3ae219aab8409a1",
+	"revision": "184862a8092c34f2f12740a21cab03c6",
 	"formatVersion": 3,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",

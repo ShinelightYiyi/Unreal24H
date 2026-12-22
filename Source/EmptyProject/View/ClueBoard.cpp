@@ -355,7 +355,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                         SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).ColorAndOpacity(Cream)
                         .AutoWrapText(true).Text_Lambda([Board]{return Board->Choice.Evidence.IsNone() ? Board->Hint : Board->SelectionHint;})
                     ]
-                    + SHorizontalBox::Slot().AutoWidth()[Button(PC->IsRoom() ? TEXT("返回工作桌") : TEXT("返回房间"),[PC]{PC->Back();})]
+                    + SHorizontalBox::Slot().AutoWidth()[Button(PC->IsRoom() ? TEXT("关闭线索板") : TEXT("返回房间"),[PC]{PC->Back();})]
                 ]
             ]
             + SVerticalBox::Slot().AutoHeight()[Brief]

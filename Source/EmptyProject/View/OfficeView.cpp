@@ -24,20 +24,13 @@ const FLinearColor Ink(.009f,.022f,.026f,.975f), Slate(.026f,.055f,.063f), Bone(
 const FLinearColor Muted(.46f,.61f,.57f), Amber(1.f,.51f,.14f), Cyan(.32f,.89f,.76f), Rust(1.f,.29f,.19f);
 const TCHAR* Places[] = { TEXT("桌面"), TEXT("翻页钟"), TEXT("终端"), TEXT("线索板"), TEXT("电话"),
     TEXT("打印机"), TEXT("补给架"), TEXT("笔记本") };
-const TCHAR* StationName(E Station)
+const TCHAR* StationName(E Station, bool bRoom=false)
 {
     if (Station == E::Power) return TEXT("配电箱");
     if (Station == E::Door) return TEXT("门口");
-    if (Station == E::Rest) return TEXT("沙发");
+    if (Station == E::Rest) return TEXT("伏案休息");
+    if (bRoom && Station == E::Supplies) return TEXT("食物与饮水");
     return Station <= E::Notebook ? Places[int32(Station)] : TEXT("");
-}
-const TCHAR* RoomName(FName Zone)
-{
-    if (Zone == "Desk") return TEXT("工作桌");
-    if (Zone == "Door") return TEXT("门口");
-    if (Zone == "Sofa") return TEXT("休息区");
-    if (Zone == "Power") return TEXT("配电箱");
-    return TEXT("房间中央");
 }
 const TCHAR* Memories[] = { TEXT("首次值班"), TEXT("工人回忆"), TEXT("终端熟练工") };
 
@@ -398,30 +391,24 @@ struct FPage
             Deliveries();
             if (S.bBagOpen)
             {
-                Link(E::Board,TEXT("去工作桌查看案件情报   >"));
+                Link(E::Board,TEXT("去主桌面查看案件情报   >"));
             }
             break;
         case E::Rest:
+            Section(TEXT("趴在桌上休息一小时"));
+            Line(S.bShowSanity ? FString::Printf(TEXT("理智 +%d。休息期间照常消耗食水。"),D->RestSanity) :
+                FString(TEXT("休息可以缓解压力，期间照常消耗食水。")),Cyan);
+            if (S.Power.bBlackout)
+                Line(S.bShowSanity ? FString::Printf(TEXT("停电中，黑暗会额外消耗 %d 点理智。"),D->Power.DarkSanityCost) :
+                    FString(TEXT("黑暗让人难以安心入睡，建议先恢复供电。")),Rust,15);
+            EachAction({V::Rest},[&](FName Act,V){ Command(Act); });
+            break;
         case E::Supplies:
             if (!PC->IsRoom()) Deliveries();
-            EachAction({V::UseItem,V::Rest},[&](FName Act,V Verb)
-            {
-                if (Verb==V::UseItem)
-                {
-                    if (PC->IsRoom()) Section(TEXT("茶几    /    随身物资"));
-                    Inventory(Act);
-                }
-                else if (Screen==E::Rest && Verb==V::Rest)
-                {
-                    Section(TEXT("休息    /    一小时"));
-                    Line(S.bShowSanity ? FString::Printf(TEXT("理智 +%d。休息期间照常消耗食水。"),D->RestSanity) :
-                        FString(TEXT("休息可以缓解压力，期间照常消耗食水。")),Cyan);
-                    if (S.Power.bBlackout)
-                        Line(S.bShowSanity ? FString::Printf(TEXT("停电中，黑暗会额外消耗 %d 点理智。"),D->Power.DarkSanityCost) :
-                            FString(TEXT("黑暗让人难以安心入睡，建议先恢复供电。")),Rust,15);
-                    Command(Act);
-                }
-            });
+            else Section(TEXT("主桌面物资"));
+            EachAction({V::UseItem},[&](FName Act,V){ Inventory(Act); });
+            if (PC->IsRoom() && (!S.bBagOpen || !S.DoorStock.IsEmpty()))
+                Link(E::Door,TEXT("去门口领取物资   >"));
             if (!PC->IsRoom() && S.bBagOpen)
             {
                 Link(E::Board,TEXT("去线索板比对材料   >"));
@@ -526,7 +513,7 @@ struct FPage
         {
             auto Title = Screen == E::Summary ? TEXT("交班档案") : Screen == E::Pause ? TEXT("暂停值班") :
                 Screen == E::Debug ? TEXT("调试台") :
-                PC->IsRoom() && Screen == E::Supplies ? TEXT("茶几") : StationName(Screen);
+                StationName(Screen,PC->IsRoom());
             Row(C,SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().FillWidth(1)[Text(Title,26,Bone,true)]
                 +SHorizontalBox::Slot().AutoWidth()[Button(Screen == E::Summary ? TEXT("下一轮") : TEXT("返回  ×"),[P]{P->Back();},false,true,14)],16);
@@ -562,16 +549,7 @@ struct FPage
     {
         if (Screen == E::Pause || Screen == E::Debug || Screen == E::Summary || PC->bConfirm) return;
         const bool bInScene = Screen == E::Desk;
-        const bool bHall = PC->ActiveZone == "Hall";
-        if (bInScene && bHall)
-        {
-            for (int32 Direction : {-1,1})
-            {
-                Stack->AddSlot().VAlign(VAlign_Center).HAlign(Direction < 0 ? HAlign_Left : HAlign_Right).Padding(20,0)
-                    [SNew(SBox).WidthOverride(94).HeightOverride(60)
-                        [Button(Direction < 0 ? TEXT("< 左转") : TEXT("右转 >"),[P=PC,Direction]{P->TurnRoom(Direction);},false,true,14)]];
-            }
-        }
+        const bool bAtDesk = PC->ActiveZone == "Desk";
         // The board already has a return-to-event button and its own feedback line.
         if (Screen == E::Board) return;
         const bool bPending = !S.ActiveEvent.IsNone() && Screen != PC->EventStation();
@@ -590,13 +568,13 @@ struct FPage
                 .Text(FText::FromString(bError ? Session->Issue() : PC->Feedback)),0);
             auto Scene = SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,24,0)
-                    [SNew(STextBlock).Text(FText::FromString(RoomName(PC->ActiveZone)))
+                    [SNew(STextBlock).Text(FText::FromString(bAtDesk ? TEXT("主桌面") : TEXT("门口")))
                         .Font(FCoreStyle::GetDefaultFontStyle("Bold",17)).ColorAndOpacity(Cyan)]
                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Notes];
             if (!bPending)
             {
                 FString Status;
-                if (S.Vitals.Satiety <= D->HourlyCost.Satiety * 2) Status = TEXT("饱食不足  /  去茶几进食");
+                if (S.Vitals.Satiety <= D->HourlyCost.Satiety * 2) Status = TEXT("饱食不足  /  查看主桌面物资");
                 else if (!S.DoorStock.IsEmpty()) Status = TEXT("门口有新配给");
                 else if (!S.bBagOpen) Status = TEXT("门口有密封纸袋");
                 else if (!S.PendingConsult.IsEmpty()) Status = S.PendingConsult;
@@ -613,11 +591,12 @@ struct FPage
         {
             const E Station = PC->EventStation();
             Footer->AddSlot().AutoWidth().Padding(8,0,0,0)
-                [Button(FString(TEXT("处理待办   /   ")) + StationName(Station),[P=PC,Station]{P->OpenStation(Station);},true,true,15)];
+                [Button(FString(TEXT("处理待办   /   ")) + StationName(Station,true),[P=PC,Station]{P->OpenStation(Station);},true,true,15)];
         }
-        if (bInScene && !bHall)
+        if (bInScene)
             Footer->AddSlot().AutoWidth().Padding(8,0,0,0)
-                [SNew(SBox).WidthOverride(152)[Button(TEXT("<  返回房间"),[P=PC]{P->Back();})]];
+                [SNew(SBox).WidthOverride(152)
+                    [Button(bAtDesk ? TEXT("转向门口") : TEXT("返回主桌面"),[P=PC]{P->TurnRoom(1);},!bPending)]];
         Stack->AddSlot().VAlign(VAlign_Bottom).Padding(32,0,32,24)[SNew(SBox).HeightOverride(66)[Footer]];
     }
     Widget Layout()

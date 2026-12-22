@@ -30,7 +30,7 @@ private:
     TArray<TWeakObjectPtr<USceneComponent>> SwitchedOff;
 };
 
-// Separate navigation volumes from scenery, so swapping a model does not change its click target.
+// Click volumes stay separate from scenery when a prop mesh is replaced.
 UCLASS()
 class EMPTYPROJECT_API ARoomHotspot : public AOfficeFixture
 {
@@ -38,6 +38,6 @@ class EMPTYPROJECT_API ARoomHotspot : public AOfficeFixture
 public:
     ARoomHotspot();
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Office") TObjectPtr<class UBoxComponent> Bounds;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Office") FName FromZone = TEXT("Hall");
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Office") FName FromZone = TEXT("Desk");
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Office") FString Prompt;
 };

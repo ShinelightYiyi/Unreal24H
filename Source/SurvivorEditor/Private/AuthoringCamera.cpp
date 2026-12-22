@@ -75,21 +75,20 @@ void SAuthoringWorkbench::RenderCamera()
     const FName Id=C.ViewId;
     const auto* V=Room.FindView(Id);
     const auto* Entry=C.RoomMap.Cameras.Find(Id);
-    Title(0,TEXT("机位    /    中央朝向"));
-    const TPair<FName,FString> Views[]={{"Hall",TEXT("门口与配电箱")},{"HallDesk",TEXT("朝向工作桌")},{"HallSofa",TEXT("朝向沙发")},
-        {"Desk",TEXT("工作桌")},{"Door",TEXT("门口")},{"Sofa",TEXT("沙发")},{"Power",TEXT("配电箱")}};
-    for(const auto& View : Views)
+    Title(0,TEXT("视角    /    进入时的镜头"));
+    for (FName View : URoomProfile::Views())
     {
-        if (View.Key=="Desk") Title(0,TEXT("机位    /    区域近景"));
-        Add(0,Button(View.Value+TEXT("    /    ")+View.Key.ToString(),[this,Key=View.Key]{C.ViewId=Key;},Id==View.Key));
+        Add(0,Button(FRoomCatalog::ViewLabel(View)+TEXT("    /    ")+View.ToString(),
+            [this,View]{C.ViewId=View;},Id==View));
     }
+    Add(0,Label(TEXT("玩家从主桌面开始。点「转向门口」或「返回主桌面」切换视角，两次转场可分别设置。")));
     Title(0,TEXT("现场排练"));
     Add(0,Label(TEXT("从所选机位开始。排练读取房间草稿与已保存的玩法，退出后丢弃进度。")));
     if (!V || !Entry) {Add(1,Label(TEXT("缺少机位，请检查关卡和房间配置。"))); return;}
     auto Change=[this,Id](TFunctionRef<void(FRoomTransition&)> Update){
         C.EditRoom([&](URoomProfile& R){for(auto& T:R.Transitions) if(T.CameraId==Id) Update(T);});
     };
-    Title(1,TEXT("机位与视野    /    ")+Id.ToString());
+    Title(1,TEXT("机位与视野    /    ")+FRoomCatalog::ViewLabel(Id));
     RoomDiagram(1,true);
     LocateRoom(1,*Entry);
     const float FOV=V->FieldOfView ? V->FieldOfView : Entry->FieldOfView;
@@ -97,13 +96,14 @@ void SAuthoringWorkbench::RenderCamera()
         [Change](float Value){Change([Value](auto& T){T.FieldOfView=Value;});});
     auto Presets=SNew(SHorizontalBox);
     Presets->AddSlot()[Button(TEXT("沿用关卡视野"),[Change]{Change([](auto& T){T.FieldOfView=0;});},!V->FieldOfView)];
-    if (!Id.ToString().StartsWith(TEXT("Hall")))
-        Presets->AddSlot()[Pick(TEXT("返回    /    ")+V->ReturnView.ToString(),{"Hall","HallDesk","HallSofa"},
-            [Change](FName Key){Change([Key](auto& T){T.ReturnView=Key;});})];
     Presets->AddSlot()[Button(V->bSmooth ? TEXT("平滑曲线") : TEXT("线性曲线"),
         [Change]{Change([](auto& T){T.bSmooth=!T.bSmooth;});},V->bSmooth)];
     Add(1,Presets);
-    Title(1,TEXT("进入此机位    /    过渡预设"));
+    const FName Other=Id=="Desk" ? FName("Door") : FName("Desk");
+    if (V->ReturnView!=Other)
+        Add(1,Button(TEXT("修复转向目标    →    ")+FRoomCatalog::ViewLabel(Other),
+            [Change,Other]{Change([Other](auto& T){T.ReturnView=Other;});}));
+    Title(1,FRoomCatalog::ViewLabel(Other)+TEXT("    →    ")+FRoomCatalog::ViewLabel(Id)+TEXT("    /    过渡预设"));
     auto Styles=SNew(SHorizontalBox);
     auto Preset=[this,Styles,Change](const TCHAR* LabelText,float Mix,float Fade,float Hold){
         Styles->AddSlot().Padding(1)[Button(LabelText,[Change,Mix,Fade,Hold]{

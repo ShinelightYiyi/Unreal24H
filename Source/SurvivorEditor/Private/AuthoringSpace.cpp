@@ -1,46 +1,10 @@
 #include "SAuthoringWorkbench.h"
-#include "Algo/AnyOf.h"
-#include "Algo/AnyOf.h"
 #include "RoomCatalog.h"
 #include "Widgets/Layout/SScrollBox.h"
 
-namespace AuthoringSpace
-{
-    using EPanel = EDeskStation;
-
-    FString Caption(EPanel Station)
-    {
-        switch (Station)
-        {
-        case EPanel::Clock: return TEXT("翻页钟");
-        case EPanel::Terminal: return TEXT("终端");
-        case EPanel::Board: return TEXT("线索板");
-        case EPanel::Phone: return TEXT("电话");
-        case EPanel::Printer: return TEXT("打印机");
-        case EPanel::Supplies: return TEXT("茶几");
-        case EPanel::Notebook: return TEXT("笔记本");
-        case EPanel::Door: return TEXT("门口");
-        case EPanel::Rest: return TEXT("沙发");
-        case EPanel::Power: return TEXT("配电箱");
-        default: return TEXT("请选择面板");
-        }
-    }
-
-    const TPair<FName,FString> Zones[] = {
-        {"Hall",TEXT("房间中央")}, {"Desk",TEXT("工作桌")}, {"Door",TEXT("门口")},
-        {"Sofa",TEXT("休息区")}, {"Power",TEXT("配电箱")}
-    };
-
-    FString Area(FName Id)
-    {
-        for (const auto& Z : Zones) if (Z.Key==Id) return Z.Value;
-        return Id.ToString();
-    }
-}
-
 void SAuthoringWorkbench::RenderSpace()
 {
-    using namespace AuthoringSpace;
+    using EPanel=EDeskStation;
     const auto* Room=C.Draft.Room();
     const auto* Data=C.Data();
     if (!Room || !Data)
@@ -57,17 +21,17 @@ void SAuthoringWorkbench::RenderSpace()
         if (bEvent) Choices.Add(NAME_None,EPanel::Desk);
         for (const auto& P : Room->Panels)
             if (!bEvent || URoomProfile::CanReceiveEvent(P.Station))
-                Choices.Add(FName(*Caption(P.Station)),P.Station);
+                Choices.Add(FName(*FRoomCatalog::PanelLabel(P.Station)),P.Station);
         TArray<FName> Names;
         Choices.GetKeys(Names);
-        const FString Value=bEvent && Selected==EPanel::Desk ? TEXT("默认 · 笔记本") : Caption(Selected);
+        const FString Value=bEvent && Selected==EPanel::Desk ? TEXT("默认 · 笔记本") : FRoomCatalog::PanelLabel(Selected);
         return Pick(Value,Names,[Choices=MoveTemp(Choices),OnPick](FName Name){
             if (const auto* Found=Choices.Find(Name)) OnPick(*Found);
         });
     };
     auto SelectButton=[this](const FRoomBinding& H)
     {
-        const FString Target=H.FromZone=="Hall" ? Area(H.TargetZone) : Caption(H.Station);
+        const FString Target=FRoomCatalog::PanelLabel(H.Station);
         FString Key=H.ActorId.ToString();
         Key.RemoveFromStart(TEXT("RoomHotspot_"));
         const FString Text=FString(H.bEnabled ? TEXT("") : TEXT("停用  ·  "))+TEXT("#")+Key+TEXT("    /    ")+Target;
@@ -78,13 +42,14 @@ void SAuthoringWorkbench::RenderSpace()
         },C.HotspotId==H.ActorId));
     };
     Title(0,FString::Printf(TEXT("场景热点   /   %d"),Room->Hotspots.Num()));
-    for (const auto& Zone : Zones)
+    const auto Views=URoomProfile::Views();
+    for (FName View : Views)
     {
-        Title(0,Zone.Value);
-        for (const auto& H : Room->Hotspots) if (H.FromZone==Zone.Key) SelectButton(H);
+        Title(0,FRoomCatalog::ViewLabel(View));
+        for (const auto& H : Room->Hotspots) if (H.FromZone==View) SelectButton(H);
     }
     for (const auto& H : Room->Hotspots)
-        if (!Algo::AnyOf(Zones,[&](const auto& Z){return Z.Key==H.FromZone;})) SelectButton(H);
+        if (!Views.Contains(H.FromZone)) SelectButton(H);
     for (const auto& Pair : C.RoomMap.Volumes)
     {
         if (Room->FindHotspot(Pair.Key)) continue;
@@ -95,14 +60,14 @@ void SAuthoringWorkbench::RenderSpace()
             C.EditRoom([&](URoomProfile& R){
                 if (R.FindHotspot(Id)) return;
                 auto& H=R.Hotspots.AddDefaulted_GetRef();
-                H.ActorId=Id; H.FromZone=Spot->FromZone; H.TargetZone=Spot->TargetZone;
+                H.ActorId=Id; H.FromZone=Spot->FromZone;
                 H.Station=Spot->Station; H.Prompt=Spot->Prompt;
             });
             C.SelectHotspot(Id);
         }));
     }
 
-    Title(1,TEXT("密室平面图   /   选择热点"));
+    Title(1,TEXT("双视角布局   /   选择热点"));
     RoomDiagram(1,false);
     if (const auto* Hot=Room->FindHotspot(C.HotspotId))
     {
@@ -112,7 +77,7 @@ void SAuthoringWorkbench::RenderSpace()
                 for (auto& H : R.Hotspots) if (H.ActorId==Id) { Change(H); break; }
             });
         };
-        Title(1,Area(Hot->FromZone)+TEXT("   /   ")+Id.ToString());
+        Title(1,FRoomCatalog::ViewLabel(Hot->FromZone)+TEXT("   /   ")+Id.ToString());
         if (const auto* Entry=C.RoomMap.Volumes.Find(Id)) LocateRoom(1,*Entry);
         else
         {
@@ -131,36 +96,23 @@ void SAuthoringWorkbench::RenderSpace()
                 Hot->InputKey=="LeftMouseButton")]
             +SHorizontalBox::Slot()[Button(TEXT("鼠标中键"),[Edit]{Edit([](auto& H){H.InputKey="MiddleMouseButton";});},
                 Hot->InputKey=="MiddleMouseButton")]);
-        const bool bTravel=Hot->FromZone=="Hall";
-        Add(1,Label(bTravel ? TEXT("生效区域    →    前往位置") : TEXT("生效区域    →    打开面板")));
-        auto ZonePicker=[this](FName Current,bool bIncludeHall,TFunction<void(FName)> Change){
-            TArray<FName> Options;
-            for (const auto& Z : Zones) if (bIncludeHall || Z.Key!="Hall") Options.Add(FName(*Z.Value));
-            return Pick(Area(Current),Options,[Change](FName Value){
-                for (const auto& Z : Zones) if (Value==FName(*Z.Value)) { Change(Z.Key); break; }
-            });
-        };
-        auto Source=ZonePicker(Hot->FromZone,true,[this,Edit,Id](FName Zone){
-            Edit([&](auto& H){
-                H.FromZone=Zone;
-                if (Zone=="Hall")
-                {
-                    H.Station=EPanel::Desk;
-                    if (H.TargetZone.IsNone()) H.TargetZone="Desk";
-                }
-                else
-                {
-                    H.TargetZone=NAME_None;
-                    if (H.Station==EPanel::Desk)
-                        H.Station=Zone=="Power" ? EPanel::Power : Zone=="Door" ? EPanel::Door :
-                            Zone=="Sofa" ? EPanel::Rest : EPanel::Terminal;
-                }
-            });
-            C.SelectHotspot(Id);
+        Add(1,Label(TEXT("生效视角    →    打开面板")));
+        TMap<FName,FName> ByLabel;
+        TArray<FName> Choices;
+        for (FName View : Views)
+        {
+            FName Name(*FRoomCatalog::ViewLabel(View));
+            Choices.Add(Name);
+            ByLabel.Add(Name,View);
+        }
+        auto Source=Pick(FRoomCatalog::ViewLabel(Hot->FromZone),Choices,[this,Edit,Id,ByLabel](FName Chosen){
+            if (const auto* View=ByLabel.Find(Chosen))
+            {
+                Edit([&](auto& H){H.FromZone=*View; H.TargetZone=NAME_None;});
+                C.SelectHotspot(Id);
+            }
         });
-        auto Target=bTravel ? ZonePicker(Hot->TargetZone,false,[Edit](FName Zone){
-            Edit([&](auto& H){H.TargetZone=Zone; H.Station=EPanel::Desk;});
-        }) : PanelPicker(Hot->Station,false,[this,Edit,Id](EPanel Station){
+        auto Target=PanelPicker(Hot->Station,false,[this,Edit,Id](EPanel Station){
             Edit([&](auto& H){H.Station=Station; H.TargetZone=NAME_None;});
             C.SelectHotspot(Id);
         });
@@ -168,7 +120,7 @@ void SAuthoringWorkbench::RenderSpace()
             +SHorizontalBox::Slot()[Source]
             +SHorizontalBox::Slot().AutoWidth()[Label(TEXT("    →    "))]
             +SHorizontalBox::Slot()[Target]);
-        Add(1,Label(TEXT("切换生效区域不会移动交互盒。每个区域和面板都要保留可点击的入口。")));
+        Add(1,Label(TEXT("切换视角只改变热点在哪一面可点击。请在白盒关卡中移动交互盒，并为每个面板保留可点击的入口。")));
     }
 
     const EPanel Station=C.RoomPanel;
@@ -224,7 +176,7 @@ void SAuthoringWorkbench::RenderSpace()
         if (!Allowed.IsEmpty()) Add(2,Label(TEXT("每种必要行动至少保留一项。移除仅影响该面板，不删除行动表内容。")));
         if (Station==EPanel::Supplies)
         {
-            Title(2,TEXT("茶几陈列   /   对应库存"));
+            Title(2,TEXT("桌面陈列   /   对应库存"));
             const auto Items=Data->Items->GetRowNames();
             Add(2,Pick(TEXT("面包   /   ")+Room->BreadItem.ToString(),Items,[this](FName Id){
                 C.EditRoom([Id](URoomProfile& R){R.BreadItem=Id;});

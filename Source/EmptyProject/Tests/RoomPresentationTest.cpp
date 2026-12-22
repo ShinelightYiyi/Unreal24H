@@ -41,11 +41,9 @@ bool FRoomPrinterInspectionTest::RunTest(const FString&)
         Rule->bOncePerRun && Rule->MatchId=="Printer" && Rule->RequiredEvent=="EVT_PRINT_03")) return false;
     if (!TestTrue(TEXT("Start sandbox"),P->Session->Start(EShiftMemory::Worker,47,true))) return false;
     P->Enter();
-    // Stay at the desk to observe the entire shot from the first frame.
-    P->CameraView.FocusZone(*P,"Desk");
-    P->ActiveZone="Desk";
-    P->Changed();
     auto* Desk=P->GetViewTarget();
+    TestTrue(TEXT("The opening view is the desk, ready for the printer shot"),
+        P->ActiveZone=="Desk" && Desk && Desk->ActorHasTag("OfficeSeat") && !P->Turning());
     P->OpenStation(Station::Printer);
     TestTrue(TEXT("Opening an idle printer does not consume the shot"),
         !P->IsPresenting() && !P->Session->HasConsumedCue(CueId));

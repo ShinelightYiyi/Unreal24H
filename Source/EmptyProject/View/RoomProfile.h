@@ -13,7 +13,8 @@ struct EMPTYPROJECT_API FRoomBinding
     GENERATED_BODY()
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName ActorId;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) FName FromZone;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) FName TargetZone;
+    // Reserved for older assets. A room hotspot opens a panel in its current view.
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName TargetZone;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) EDeskStation Station=EDeskStation::Desk;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) FString Prompt;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) bool bEnabled=true;
@@ -25,7 +26,7 @@ struct EMPTYPROJECT_API FRoomTransition
 {
     GENERATED_BODY()
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName CameraId;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) FName ReturnView;
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName ReturnView;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float FieldOfView=0;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float BlendSeconds=0;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeSeconds=.16f;

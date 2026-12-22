@@ -5,6 +5,7 @@
 #include "View/OfficeView.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "InputKeyEventArgs.h"
 #include "Misc/AutomationTest.h"
 
 namespace OfficePlay
@@ -12,29 +13,46 @@ namespace OfficePlay
 class FRoomWalk final : public IAutomationLatentCommand
 {
 public:
-    FRoomWalk(FAutomationTestBase& InTest, AOfficeController* PC) : Test(InTest), Owner(PC) {}
+    FRoomWalk(FAutomationTestBase& InTest, AOfficeController* PC, UUserWidget* InView)
+        : Test(InTest), Owner(PC), View(InView) {}
 
     virtual bool Update() override
     {
         if (FPlatformTime::Seconds() < Next) return false;
         Next = FPlatformTime::Seconds() + .65;
         auto* P = Owner.Get();
-        if (!P || !P->Session || (Step && !P->Session->IsSandbox()))
+        if (!P || !P->Session || (Step && !P->Session->IsSandbox()) || !View.IsValid() || !View->GetCachedWidget())
         {
             Test.AddError(TEXT("Lost isolated room session"));
             return true;
         }
         using K = EDeskStation;
         const auto& S = P->Session->Read();
-        auto Hit = [&](K Panel, FName Zone = NAME_None)
+        // Match the label before the changing clock, inventory count or voltage suffix.
+        auto Tap = [&](const FString& Caption)
         {
-            const FString Name = Zone.IsNone() ? StaticEnum<K>()->GetNameStringByValue(int64(Panel)) : Zone.ToString();
+            auto Point=LabelCenter(P,View->GetCachedWidget().ToSharedRef(),Caption,true);
+            return Test.TestTrue(TEXT("Click visible control: ")+Caption,Point.IsSet() && Click(P,Point.GetValue()));
+        };
+        auto RightClick = [&]()
+        {
+            FInputKeyEventArgs Mouse;
+            Mouse.Key=EKeys::RightMouseButton;
+            Mouse.Event=IE_Pressed;
+            P->InputKey(Mouse);
+            Mouse.Event=IE_Released;
+            P->InputKey(Mouse);
+        };
+        auto Hit = [&](K Panel)
+        {
+            const FString Name = StaticEnum<K>()->GetNameStringByValue(int64(Panel));
             FVector2D Point;
             const int32 Before = S.Revision;
-            if (!Test.TestTrue(Name + TEXT(" has a visible hit target"), FindStationClick(P,Panel,Point,Zone))) return false;
+            auto* Camera=P->GetViewTarget();
+            if (!Test.TestTrue(Name + TEXT(" has a visible hit target"), FindStationClick(P,Panel,Point))) return false;
             UE_LOG(LogTemp,Display,TEXT("ROOM_HIT %s -> %s (%.3f, %.3f)"), *P->ActiveZone.ToString(), *Name, Point.X, Point.Y);
-            return Test.TestTrue(Name + TEXT(" opens once without a gameplay commit"),
-                Click(P,Point) && P->Screen == Panel && (Zone.IsNone() || P->ActiveZone == Zone) && S.Revision == Before);
+            return Test.TestTrue(Name + TEXT(" opens in place without a gameplay commit"),
+                Click(P,Point) && P->Screen == Panel && P->GetViewTarget()==Camera && S.Revision == Before);
         };
         auto Submit = [&](FName Action, FName Subject = NAME_None, FName Evidence = NAME_None)
         {
@@ -45,13 +63,12 @@ public:
             Test.TestEqual(Action.ToString() + TEXT(" commits once"), S.CommitNo, Before+1);
             if (S.Hour != Hour) Next += .35; // Let the hour fade end before clicking or taking a shot.
         };
-        auto Turn = [&](int32 Direction)
+        auto Turn = [&](FName Destination)
         {
-            auto* Before = P->GetViewTarget();
             const int32 Revision = S.Revision;
-            Test.TestTrue(TEXT("turn button changes only the hall camera"),
-                Click(P,{(Direction>0 ? 1533. : 67.)/1600.,.5}) && P->ActiveZone=="Hall" &&
-                P->GetViewTarget()!=Before && S.Revision==Revision);
+            return Test.TestTrue(TEXT("One button switches directly between desk and door for free"),
+                P->ActiveZone!=Destination && Tap(Destination=="Door" ? TEXT("转向门口") : TEXT("返回主桌面")) &&
+                P->ActiveZone==Destination && P->Screen==K::Desk && S.Revision==Revision);
         };
         switch (Step++)
         {
@@ -61,28 +78,29 @@ public:
             P->AnswerQuiz(INDEX_NONE);
             break;
         case 1:
-            Test.TestTrue(TEXT("start at observation point"), P->ActiveZone=="Hall" && S.Hour==0 && S.CommitNo==0);
-            Shot(TEXT("RoomHall.png")); break;
-        case 2: if (!Hit(K::Desk,"Door")) return true; break;
-        case 3: Shot(TEXT("RoomDoor.png")); break;
+            Test.TestTrue(TEXT("Start at the main desk"),P->ActiveZone=="Desk" && S.Hour==0 && S.CommitNo==0 &&
+                P->GetViewTarget() && P->GetViewTarget()->ActorHasTag("OfficeSeat"));
+            Shot(TEXT("RoomDesk.png")); break;
+        case 2: if (!Turn("Door")) return true; break;
+        case 3:
+            Test.TestTrue(TEXT("Facing the door"),P->GetViewTarget() && P->GetViewTarget()->ActorHasTag("OfficeZone.Door"));
+            Shot(TEXT("RoomDoor.png")); break;
         case 4: if (!Hit(K::Door)) return true; break;
         case 5: Shot(TEXT("RoomDoorPanel.png")); break;
         case 6:
-            Test.TestTrue(TEXT("unseal via door panel"), Click(P,{.79,324./810}) && S.CommitNo == 1);
-            P->Back();
+            Test.TestTrue(TEXT("unseal via door panel"), Tap(TEXT("拆开密封纸袋")) && S.CommitNo == 1);
+            RightClick();
             Test.TestTrue(TEXT("one back closes panel at door"), P->ActiveZone=="Door" && P->Screen==K::Desk &&
                 S.bBagOpen && S.Evidence.Contains(Lead) && S.Hour==0);
             break;
-        case 7:
-            Test.TestTrue(TEXT("return button restores hall"), Click(P,{1492./1600,843./900}) && P->ActiveZone=="Hall");
-            break;
-        case 8: Turn(1); break;
-        case 9: Shot(TEXT("RoomHallDesk.png")); break;
-        case 10: if (!Hit(K::Desk,"Desk")) return true; break;
-        case 11: Shot(TEXT("RoomDesk.png")); break;
-        case 12: if (!Hit(K::Notebook)) return true; P->Back(); break;
-        case 13: if (!Hit(K::Printer)) return true; P->Back(); break;
-        case 14:
+        case 7: if (!Turn("Desk")) return true; break;
+        case 8:
+            RightClick();
+            Test.TestTrue(TEXT("Right click stays on the main desk"),P->ActiveZone=="Desk" && S.Hour==0 && S.CommitNo==1);
+            Shot(TEXT("RoomDeskStocked.png")); break;
+        case 9: if (!Hit(K::Notebook)) return true; P->Back(); break;
+        case 10: if (!Hit(K::Printer)) return true; P->Back(); break;
+        case 11:
             if (!Hit(K::Terminal)) return true;
             Person=P->SelectedPerson;
             Spy=PlantSpy(*P->Session);
@@ -90,105 +108,151 @@ public:
             Submit("Verify",Person);
             P->Back();
             break;
-        case 15:
+        case 12:
             if (!Hit(K::Board)) return true;
             Test.TestTrue(TEXT("Trace must be authenticated before matching"),P->UnverifiedLeads().Contains(Lead) &&
                 !P->Session->PreviewAction(P->Session->MakeRequest("Pin",Person,Lead)).Allowed());
             P->Back();
             break;
-        case 16: if (!Hit(K::Clock)) return true; Submit("Wait"); break;
-        case 17:
+        case 13: if (!Hit(K::Clock)) return true; break;
+        case 14:
+            if (!Test.TestTrue(TEXT("Clock preview does not advance time"),Tap(TEXT("等待下一整点")) &&
+                P->bConfirm && P->Pending.Action=="Wait" && S.Hour==0)) return true;
+            break;
+        case 15:
+            if (!Tap(TEXT("确认执行"))) return true;
+            Next+=.35;
+            break;
+        case 16:
             Test.TestTrue(TEXT("new fault has a grace hour"), S.Hour==1 && S.Power.bWarning && !S.Power.bBlackout);
             Submit("Pin",Person,FName(*(Person.ToString()+TEXT(".Verify"))));
             Submit("Verify",NAME_None,Lead);
             if (!Hit(K::Clock)) return true;
             Submit("Wait");
             break;
-        case 18:
+        case 17:
             Test.TestTrue(TEXT("blackout at desk"), S.Hour==2 && S.Power.bBlackout && P->ActiveZone=="Desk");
             Shot(TEXT("RoomDeskBlackout.png")); break;
-        case 19: P->Back(); break;
-        case 20: Turn(-1); break;
-        case 21: Shot(TEXT("RoomHallBlackout.png")); break;
-        case 22: if (!Hit(K::Desk,"Power")) return true; break;
-        case 23: Shot(TEXT("RoomPowerDark.png")); break;
-        case 24:
+        case 18: if (!Turn("Door")) return true; break;
+        case 19: Shot(TEXT("RoomDoorBlackout.png")); break;
+        case 20: if (!Hit(K::Power)) return true; break;
+        case 21: Shot(TEXT("RoomPowerDark.png")); break;
+        case 22:
         {
-            if (!Hit(K::Power)) return true;
             const auto& Rules = P->Session->Settings()->Power;
             if (!Test.TestTrue(TEXT("three legible gauges"), S.Power.Volts.Num()==3 && !S.Power.bDistorted)) return true;
-            for (int32 I=0; I<3; ++I)
+            const int32 Line=S.Power.Volts.IndexOfByPredicate([&](int32 V)
+                {return FMath::Abs(V-Rules.NominalVolts)>Rules.StepVolts;});
+            if (Line!=INDEX_NONE)
             {
-                P->SelectLine(I);
-                for (int32 N=0; N<3 && FMath::Abs(S.Power.Volts[I]-Rules.NominalVolts)>Rules.StepVolts; ++N)
-                    P->AdjustVoltage(S.Power.Volts[I]<Rules.NominalVolts);
+                if (!Test.TestTrue(TEXT("Click the out-of-range circuit"),Tap(FString::Printf(TEXT("L%d    "),Line+1)) &&
+                    P->SelectedLine==Line && P->ActiveZone=="Door")) return true;
+                break;
             }
-            Test.TestTrue(TEXT("restore power immediately"), !S.Power.bBlackout && !S.Power.bWarning && S.Hour==2);
+            if (!Test.TestTrue(TEXT("Close restored panel in place"), !S.Power.bBlackout && !S.Power.bWarning &&
+                S.Hour==2 && Tap(TEXT("关闭仪表")) && P->ActiveZone=="Door" && P->Screen==K::Desk)) return true;
+            Step=24;
+            break;
+        }
+        case 23:
+        {
+            const int32 I=P->SelectedLine;
+            const int32 Nominal=P->Session->Settings()->Power.NominalVolts;
+            const int32 Before=S.Power.Volts[I]-Nominal;
+            if (!Test.TestTrue(TEXT("Adjusting voltage moves one step closer without spending an hour"),
+                Tap(Before<0 ? TEXT("升压") : TEXT("降压")) && S.Hour==2 && P->ActiveZone=="Door" &&
+                FMath::Abs(S.Power.Volts[I]-Nominal)<FMath::Abs(Before))) return true;
+            Step=22;
+            break;
+        }
+        case 24: Shot(TEXT("RoomPower.png")); break;
+        case 25:
+            RightClick();
+            Test.TestTrue(TEXT("Right click at the door returns straight to the desk"),P->ActiveZone=="Desk" && S.Hour==2);
+            break;
+        case 26:
+            if (!Hit(K::Board)) return true;
             Submit("Pin",Spy,Lead);
             Test.TestTrue(TEXT("Use the checked incident as evidence"),S.Pinned(Spy,Lead));
             P->Back();
             break;
-        }
-        case 25: Shot(TEXT("RoomPower.png")); break;
-        case 26: P->Back(); break;
-        case 27: Turn(-1); break;
-        case 28: Shot(TEXT("RoomHallSofa.png")); break;
-        case 29: if (!Hit(K::Desk,"Sofa")) return true; break;
-        case 30: Shot(TEXT("RoomSofa.png")); break;
-        case 31: if (!Hit(K::Supplies)) return true; break;
-        // Slate needs a layout pass between opening the panel and clicking the drink.
-        case 32:
+        case 27: if (!Hit(K::Supplies)) return true; break;
+        case 28: Shot(TEXT("RoomSupplies.png")); break;
+        case 29:
         {
             const auto Before = S.Vitals.Water;
-            Test.TestTrue(TEXT("drink via tea table panel"),Click(P,{.79,277./810}));
-            Test.TestTrue(TEXT("drink at sofa"), S.Hour==2 && S.Vitals.Water>Before);
+            const int32 Count=S.Stock.FindRef("Bottle");
+            Test.TestTrue(TEXT("Drink at desk without advancing"),Tap(TEXT("瓶装水")) && P->ActiveZone=="Desk" &&
+                S.Hour==2 && S.Vitals.Water>Before && S.Stock.FindRef("Bottle")==Count-1);
             P->Back();
             break;
         }
-        case 33: if (!Hit(K::Rest)) return true; break;
-        case 34: Shot(TEXT("RoomRest.png")); break;
+        case 30: if (!Hit(K::Rest)) return true; break;
+        case 31: Shot(TEXT("RoomRest.png")); break;
+        case 32: case 34:
+            if (!Test.TestTrue(TEXT("Desk rest requires confirmation without advancing"),
+                Tap(TEXT("休息一小时")) && P->bConfirm && P->Pending.Action=="Rest" && S.Hour==2)) return true;
+            break;
+        case 33:
+            RightClick();
+            Test.TestTrue(TEXT("Cancel keeps the rest panel on the desk"),!P->bConfirm && P->Screen==K::Rest &&
+                P->ActiveZone=="Desk" && S.Hour==2);
+            break;
         case 35:
-            Test.TestTrue(TEXT("click rest requires confirmation without advancing"),
-                Click(P,{.79,385./810}) && P->bConfirm && P->Pending.Action=="Rest" && S.Hour==2);
-            P->Confirm();
+            if (!Tap(TEXT("确认执行"))) return true;
             Next += .35;
             break;
         case 36:
-            Test.TestTrue(TEXT("rest leaves printer pending at sofa"), S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" &&
-                P->Screen==K::Desk && P->ActiveZone=="Sofa");
+            Test.TestTrue(TEXT("Rest advances one hour with printer pending at desk"),S.Hour==3 &&
+                S.ActiveEvent=="EVT_PRINT_03" && P->Screen==K::Desk && P->ActiveZone=="Desk");
             Shot(TEXT("RoomPending.png")); break;
         case 37:
-            Test.TestTrue(TEXT("follow event button to desk without losing it"), Click(P,{1333./1600,843./900}) &&
+            Test.TestTrue(TEXT("Follow printer event button without leaving desk"), Tap(TEXT("处理待办")) &&
                 P->ActiveZone=="Desk" && P->Screen==K::Printer && S.ActiveEvent=="EVT_PRINT_03" && S.Hour==3);
+            Next+=.35;
             break;
         case 38: Shot(TEXT("RoomEvent.png")); break;
         case 39: Submit("CallDuty","CallDuty"); break;
         case 40:
             Test.TestTrue(TEXT("Printer disclosed an early lead"), S.Hour==4 && S.ActiveEvent.IsNone() &&
                 S.Evidence.Contains(FCaseFiles::LeadId("Plant",5)));
+            if (!Hit(K::Supplies)) return true;
+            break;
+        case 41:
+        {
+            const auto Before=S.Vitals.Satiety;
+            const int32 Count=S.Stock.FindRef("Bread");
+            Test.TestTrue(TEXT("Eat at desk without advancing"),Tap(TEXT("黑麦面包")) && P->ActiveZone=="Desk" &&
+                S.Hour==4 && S.Vitals.Satiety>Before && S.Stock.FindRef("Bread")==Count-1);
+            RightClick();
+            break;
+        }
+        case 42:
             if (!Hit(K::Phone)) return true;
             Submit("Report",Spy);
             break;
-        case 41:
+        case 43:
             Test.TestTrue(TEXT("physical delivery at door"), S.Hour==5 && S.CorrectReports()==1 && !S.DoorStock.IsEmpty());
             P->OpenStation(K::Door);
             Test.TestTrue(TEXT("door link routes to correct position"), P->ActiveZone=="Door" && P->Screen==K::Door);
             break;
-        case 42: Shot(TEXT("RoomDelivery.png")); break;
-        case 43:
+        case 44: Shot(TEXT("RoomDelivery.png")); break;
+        case 45:
         {
             const FName Reward = P->Session->Settings()->RewardItem;
             const int32 Count = S.Stock.FindRef(Reward);
-            Test.TestTrue(TEXT("pickup via door panel"), Click(P,{.79,356./810}));
+            if (!Tap(TEXT("领取门口配给"))) return true;
             const int32 Commit = S.CommitNo;
             P->Submit(P->Session->MakeRequest("Collect",NAME_None,NAME_None));
             Test.TestTrue(TEXT("single pickup"), S.Hour==5 && S.DoorStock.IsEmpty() && S.CommitNo==Commit &&
                 S.Stock.FindRef(Reward)==Count+1);
             break;
         }
-        case 44: P->OpenStation(K::Clock); break;
-        case 45: Submit("Wait"); break;
-        case 46:
+        case 46: P->OpenStation(K::Clock); break;
+        case 47:
+            Test.TestTrue(TEXT("A direct clock link returns to desk"),P->ActiveZone=="Desk" && P->Screen==K::Clock);
+            Submit("Wait"); break;
+        case 48:
             Test.TestTrue(TEXT("completed room shift"), S.bEnded && !S.bDead && S.Hour==6 && P->Screen==K::Summary);
             P->ReturnHome();
             P->ChooseDuration(true);
@@ -196,32 +260,30 @@ public:
             P->AnswerQuiz(INDEX_NONE);
             Test.TestTrue(TEXT("isolated full-day seed preview"),S.bFullDay && S.Hour==0 && P->Session->Seed()==240011);
             break;
-        case 47: Submit("OpenBag"); break;
-        case 48: case 49: case 50: Submit("Wait"); break;
-        case 51: Submit("Leave","Leave"); break;
-        case 52: case 53: case 54: Submit("Wait"); break;
-        case 55:
+        case 49: Submit("OpenBag"); break;
+        case 50: case 51: case 52: Submit("Wait"); break;
+        case 53: Submit("Leave","Leave"); break;
+        case 54: case 55: case 56: Submit("Wait"); break;
+        case 57:
             if (!Test.TestTrue(TEXT("Seeded encounter routes to the door at six"),
-                S.Hour==6 && S.ActiveEvent=="CatDoor" && P->EventStation()==K::Door)) return true;
-            P->OpenStation(K::Door);
+                S.Hour==6 && S.ActiveEvent=="CatDoor" && P->EventStation()==K::Door &&
+                P->ActiveZone=="Desk" && Tap(TEXT("处理待办")))) return true;
             break;
-        case 56:
+        case 58:
             Test.TestTrue(TEXT("Cat door camera and panel"),P->ActiveZone=="Door" && P->Screen==K::Door);
             Shot(TEXT("RoomCat.png"));
             break;
-        case 57:
+        case 59:
             Submit("CatWelcome","CatWelcome");
             Test.TestTrue(TEXT("Reply is immediate and resolves only this event"),S.Hour==6 && S.ActiveEvent.IsNone());
             P->OpenStation(K::Board);
             break;
-        case 58:
-        case 59:
+        case 60:
+        case 61:
         {
-            TArray<UUserWidget*> Views;
-            UWidgetBlueprintLibrary::GetAllWidgetsOfClass(P,Views,UOfficeView::StaticClass());
-            if (!Test.TestTrue(TEXT("Visible board with two live cases"),Views.Num()==1 && Views[0]->GetCachedWidget().IsValid() &&
+            if (!Test.TestTrue(TEXT("Visible desk board with two live cases"),P->ActiveZone=="Desk" &&
                 P->Screen==K::Board && S.CaseScenes.Contains("Station") && S.CaseScenes.Contains("Plant"))) return true;
-            const auto Root=Views[0]->GetCachedWidget().ToSharedRef();
+            const auto Root=View->GetCachedWidget().ToSharedRef();
             const FName Target=P->SelectedCase=="Plant" ? FName("Station") : FName("Plant");
             const auto Point=LabelCenter(P,Root,S.CaseLabels.FindRef(Target));
             const int32 Before=S.CommitNo;
@@ -247,6 +309,7 @@ private:
     const FName Lead=FCaseFiles::LeadId("Plant",0);
     FName Person,Spy;
     TWeakObjectPtr<AOfficeController> Owner;
+    TWeakObjectPtr<UUserWidget> View;
     int32 Step = 0;
     double Next = 0;
 };
@@ -272,7 +335,10 @@ bool FRoomWalkTest::RunTest(const FString&)
         auto* P = Cast<AOfficeController>(World->GetFirstPlayerController());
         if (!TestTrue(TEXT("fresh room session"), P && P->IsRoom() && P->Session && P->Session->Settings() &&
             P->Screen==EDeskStation::Home && !P->Session->HasRun())) return false;
-        FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<OfficePlay::FRoomWalk>(*this,P));
+        TArray<UUserWidget*> Views;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(P,Views,UOfficeView::StaticClass());
+        if (!TestTrue(TEXT("One active room interface"),Views.Num()==1)) return false;
+        FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<OfficePlay::FRoomWalk>(*this,P,Views[0]));
         return true;
     }
     AddError(TEXT("No room game world"));

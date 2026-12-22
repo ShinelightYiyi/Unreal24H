@@ -30,6 +30,22 @@ bool FConfiguredRoomTest::RunTest(const FString&)
             P->Session && P->Session->Settings() && !P->Session->HasRun() && P->Screen==Station::Home)) return false;
         auto* Base = P->RoomProfile.Get();
         if (!TestTrue(TEXT("Map uses valid configuration"),Base->Check(*P->Session->Settings()).IsEmpty())) return false;
+        const auto* DeskView=Base->FindView("Desk");
+        const auto* DoorView=Base->FindView("Door");
+        if (!TestTrue(TEXT("Desk and door are the only destinations"),Base->Transitions.Num()==2 &&
+            DeskView && DoorView && DeskView->ReturnView=="Door" && DoorView->ReturnView=="Desk")) return false;
+        TestEqual(TEXT("Ten physical interactions"),Base->Hotspots.Num(),10);
+        for (const auto& H : Base->Hotspots)
+        {
+            const bool bDoor=H.Station==Station::Door || H.Station==Station::Power;
+            TestTrue(H.ActorId.ToString()+TEXT(" opens a panel in the current view"),H.bEnabled &&
+                H.TargetZone.IsNone() && H.FromZone==(bDoor ? "Door" : "Desk") && H.Station!=Station::Desk);
+        }
+        const auto* Supplies=Base->FindPanel(Station::Supplies);
+        const auto* Rest=Base->FindPanel(Station::Rest);
+        TestTrue(TEXT("Eating and resting have separate desk controls"),Supplies && Rest &&
+            Supplies->Actions.Num()==1 && Rest->Actions.Num()==1 && Rest->Actions[0]=="Rest" &&
+            P->Session->Settings()->Action(Supplies->Actions[0])->Verb==EDeskVerb::UseItem);
         auto* Draft = DuplicateObject<URoomProfile>(Base,GetTransientPackage());
         for (auto& H : Draft->Hotspots)
         {
@@ -50,23 +66,30 @@ bool FConfiguredRoomTest::RunTest(const FString&)
         for (auto& View : Draft->Transitions)
         {
             if (View.CameraId!="Door") continue;
-            View.ReturnView="HallSofa";
             View.BlendSeconds=.22f;
             View.FadeSeconds=.1f;
             View.HoldSeconds=.06f;
             View.bSmooth=false;
             View.FieldOfView=71.f;
         }
+        TestTrue(TEXT("A valid draft may reassign panels between views"),Draft->Check(*P->Session->Settings()).IsEmpty());
         ACameraActor* Door = nullptr;
+        int32 NumViews=0;
         for (TActorIterator<ACameraActor> It(World); It; ++It)
+        {
             if (It->ActorHasTag("OfficeZone.Door")) Door = *It;
-        if (!TestNotNull(TEXT("Door camera"),Door)) return false;
+            if (It->ActorHasTag("OfficeSeat") || It->Tags.ContainsByPredicate([](FName Tag)
+                {return Tag.ToString().StartsWith(TEXT("OfficeZone."));})) ++NumViews;
+        }
+        if (!TestTrue(TEXT("The map only contains two tagged gameplay cameras"),Door && NumViews==2)) return false;
         const float OriginalFOV=Door->GetCameraComponent()->FieldOfView;
         if (!P->Session->Start(EShiftMemory::Worker,47,true)) return false;
         P->RoomProfile=Draft;
         P->ApplyBindings();
         P->CameraView.ConfigureRoom(*P,Draft);
         P->Enter();
+        TestTrue(TEXT("A fresh run starts directly at the desk"),P->ActiveZone=="Desk" && P->GetViewTarget() &&
+            P->GetViewTarget()->ActorHasTag("OfficeSeat") && !P->Turning());
         P->Session->DebugEdit("Event",0,"EVT_PRINT_03");
         TestTrue(TEXT("Pending event routed by draft"),P->EventStation()==Station::Clock);
         P->OpenStation(P->EventStation());
@@ -122,8 +145,8 @@ bool FConfiguredRoomTest::RunTest(const FString&)
             }
             else if (Stage==2)
             {
-                TestTrue(TEXT("Configured hall return"),Controller->ActiveZone=="Hall" && Controller->GetViewTarget() &&
-                    Controller->GetViewTarget()->ActorHasTag("OfficeZone.HallSofa"));
+                TestTrue(TEXT("Back returns directly from door to desk"),Controller->ActiveZone=="Desk" &&
+                    Controller->GetViewTarget() && Controller->GetViewTarget()->ActorHasTag("OfficeSeat"));
                 FInputKeyEventArgs Key;
                 Key.Key=EKeys::Eight;
                 Key.Event=IE_Pressed;

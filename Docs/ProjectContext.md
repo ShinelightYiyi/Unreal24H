@@ -29,7 +29,7 @@
 | 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
 | [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-22 · 工具菜单 →「24 小时 · 玩法工作台」。支持[案件种子](AuthoringManual.md#案件种子)、[种子调度](AuthoringManual.md#种子调度)、事件、[内容库七组基础配置](AuthoringManual.md#内容库)、[食水与监测道具](AuthoringManual.md#食水与监测道具)、[案件关系](AuthoringManual.md#案件关系)、[空间交互与镜头](AuthoringManual.md#空间交互)、[演绎](AuthoringManual.md#演绎)、隔离试跑、检查与应用。在案件种子配置姓名、人物、地点行为与真假概率。案件关系按预览种子生成，只读。选项行动跟随事件流程。房间和演绎可独立排练，使用已保存玩法。JSON v3 只读，含作者真相。见 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1)。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
-| [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。`DA_GameSettings` 引用物资、行动、事件、选项四张 DataTable，`DA_RoomProfile` 控制 16 个热点、10 个面板、7 个机位及灯光和演绎。模板资产未改。 |
+| [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、主桌面与门口两台固定相机和 `RoomHotspot`。原 `L_OfficePrototype` 保留。`DA_GameSettings` 引用物资、行动、事件、选项四张 DataTable，`DA_RoomProfile` 控制 10 个物件热点、10 个面板、两个方向的转场及灯光和演绎。模板资产未改。 |
 
 ## C++ 编译环境
 
@@ -69,6 +69,6 @@ Codex 通过[项目配置](../.codex/config.toml)使用 `unreal`，本机地址�
 
 ## 当前范围
 
-**2026-12-22 更新。** [密室试玩](Prototype.md)从中央机位点击工作桌、门口、沙发和配电箱切换位置。保留抢答、线索匹配、三路供电与演绎。事件在开局预排四段 24 小时计划，正式新局默认随机，作者可固定种子。示例 `240011` 用全天模式走「门口的猫」分支。[多场景案件](DevelopmentFramework.md#种子案件与公开)共享本轮种子，开局生成北区电厂、中央车站的人物与行为情报。固定西门案件、人物表与材料表已移除。人物按条件公开，全天模式 06:00 解锁车站。疑似情报由终端核验，下一整点给出属实或更正，之后才可挂板。电网仍独立。食水满值各 5，每小时各扣 0.5，事件可额外消耗。理智与政府信任默认隐藏，持有精神监测仪或政府联络接收器时分别显示。`Survivor_Office_03` 和 `Survivor_Office_03_B` 继续交替保存。默认规则升至 v7，旧规则下的班次不可续玩，保留跨轮完成次数，旧证据不跨局。01、02 旧档保留且不自动迁移。正式美术、完整演播室、应急道具与后半天叙事待制作。详见[当前接口与测试](DevelopmentFramework.md)。
+**2026-12-22 更新。** [密室试玩](Prototype.md)从主桌面开始，点「转向门口」或「返回主桌面」直接往返。主桌面放置补给盘与休息垫，门与配电箱在同一画面。保留抢答、线索匹配、三路供电与演绎。事件在开局预排四段 24 小时计划，正式新局默认随机，作者可固定种子。示例 `240011` 用全天模式走「门口的猫」分支。[多场景案件](DevelopmentFramework.md#种子案件与公开)共享本轮种子，开局生成北区电厂、中央车站的人物与行为情报。固定西门案件、人物表与材料表已移除。人物按条件公开，全天模式 06:00 解锁车站。疑似情报由终端核验，下一整点给出属实或更正，之后才可挂板。电网仍独立。食水满值各 5，每小时各扣 0.5，事件可额外消耗。理智与政府信任默认隐藏，持有精神监测仪或政府联络接收器时分别显示。`Survivor_Office_03` 和 `Survivor_Office_03_B` 继续交替保存。默认规则升至 v7，旧规则下的班次不可续玩，保留跨轮完成次数，旧证据不跨局。01、02 旧档保留且不自动迁移。正式美术、完整演播室、应急道具与后半天叙事待制作。详见[当前接口与测试](DevelopmentFramework.md)。
 
 [自动化验证](DevelopmentFramework.md#自动化验证)覆盖抢答、03:00 卡纸警报、04:00 成功分支提前发放情报、06:00 回访和 24 小时生存。局间成长和七种结局仍在后续范围。

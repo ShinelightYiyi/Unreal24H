@@ -203,11 +203,25 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     TestTrue(TEXT("Only a scheduled reply has a follow-up time"),!FindInput(Workbench,"FollowHour") && FindInput(Workbench,"Hours").IsValid());
     C.SelectEvent("EVT_PRINT_03","TakeSheet");
     Click(TEXT("空间交互"));
-    TestTrue(TEXT("Selected physical hotspot"),C.Draft.Room()->FindHotspot(C.HotspotId)!=nullptr);
+    auto Selected=[&](FName View,EDeskStation Station){
+        const auto* H=C.Draft.Room()->FindHotspot(C.HotspotId);
+        return H && H->FromZone==View && H->TargetZone.IsNone() && H->Station==Station &&
+            C.ViewId==View && C.RoomPanel==Station;
+    };
+    Click(TEXT("配电箱"));
+    TestTrue(TEXT("Power uses the door view"),Selected("Door",EDeskStation::Power));
+    Click(TEXT("伏案休息"));
+    TestTrue(TEXT("Rest stays at desk"),Selected("Desk",EDeskStation::Rest));
+    Click(TEXT("食物与饮水"));
+    if (!TestTrue(TEXT("Food and water use the supplies panel at desk"),Selected("Desk",EDeskStation::Supplies))) return false;
     Click(TEXT("鼠标中键"));
     TestTrue(TEXT("Physical gesture changed"),C.Draft.Room()->FindHotspot(C.HotspotId)->InputKey=="MiddleMouseButton");
     Click(TEXT("撤销"));
     Click(TEXT("镜头与灯光"));
+    Click(TEXT("门口    /    Door"));
+    TestTrue(TEXT("Camera chooser can rehearse door"),C.ViewId=="Door");
+    Click(TEXT("主桌面    /    Desk"));
+    TestTrue(TEXT("Camera chooser can rehearse desk"),C.ViewId=="Desk");
     Click(TEXT("暗场切换"));
     TestTrue(TEXT("Camera preset"),C.Draft.Room()->FindView("Desk")->BlendSeconds==.36f);
     Click(TEXT("撤销"));

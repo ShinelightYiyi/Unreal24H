@@ -53,7 +53,6 @@ void AOfficeController::BeginPlay()
         ApplyBindings();
         CameraView.ConfigureRoom(*this,RoomProfile);
         Room.Bind(*GetWorld(),RoomProfile);
-        ActiveZone = "Hall";
     }
     Director->Initialize(this,Mode->PresentationCues,RoomProfile ? &RoomProfile->Cues : nullptr);
     SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
@@ -68,9 +67,12 @@ void AOfficeController::BeginPlay()
         Enter();
         const FName View = RoomProfile->PreviewCamera;
         const FName Cue = RoomProfile->PreviewCue;
+        // Rehearse the selected incoming transition, including the default desk. A cue starts on its own view.
+        if (const auto* PreviewTransition = RoomProfile->FindView(View); PreviewTransition && Cue.IsNone() && View==ActiveZone)
+            CameraView.FocusZone(*this,PreviewTransition->ReturnView);
         if (!View.IsNone() && CameraView.FocusZone(*this,View,Cue.IsNone()))
         {
-            ActiveZone = View=="HallDesk" || View=="HallSofa" ? FName("Hall") : View;
+            ActiveZone = View;
             TurnRemaining = CameraView.TravelDuration();
         }
         if (!Cue.IsNone())
@@ -276,8 +278,7 @@ void AOfficeController::ResetCamera()
     bZoneCue = bStationCue = false;
     BlendWait = 0.f;
     CameraView.CancelFade(*this);
-    CameraView.ResetHeading();
-    ActiveZone = IsRoom() ? "Hall" : "Desk";
+    ActiveZone = "Desk";
     CameraView.FocusZone(*this,ActiveZone);
     TurnRemaining = 0.f;
     HoverZone = NAME_None;
@@ -292,22 +293,16 @@ FString AOfficeController::SceneHint() const
         const auto* Binding = RoomProfile ? RoomProfile->FindHotspot(Target->GetFName()) : nullptr;
         return Binding && Binding->InputKey=="MiddleMouseButton" ? TEXT("中键  /  ") + Target->Prompt : Target->Prompt;
     }
-    if (ActiveZone == "Hall") return TEXT("点击场景前往对应位置    /    两侧箭头转身");
-    if (ActiveZone == "Door") return TEXT("点击门或地上的包裹检查门口");
-    if (ActiveZone == "Sofa") return TEXT("点击沙发休息，点击茶几使用物资");
-    if (ActiveZone == "Power") return TEXT("点击配电箱查看三路电压");
-    return TEXT("点击桌上物件或墙上的线索板");
+    if (ActiveZone == "Door") return TEXT("点击房门检查门口，点击配电箱调节电压");
+    return TEXT("点击物件调查、进食或休息");
 }
 
 void AOfficeController::TurnRoom(int32 Direction)
 {
-    if (!CanInteract() || !bStarted || bConfirm || ActiveZone != "Hall" ||
-        Screen != EStation::Desk || !CameraView.TurnRoom(*this,Direction)) return;
-    Pressed.Reset();
-    Hovered.Reset();
-    HoverZone = NAME_None;
-    TurnRemaining = CameraView.TravelDuration();
-    Changed();
+    // Existing Blueprint callers can turn either way. Both lead to the other fixed view.
+    if (!IsRoom() || Screen!=EStation::Desk || (Direction!=1 && Direction!=-1)) return;
+    const auto* View = RoomProfile ? RoomProfile->FindView(ActiveZone) : nullptr;
+    FocusZone(View ? View->ReturnView : FName(ActiveZone=="Desk" ? TEXT("Door") : TEXT("Desk")));
 }
 
 bool AOfficeController::MoveTo(FName Zone)
@@ -362,10 +357,10 @@ FName AOfficeController::StationZone(EStation Station) const
     }
     switch (Station)
     {
-        case EStation::Door: return "Door";
-        case EStation::Power: return "Power";
+        case EStation::Door:
+        case EStation::Power: return "Door";
         case EStation::Supplies:
-        case EStation::Rest: return "Sofa";
+        case EStation::Rest:
         case EStation::Clock:
         case EStation::Terminal:
         case EStation::Board:
@@ -408,8 +403,7 @@ void AOfficeController::Back()
     if (!CanInteract()) return;
     if (Screen == EStation::Desk && !bConfirm)
     {
-        const FName Center = IsRoom() ? "Hall" : "Desk";
-        if (ActiveZone != Center) FocusZone(Center);
+        if (ActiveZone != "Desk") FocusZone("Desk");
         return;
     }
     if (bConfirm) { bConfirm = false; OnDisplay.Broadcast(); return; }
@@ -627,8 +621,7 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
             else if (Hit==Start && PressedKey==Args.Key.GetFName() &&
                 PressedRevision==Snapshot.Revision && PressedRun==Snapshot.RunId)
             {
-                if (!Hit->TargetZone.IsNone()) FocusZone(Hit->TargetZone);
-                else if (Hit->Station!=EStation::Desk) OpenStation(Hit->Station);
+                if (Hit->Station!=EStation::Desk) OpenStation(Hit->Station);
             }
             return true;
         }

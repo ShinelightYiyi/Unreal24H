@@ -8,7 +8,7 @@ namespace
 using FCue = FPresentationCueRow;
 using ECueHook = EPresentationHook;
 const TPair<ECueHook,FName> CueHooks[]={
-    {ECueHook::ZoneEntered,TEXT("进入区域")},{ECueHook::StationOpened,TEXT("打开面板")},
+    {ECueHook::ZoneEntered,TEXT("切换视角")},{ECueHook::StationOpened,TEXT("打开面板")},
     {ECueHook::ActionCommitted,TEXT("执行行动")},{ECueHook::HourAdvanced,TEXT("整点推进")},
     {ECueHook::EventTriggered,TEXT("触发事件")},{ECueHook::BeforeOptions,TEXT("显示选项前")},
     {ECueHook::ChoiceFailed,TEXT("选项判定失败")},{ECueHook::ClueReceived,TEXT("获得线索")},
@@ -32,7 +32,7 @@ TArray<FName> CueTargets(ECueHook Hook,const URoomProfile& Profile,const UShiftS
     auto Append=[&](const UDataTable* Table){if (Table) Ids.Append(Table->GetRowNames());};
     switch (Hook)
     {
-    case ECueHook::ZoneEntered: Ids={"Hall","Desk","Door","Sofa","Power"}; break;
+    case ECueHook::ZoneEntered: Ids=URoomProfile::Views(); break;
     case ECueHook::StationOpened:
         for (const auto& Panel : Profile.Panels) Ids.AddUnique(URoomProfile::StationName(Panel.Station));
         break;
@@ -138,6 +138,10 @@ void SAuthoringWorkbench::RenderCues()
         });
     }));
     auto Targets=CueTargets(Row->Hook,*Room,*C.Data());
+    if (Row->Hook==ECueHook::ZoneEntered)
+        Add(1,Label(TEXT("Desk 为主桌面，Door 为门口。要在调压、进食或休息时播放，请选「打开面板」或「执行行动」。")));
+    if (Row->Hook==ECueHook::StationOpened)
+        Add(1,Label(TEXT("Power 对应配电箱，Supplies 对应食物与饮水，Rest 对应伏案休息。")));
     if (Row->Hook==ECueHook::ResourceBandEntered)
         Add(1,Label(TEXT("SanityLow 理智偏低，SanityCritical 极低，SanityNormal 恢复正常。TrustLow 信任偏低，TrustNormal 恢复正常。在「内容库 → 调查与举报」设置低理智和低信任阈值，在「电力与调压」设置极低理智阈值。")));
     if (Targets.Num()>1 || !Row->MatchId.IsNone())
@@ -152,12 +156,12 @@ void SAuthoringWorkbench::RenderCues()
         +SHorizontalBox::Slot()[Button(TEXT("蓝图片段"),[Write]{Write(&FCue::bBuiltIn,false);},!Row->bBuiltIn)]);
     if (Row->bBuiltIn)
     {
-        TArray<FName> Cameras={NAME_None};
-        for (const auto& View : Room->Transitions) Cameras.AddUnique(View.CameraId);
+        auto Cameras=URoomProfile::Views();
+        Cameras.Insert(NAME_None,0);
         Add(1,Pick(Row->CameraId.IsNone() ? TEXT("机位    /    不切镜头") : TEXT("机位    /    ")+Row->CameraId.ToString(),
             Cameras,[Write](FName V){Write(&FCue::CameraId,V);}));
         if (Row->Hook==ECueHook::StationOpened && !Row->CameraId.IsNone())
-            Toggle(1,TEXT("对准同区面板热点"),TEXT("沿用机位朝向"),&FCue::bAimAtStation);
+            Toggle(1,TEXT("对准此视角的面板热点"),TEXT("沿用机位朝向"),&FCue::bAimAtStation);
         Timeline(1,{{TEXT("延迟"),Row->DelaySeconds},{TEXT("切入"),Row->BlendSeconds},{TEXT("停留"),Row->HoldSeconds}});
         if (Row->TimeoutSeconds<Row->BlendSeconds+Row->HoldSeconds)
             Add(1,Label(TEXT("超时早于播放结束，片段会提前中止。"),10,true));

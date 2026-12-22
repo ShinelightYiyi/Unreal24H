@@ -17,14 +17,14 @@
 namespace OfficePlay
 {
 // The desk camera can pan before the test runs. Click the actual visible prop.
-bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction, FName Zone)
+bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction)
 {
     int32 W = 0, H = 0;
     P->GetViewportSize(W,H);
     if (W <= 0 || H <= 0) return false;
     for (TActorIterator<AOfficeFixture> It(P->GetWorld()); It; ++It)
     {
-        if (It->TargetZone != Zone || (Zone.IsNone() && It->Station != Station)) continue;
+        if (!It->GetActorEnableCollision() || It->Station != Station) continue;
         FVector Center, Extent;
         It->GetActorBounds(true,Center,Extent);
         FVector2D Pixel;
@@ -92,20 +92,23 @@ FName PlantSpy(const UShiftSession& Session)
     return NAME_None;
 }
 
-TSharedPtr<SWidget> FindCaseText(TSharedRef<SWidget> Widget, const FString& Value)
+TSharedPtr<SWidget> FindCaseText(TSharedRef<SWidget> Widget, const FString& Value, bool bPrefix)
 {
     if (!Widget->GetVisibility().IsVisible()) return {};
-    if (Widget->GetType()=="STextBlock" && StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString()==Value)
-        return Widget;
+    if (Widget->GetType()=="STextBlock")
+    {
+        const FString Label=StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString();
+        if (bPrefix ? Label.StartsWith(Value) : Label==Value) return Widget;
+    }
     auto* Children=Widget->GetChildren();
     for (int32 I=0; Children && I<Children->Num(); ++I)
-        if (auto Found=FindCaseText(Children->GetChildAt(I),Value)) return Found;
+        if (auto Found=FindCaseText(Children->GetChildAt(I),Value,bPrefix)) return Found;
     return {};
 }
 
-TOptional<FVector2D> LabelCenter(AOfficeController* P, TSharedRef<SWidget> Root, const FString& Value)
+TOptional<FVector2D> LabelCenter(AOfficeController* P, TSharedRef<SWidget> Root, const FString& Value, bool bPrefix)
 {
-    const auto Label=FindCaseText(Root,Value);
+    const auto Label=FindCaseText(Root,Value,bPrefix);
     const auto Viewport=P->GetWorld()->GetGameViewport()->GetGameViewportWidget();
     if (!Label || !Viewport) return {};
     const auto& Box=Label->GetCachedGeometry();

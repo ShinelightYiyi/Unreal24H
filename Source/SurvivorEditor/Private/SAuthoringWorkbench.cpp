@@ -280,8 +280,8 @@ void SAuthoringWorkbench::References(int32 Column,FName Table,FName Row)
     auto Lines = AuthoringSnapshot::References(*C.Data(),Table,Row);
     if (const auto* Room=C.Draft.Room(); Table=="Items" && Room)
     {
-        if (Room->BreadItem==Row) Lines.Add(TEXT("空间交互 · 食物模型 / BreadItem"));
-        if (Room->WaterItem==Row) Lines.Add(TEXT("空间交互 · 饮水模型 / WaterItem"));
+        if (Room->BreadItem==Row) Lines.Add(TEXT("主桌面 · 食物模型 / BreadItem"));
+        if (Room->WaterItem==Row) Lines.Add(TEXT("主桌面 · 饮水模型 / WaterItem"));
     }
     Title(Column,FString::Printf(TEXT("被引用  /  %d"),Lines.Num()));
     if (Lines.IsEmpty()) Add(Column,Label(TEXT("暂无其他表或全局配置引用。")));

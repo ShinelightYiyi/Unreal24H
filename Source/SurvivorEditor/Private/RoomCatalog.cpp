@@ -4,6 +4,32 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 
+FString FRoomCatalog::ViewLabel(FName View)
+{
+    if (View=="Desk") return TEXT("主桌面");
+    if (View=="Door") return TEXT("门口");
+    return View.ToString();
+}
+
+FString FRoomCatalog::PanelLabel(EDeskStation Station)
+{
+    using S=EDeskStation;
+    switch (Station)
+    {
+    case S::Clock: return TEXT("翻页钟");
+    case S::Terminal: return TEXT("终端");
+    case S::Board: return TEXT("线索板");
+    case S::Phone: return TEXT("电话");
+    case S::Printer: return TEXT("打印机");
+    case S::Supplies: return TEXT("食物与饮水");
+    case S::Notebook: return TEXT("笔记本");
+    case S::Door: return TEXT("房门");
+    case S::Rest: return TEXT("伏案休息");
+    case S::Power: return TEXT("配电箱");
+    default: return TEXT("请选择面板");
+    }
+}
+
 void FRoomCatalog::Read()
 {
     Cameras.Reset();
@@ -36,7 +62,11 @@ void FRoomCatalog::Read()
             }
         }
     }
-    for (FName Id : Names) if (!Cameras.Contains(Id)) Issues.Add(Id.ToString()+TEXT("  关卡机位缺失。"));
+    for (FName Id : Names) if (!Cameras.Contains(Id)) Issues.Add(ViewLabel(Id)+TEXT("  关卡机位缺失。"));
+    const auto* Desk=Cameras.Find("Desk");
+    const auto* Door=Cameras.Find("Door");
+    if (Desk && Door && Desk->ActorId==Door->ActorId)
+        Issues.Add(TEXT("主桌面与门口需要绑定不同的相机。"));
     if (Volumes.IsEmpty()) Issues.Add(TEXT("未找到 RoomHotspot。"));
 }
 

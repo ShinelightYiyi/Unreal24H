@@ -1,67 +1,75 @@
 #include "SAuthoringWorkbench.h"
 #include "Editor.h"
-#include "Widgets/Layout/SConstraintCanvas.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 
 namespace
 {
-// Orthographic guide in room coordinates. The five button groups are hit targets,
-// not replacement click bounds. Only the level defines actual 3D intersections.
+// Plan view of the 700 x 500 cm blockout. The map owns the 3D click bounds.
 class SRoomGuide : public SLeafWidget
 {
 public:
     SLATE_BEGIN_ARGS(SRoomGuide) {}
     SLATE_END_ARGS()
-    void Construct(const FArguments&,const FRoomEntry* Entry,float FOV)
+    void Construct(const FArguments&,const FRoomCatalog& Map,const URoomProfile& Room,FName Camera,FName Selected)
     {
-        if (Entry) {Origin=Entry->Position; Yaw=Entry->Rotation.Yaw; Angle=FOV;}
+        SetClipping(EWidgetClipping::ClipToBounds);
+        if (const auto* Entry=Map.Cameras.Find(Camera))
+        {
+            const auto* View=Room.FindView(Camera);
+            Origin=Point(Entry->Position);
+            Yaw=Entry->Rotation.Yaw;
+            Angle=View && View->FieldOfView>0 ? View->FieldOfView : Entry->FieldOfView;
+        }
+        for (const auto& H : Room.Hotspots)
+            if (const auto* Entry=Map.Volumes.Find(H.ActorId))
+                Markers.Add(FMarker{Point(Entry->Position),H.bEnabled && H.FromZone==Camera,H.ActorId==Selected});
     }
 
-    FVector2D ComputeDesiredSize(float) const override {return {340,280};}
+    FVector2D ComputeDesiredSize(float) const override {return {300,248};}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle&,bool) const override
     {
         const FVector2D Size=G.GetLocalSize();
+        const double Scale=FMath::Min(Size.X/740.,Size.Y/540.);
+        const FVector2D Center=Size*.5;
         auto Line=[&](FVector2D A,FVector2D B,FLinearColor Col,float Thickness=1.f){
-            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),{FVector2f(A*Size),FVector2f(B*Size)},
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),{FVector2f(Center+A*Scale),FVector2f(Center+B*Scale)},
                 ESlateDrawEffect::None,Col,true,Thickness);
         };
         const FLinearColor Grid(.027f,.066f,.084f),Wall(.1f,.27f,.33f),Accent(1.f,.66f,.2f);
-        for (int32 I=0;I<=24;++I) Line({I/24.,0},{I/24.,1},Grid);
-        for (int32 I=0;I<=12;++I) Line({0,I/12.},{1,I/12.},Grid);
-        auto Box=[&](double X,double Y,double W,double H){
-            Line({X,Y},{X+W,Y},Wall); Line({X,Y},{X,Y+H},Wall);
-            Line({X+W,Y},{X+W,Y+H},Wall); Line({X,Y+H},{X+W,Y+H},Wall);
-        };
-        Box(.012,.018,.976,.964);
-        Box(.032,.05,.446,.338);
-        Box(.726,.33,.23,.345);
-        Box(.051,.767,.32,.19);
-        Box(.574,.767,.32,.19);
+        for (int32 X=-350;X<=350;X+=50) Line({double(X),-250},{double(X),250},FMath::Abs(X)==350 ? Wall : Grid);
+        for (int32 Y=-250;Y<=250;Y+=50) Line({-350,double(Y)},{350,double(Y)},FMath::Abs(Y)==250 ? Wall : Grid);
         if (Origin.IsSet())
         {
-            const auto P=Origin.GetValue();
-            const FVector2D O(.5+P.Y/800.,.5-P.X/620.);
-            if (Angle>0)
-            {
-                auto Point=[&](float Offset){
-                    const double R=FMath::DegreesToRadians(Yaw+Offset);
-                    return O+FVector2D(FMath::Sin(R)*.24,-FMath::Cos(R)*.31);
-                };
-                const float Half=Angle*.5f;
-                Line(O,Point(-Half),Accent); Line(O,Point(Half),Accent);
-                for(int32 I=0;I<18;++I) Line(Point(-Half+Angle*I/18),Point(-Half+Angle*(I+1)/18),Accent);
-                Line(O,Point(0),Accent,2);
-            }
-            Line(O-FVector2D(.014,0),O+FVector2D(.014,0),Accent,3);
-            Line(O-FVector2D(0,.03),O+FVector2D(0,.03),Accent,3);
+            const FVector2D O=Origin.GetValue();
+            auto Ray=[&](double Offset,FLinearColor Color){
+                const double R=FMath::DegreesToRadians(Yaw+Offset);
+                const FVector2D Dir(FMath::Sin(R),-FMath::Cos(R));
+                double Distance=1000.;
+                if (FMath::Abs(Dir.X)>1.e-5) Distance=FMath::Min(Distance,((Dir.X>0 ? 350. : -350.)-O.X)/Dir.X);
+                if (FMath::Abs(Dir.Y)>1.e-5) Distance=FMath::Min(Distance,((Dir.Y>0 ? 250. : -250.)-O.Y)/Dir.Y);
+                Line(O,O+Dir*Distance,Color,1.5f);
+            };
+            Ray(-Angle*.5,Accent); Ray(Angle*.5,Accent); Ray(0,Wall);
+            Line(O-FVector2D(12,0),O+FVector2D(12,0),Accent,3);
+            Line(O-FVector2D(0,12),O+FVector2D(0,12),Accent,3);
+        }
+        for (const auto& M : Markers)
+        {
+            const FLinearColor Color=M.bSelected ? Accent : M.bActive ? FLinearColor(.08f,.87f,.69f) : Wall;
+            const double Radius=M.bSelected ? 14 : 8;
+            for (int32 X : {-1,1}) for (int32 Y : {-1,1})
+                Line(M.Position+FVector2D(X*Radius,0),M.Position+FVector2D(0,Y*Radius),Color,M.bSelected ? 3.f : 2.f);
         }
         return Layer;
     }
 private:
-    TOptional<FVector> Origin;
+    struct FMarker { FVector2D Position; bool bActive; bool bSelected; };
+    static FVector2D Point(const FVector& P){return {P.Y,-P.X};}
+    TArray<FMarker> Markers;
+    TOptional<FVector2D> Origin;
     double Yaw=0;
     float Angle=0;
 };
@@ -70,58 +78,46 @@ private:
 void SAuthoringWorkbench::RoomDiagram(int32 Column,bool bCamera)
 {
     const auto* Profile=C.Draft.Room();
-    const auto* Selected=bCamera ? C.RoomMap.Cameras.Find(C.ViewId) : C.RoomMap.Volumes.Find(C.HotspotId);
-    const auto* View=Profile->FindView(C.ViewId);
-    const float Angle=bCamera && Selected ? (View && View->FieldOfView>0 ? View->FieldOfView : Selected->FieldOfView) : 0;
-    auto Canvas=SNew(SConstraintCanvas);
-    Canvas->AddSlot().Anchors(FAnchors(0,0,1,1)).Offset(FMargin(0))[SNew(SRoomGuide,Selected,Angle)];
-    auto Group=[&](FName Zone,const TCHAR* Text,float X,float Y,float W,float H){
-        auto Slots=SNew(SVerticalBox);
-        Canvas->AddSlot().Anchors(FAnchors(X,Y,X+W,Y+H)).Offset(FMargin(0))[Slots];
-        if (bCamera)
-        {
-            Slots->AddSlot().AutoHeight()[Button(Text,[this,Zone]{C.ViewId=Zone;},C.ViewId==Zone)];
-            return;
-        }
+    const auto* Hot=bCamera ? nullptr : Profile->FindHotspot(C.HotspotId);
+    const auto Camera=Hot ? Hot->FromZone : C.ViewId;
+    auto Menu=SNew(SVerticalBox);
+    for (FName View : URoomProfile::Views())
+    {
+        const FString Name=FRoomCatalog::ViewLabel(View);
         auto Row=SNew(SHorizontalBox);
         int32 Count=0;
+        TArray<FString> PanelLabels;
+        if (!bCamera) Menu->AddSlot().AutoHeight().Padding(1,6,1,3)[Label(Name,11,true)];
         for (const auto& Spot : Profile->Hotspots)
         {
-            if (Spot.FromZone!=Zone) continue;
-            if (Count%3==0 || Zone=="Sofa")
+            if (Spot.FromZone!=View) continue;
+            FString Caption=FRoomCatalog::PanelLabel(Spot.Station);
+            if (bCamera)
+            {
+                if (Spot.bEnabled) PanelLabels.AddUnique(Caption);
+                continue;
+            }
+            if (Count++%2==0)
             {
                 Row=SNew(SHorizontalBox);
-                Slots->AddSlot().AutoHeight()[Row];
+                Menu->AddSlot().AutoHeight()[Row];
             }
-            FString Name=Spot.Prompt;
-            int32 Slash;
-            if (Name.FindChar('/',Slash)) Name.LeftInline(Slash);
-            Name.TrimStartAndEndInline();
-            if (Name.Len()>6) Name=Name.Left(5)+TEXT("…");
-            if (Zone=="Hall")
-            {
-                FString Index=Spot.ActorId.ToString();
-                if (Index.RemoveFromStart(TEXT("RoomHotspot_"))) Name=TEXT("#")+Index+TEXT("  ")+Name;
-            }
-            if (!Spot.bEnabled) Name=TEXT("× ")+Name;
-            Row->AddSlot().Padding(1)[Button(Name,[this,Id=Spot.ActorId]{C.SelectHotspot(Id);},C.HotspotId==Spot.ActorId)];
-            ++Count;
+            if (!Spot.bEnabled) Caption=TEXT("× ")+Caption;
+            Row->AddSlot().Padding(1)[Button(Caption,[this,Id=Spot.ActorId]{C.SelectHotspot(Id);},C.HotspotId==Spot.ActorId)];
         }
-    };
-    Group("Desk",TEXT("工作桌"),.04f,.081f,bCamera?.17f:.43f,.30f);
-    Group("Door",TEXT("门口"),.07f,.80f,.267f,.16f);
-    Group("Power",TEXT("配电箱"),.59f,.80f,.28f,.16f);
-    Group("Sofa",TEXT("休息区"),.736f,.385f,.208f,.27f);
-    if (bCamera)
-    {
-        Group("HallDesk",TEXT("中央 · 工作桌"),.49f,.17f,.195f,.15f);
-        Group("HallSofa",TEXT("中央 · 沙发"),.49f,.425f,.195f,.15f);
-        Group("Hall",TEXT("中央 · 门口"),.30f,.6f,.195f,.15f);
+        if (bCamera)
+        {
+            Menu->AddSlot().AutoHeight().Padding(0,4)[Button(Name,[this,View]{C.ViewId=View;},Camera==View)];
+            Menu->AddSlot().AutoHeight().Padding(0,1,0,8)[Label(FString::Join(PanelLabels,TEXT("、")))];
+        }
     }
-    else Group("Hall",TEXT("中央"),.11f,.425f,.593f,.315f);
-    Add(Column,SNew(SBox).HeightOverride(280)
-        [SNew(SBorder).Padding(4).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-            .BorderBackgroundColor(FLinearColor(.009f,.024f,.036f))[Canvas]]);
+    Menu->AddSlot().AutoHeight().Padding(0,8,0,0)[Label(TEXT("俯视图每格 50 cm。金色为视野边界及选中点，绿色为此视角的热点。"),9)];
+    Add(Column,SNew(SBorder).Padding(8).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+        .BorderBackgroundColor(FLinearColor(.009f,.024f,.036f))
+        [SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(1.23f).Padding(0,0,8,0)
+                [SNew(SRoomGuide,C.RoomMap,*Profile,Camera,Hot ? Hot->ActorId : NAME_None)]
+            +SHorizontalBox::Slot().VAlign(VAlign_Center)[Menu]]);
 }
 
 void SAuthoringWorkbench::LocateRoom(int32 Column,const FRoomEntry& Entry)

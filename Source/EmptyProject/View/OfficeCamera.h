@@ -31,8 +31,6 @@ public:
     bool FocusZone(APlayerController& Owner, FName Zone, bool bTransition = false);
     bool IsRoom() const { return bRoom; }
     float TravelDuration() const { return Travel; }
-    bool TurnRoom(APlayerController& Owner, int32 Direction);
-    void ResetHeading() { Heading = 0; }
     void OnClockChanged(APlayerController& Owner, USoundBase* Cue);
     void CancelFade(APlayerController& Owner);
     void Update(APlayerController& Owner, float Dt, bool bAtDesk, float TurnAxis, const AActor* Focus);
@@ -40,10 +38,9 @@ private:
     TWeakObjectPtr<ACameraActor> Camera;
     TWeakObjectPtr<ACameraActor> FixedZone;
     TWeakObjectPtr<URoomProfile> Profile;
-    void SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition, bool bTurn);
+    void SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition);
     FOfficeCameraStyle Style;
     bool bRoom = false;
-    int32 Heading = 0;
     FVector Seat = FVector::ZeroVector;
     FRotator Forward = FRotator::ZeroRotator;
     float Pan = 0;
