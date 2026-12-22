@@ -98,6 +98,10 @@ struct FShiftDelivery
     UPROPERTY() FName Reward;
     UPROPERTY() FName GrantItem;
     UPROPERTY() FShiftVitals TriggerCost;
+    UPROPERTY() FName ChoiceEvent;
+    UPROPERTY() bool bFailed = false;
+    UPROPERTY() TArray<FStoryChange> Changes;
+    UPROPERTY() TArray<FName> ExcludeEvents;
     UPROPERTY() bool bRoster = false;
     UPROPERTY() FString Promise;
 };
@@ -110,6 +114,12 @@ struct FShiftRun
     UPROPERTY() FShiftPower Grid;
     UPROPERTY() int32 RulesVersion = 0;
     UPROPERTY() int32 Seed = 0;
+    UPROPERTY() int32 GridSeed = 0;
+    UPROPERTY() FEventPlan EventPlan;
+    UPROPERTY() TMap<FName,FString> StoryValues;
+    UPROPERTY() TMap<FName,FName> EventChoices;
+    UPROPERTY() TArray<FName> FailedEvents;
+    UPROPERTY() TArray<FName> Excluded;
     UPROPERTY() FName HeardThisHour;
     UPROPERTY() TArray<FName> Seen;
     UPROPERTY() TArray<FName> Verified;
@@ -161,6 +171,7 @@ private:
     void Step(const FDeskOffer& Offer, FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);
     void GrantSupply(FName Item, FString& Receipt, FShiftResult& Out);
+    void ApplyStory(const TArray<FStoryChange>& Changes, const TArray<FName>& ExcludeEvents);
     bool ApplyEventCost(const FShiftVitals& Cost, FString& Receipt, FShiftResult& Out);
     void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);

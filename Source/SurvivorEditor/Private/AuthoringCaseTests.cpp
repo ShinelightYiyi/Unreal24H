@@ -75,6 +75,15 @@ bool FAuthoringCaseGraphTest::RunTest(const FString&)
         Has({EKind::Callback,NewId,{},"Union","TakeSheet",5}));
     Take->FollowHour=6;
     TestFalse(TEXT("Later callback misses the prerequisite"),Build(D).Errors.IsEmpty());
+    Voice->Hour=INDEX_NONE;
+    Voice->Plan.Periods={1};
+    TestFalse(TEXT("A window closing at five misses a six o'clock callback"),Build(D).Errors.IsEmpty());
+    Voice->Plan.Periods.Add(2);
+    G=Build(D);
+    TestTrue(TEXT("A later eligible period is considered without claiming a fixed trigger hour"),
+        G.Errors.IsEmpty() && Has({EKind::Require,NewId,{},"Voice",{},INDEX_NONE}));
+    Voice->Plan.Periods.Reset();
+    Voice->Hour=5;
     Take->FollowHour=5;
     Printer->Choices.Remove("TakeSheet");
     TestFalse(TEXT("Detached option cannot start a callback"),Build(D).Errors.IsEmpty());

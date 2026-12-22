@@ -88,8 +88,8 @@ bool FAuthoringController::SetPort(const AuthoringCase::FEdge& Port,FName Clue)
         if (const auto* E=D.Event(Port.Event))
         {
             auto* Event=D.Events->FindRow<FDeskEventRow>(Port.Event,TEXT("CaseEvent"));
-            if (Port.Kind==EKind::Require && E->Hour>=0) Dest=&Event->RequireClue;
-            if (Port.Kind==EKind::Grant || (Port.Kind==EKind::Callback && E->Hour==-1)) Dest=&Event->GrantClue;
+            if (Port.Kind==EKind::Require && !E->IsCallback()) Dest=&Event->RequireClue;
+            if (Port.Kind==EKind::Grant || (Port.Kind==EKind::Callback && E->IsCallback())) Dest=&Event->GrantClue;
             if (Port.Kind==EKind::Choice && E->Choices.Contains(Port.Option) && D.Choice(Port.Option))
                 Dest=&D.Options->FindRow<FDeskChoiceRow>(Port.Option,TEXT("CaseChoice"))->GrantClue;
         }
@@ -121,8 +121,8 @@ bool FAuthoringController::ExampleEvidence()
     const auto* Event=D.Event("EVT_PRINT_03");
     const auto* Call=D.Event("Union");
     const auto* Take=D.Choice("TakeSheet");
-    if (!Paper || !Event || !Event->Choices.Contains("TakeSheet") || Event->Hour!=3 ||
-        !D.Person("Aaron") || D.Clue("PaperMargin") || !Call || Call->Hour!=-1 || !Call->GrantClue.IsNone() ||
+    if (!Paper || !Event || !Event->Choices.Contains("TakeSheet") || Event->IsRandom() || Event->Hour!=3 ||
+        !D.Person("Aaron") || D.Clue("PaperMargin") || !Call || !Call->IsCallback() || !Call->GrantClue.IsNone() ||
         !Take || Take->GrantClue!="Third" || Take->FollowUp!="Union" || (Take->FollowHour!=6 && Take->FollowHour!=5))
     {
         Message(TEXT("示例需要原有第三联、空的旧同事回访奖励和未占用的 PaperMargin。未覆盖现有内容。"),true);

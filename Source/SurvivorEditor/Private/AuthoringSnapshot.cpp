@@ -92,8 +92,29 @@ namespace
         {TEXT("LockerClue"), TEXT("Clues")}, {TEXT("RequireClue"), TEXT("Clues")},
         {TEXT("GrantClue"), TEXT("Clues")}, {TEXT("MatchPersonIds"), TEXT("Characters")},
         {TEXT("Supports"), TEXT("Characters")}, {TEXT("Choices"), TEXT("Options")},
-        {TEXT("Action"), TEXT("Actions")}, {TEXT("FollowUp"), TEXT("Events")}
+        {TEXT("Action"), TEXT("Actions")}, {TEXT("FollowUp"), TEXT("Events")},
+        {TEXT("RequireEvent"), TEXT("Events")}, {TEXT("RequireChoice"), TEXT("Options")},
+        {TEXT("ExcludeEvents"), TEXT("Events")}
     };
+
+    // Threads and variables live in Settings arrays. They have IDs but no separate DataTable.
+    const TMap<EStorySource,FString> StoryTargets = {
+        {EStorySource::Variable,TEXT("StoryVariables")}, {EStorySource::Stock,TEXT("Items")},
+        {EStorySource::Clue,TEXT("Clues")}
+    };
+
+    const FString* ReferenceTable(const UStruct* Type, const FString& Key, const void* Data = nullptr)
+    {
+        static const FString Threads(TEXT("Threads"));
+        if (Type == FEventPlacement::StaticStruct() && Key == TEXT("Thread")) return &Threads;
+        if (Key == TEXT("Key"))
+        {
+            if (Type == FStoryChange::StaticStruct()) return StoryTargets.Find(EStorySource::Variable);
+            if (Type == FStoryCondition::StaticStruct() && Data)
+                return StoryTargets.Find(static_cast<const FStoryCondition*>(Data)->Source);
+        }
+        return Targets.Find(Key);
+    }
 
     FString Unit(const FString& Key)
     {
@@ -104,7 +125,7 @@ namespace
         if (Key.EndsWith(TEXT("Volts"))) return TEXT("V");
         if (Key == TEXT("Initial") || Key == TEXT("InBag")) return TEXT("count");
         if (Key == TEXT("CorrectIndex")) return TEXT("index0");
-        if (Key == TEXT("RulesVersion") || Key == TEXT("Seed") || Key == TEXT("Priority")) return TEXT("integer");
+        if (Key == TEXT("RulesVersion") || Key.EndsWith(TEXT("Seed")) || Key == TEXT("Priority")) return TEXT("integer");
         return TEXT("points");
     }
 
@@ -170,14 +191,28 @@ namespace
             {
                 Field->SetStringField(TEXT("type"), TEXT("integer"));
                 if (Group==TEXT("TriggerCost")) Field->SetBoolField(TEXT("editable"),false);
-                Field->SetStringField(TEXT("unit"), Unit(Key));
+                if (Type==FEventPlacement::StaticStruct() && Key==TEXT("Periods"))
+                {
+                    Field->SetStringField(TEXT("unit"), TEXT("period"));
+                    Field->SetNumberField(TEXT("min"),1);
+                    Field->SetNumberField(TEXT("max"),4);
+                }
+                else if (Type==FEventPeriod::StaticStruct()) Field->SetStringField(TEXT("unit"),TEXT("count"));
+                else Field->SetStringField(TEXT("unit"), Unit(Key));
                 if (P->HasMetaData(TEXT("ClampMin"))) Field->SetNumberField(TEXT("min"), P->GetIntMetaData(TEXT("ClampMin")));
                 if (P->HasMetaData(TEXT("ClampMax"))) Field->SetNumberField(TEXT("max"), P->GetIntMetaData(TEXT("ClampMax")));
             }
             else if (P->IsA<FNameProperty>())
             {
                 Field->SetStringField(TEXT("type"), TEXT("id"));
-                if (const FString* Table = Targets.Find(Key)) Field->SetStringField(TEXT("targetTable"), *Table);
+                if (const FString* Table = ReferenceTable(Type,Key)) Field->SetStringField(TEXT("targetTable"), *Table);
+                if (Type == FStoryCondition::StaticStruct() && Key == TEXT("Key"))
+                {
+                    const FObject TablesBySource = MakeShared<FJsonObject>();
+                    for (const auto& Pair : StoryTargets)
+                        TablesBySource->SetStringField(StaticEnum<EStorySource>()->GetNameStringByValue(int64(Pair.Key)),Pair.Value);
+                    Field->SetObjectField(TEXT("targetBySource"),TablesBySource);
+                }
             }
             else if (P->IsA<FStrProperty>()) Field->SetStringField(TEXT("type"), TEXT("string"));
             else if (P->IsA<FBoolProperty>()) Field->SetStringField(TEXT("type"), TEXT("boolean"));
@@ -195,6 +230,9 @@ namespace
     };
     using FOnReference = TFunctionRef<void(const FSource&, const FString&, const FString&, FName)>;
 
+    FObject Fields(const UStruct* Type, const void* Data, const FSource& Source, FOnReference OnReference,
+        bool bWrite, const FString& Prefix = FString());
+
     // Use the same walk for the UI and the snapshot, even with unresolved references in a draft.
     // No reflection fallback to ExportText: a UObject path is never an exchange value.
     TSharedPtr<FJsonValue> Read(const FProperty* P, const void* Address, const FSource& Source,
@@ -211,6 +249,11 @@ namespace
                 if (Value) Values.Add(Value);
             }
             if (bWrite) return MakeShared<FJsonValueArray>(MoveTemp(Values));
+        }
+        else if (const auto* Struct = CastField<FStructProperty>(P))
+        {
+            const auto Object = Fields(Struct->Struct, Address, Source, OnReference, bWrite, Path + TEXT("."));
+            if (bWrite) return MakeShared<FJsonValueObject>(Object);
         }
         else if (const FNameProperty* Name = CastField<FNameProperty>(P))
         {
@@ -238,7 +281,7 @@ namespace
     }
 
     FObject Fields(const UStruct* Type, const void* Data, const FSource& Source, FOnReference OnReference,
-        bool bWrite, const FString& Prefix = FString())
+        bool bWrite, const FString& Prefix)
     {
         const FObject Result = MakeShared<FJsonObject>();
         for (TFieldIterator<FProperty> It(Type, EFieldIterationFlags::None); It; ++It)
@@ -247,12 +290,7 @@ namespace
             const void* Address = Type->IsA<UClass>()
                 ? It->ContainerPtrToValuePtr<void>(static_cast<const UObject*>(Data))
                 : It->ContainerPtrToValuePtr<void>(Data);
-            if (const auto* Struct = CastField<FStructProperty>(*It))
-            {
-                auto Object = Fields(Struct->Struct, Address, Source, OnReference, bWrite, Prefix + Key + TEXT("."));
-                if (bWrite) Result->SetObjectField(Key, Object);
-            }
-            else if (auto Value = Read(*It, Address, Source, Prefix + Key, Targets.Find(Key), OnReference, bWrite))
+            if (auto Value = Read(*It, Address, Source, Prefix + Key, ReferenceTable(Type, Key, Data), OnReference, bWrite))
             {
                 Result->SetField(Key, Value);
             }

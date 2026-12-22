@@ -71,7 +71,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
     if (!Errors.IsEmpty()) return TEXT("请先修正配置。\n") + FString::Join(Errors, TEXT("\n"));
     const auto* Target = Settings->Event(EventId);
     if (!Target) return TEXT("找不到目标事件 ") + EventId.ToString();
-    if (Target->Hour < 0) return TEXT("回访由选项预约。请选中引用该回访的事件和选项试跑。");
+    if (Target->IsCallback()) return TEXT("回访由选项预约。请选中引用该回访的事件和选项试跑。");
     if (!OptionId.IsNone() && !Target->Choices.Contains(OptionId))
         return TEXT("目标事件没有选项 ") + OptionId.ToString();
     if (!FMath::IsWithinInclusive(Sanity, -1, 100)) return TEXT("理智请输入 -1 或 0 至 100。");
@@ -89,8 +89,26 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
     if (bBlackout) Log += TEXT("断电路线在目标时点前不调压，选项处理完再修复。\n");
     AppendResult(Log, S, Opening);
 
+    // Only the author trace gets task data. Player playback below exposes the ordinary snapshot.
+    TMap<FName,FString> PreviousValues;
+    FString PreviousStatus;
     auto Capture = [&]()
     {
+        for (const auto& Variable : Settings->StoryVariables)
+        {
+            const FString* Value = Model.Run.StoryValues.Find(Variable.Id);
+            const FString* Before = PreviousValues.Find(Variable.Id);
+            if (!Value || (Before && *Before == *Value)) continue;
+            Log.Appendf(TEXT("  任务数据  %s  %s%s%s\n"), *Variable.Id.ToString(),
+                Before ? **Before : TEXT(""), Before ? TEXT(" → ") : TEXT(""), **Value);
+            PreviousValues.Add(Variable.Id,*Value);
+        }
+        const FString Status = Model.Run.EventPlan.Status(*Settings,Model.Run,EventId);
+        if (PreviousStatus != Status)
+        {
+            Log.Appendf(TEXT("%02d:00 目标状态  %s  %s\n"),S.Hour,*EventId.ToString(),*Status);
+            PreviousStatus = Status;
+        }
         if (!Playback) return;
         auto& Frames = Playback->Frames;
         if (Frames.IsEmpty() || Frames.Last().Hour != S.Hour) Frames.AddDefaulted();
@@ -139,7 +157,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
     const auto Items = Settings->Items->GetRowNames();
     Commit(Request(ActionFor(EDeskVerb::OpenBag)));
 
-    auto ActualPower = [&]() { return Model.Run.Grid.Read(Seed, S.Hour, 100, Settings->Power); };
+    auto ActualPower = [&]() { return Model.Run.Grid.Read(Model.Run.GridSeed, S.Hour, 100, Settings->Power); };
     auto Repair = [&]()
     {
         const auto& Rules = Settings->Power;
@@ -159,10 +177,14 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         return true;
     };
 
+    bool bReached = false;
     while (!S.bEnded)
     {
         const int32 Hour = S.Hour;
-        const bool bTarget = Hour == Target->Hour && Model.Run.Seen.Contains(EventId);
+        // The target may land on any eligible hour, or never occur. Never force a draw.
+        const bool bTarget = !bReached && Model.Run.Seen.Contains(EventId);
+        bReached |= bTarget;
+        const bool bHoldPower = bBlackout && (bTarget || (!bReached && Hour <= Target->LastHour()));
         if (bTarget && Sanity != INDEX_NONE)
         {
             Log.Appendf(TEXT("%02d:00 人工设置理智 %d → %d\n"), Hour, S.Vitals.Sanity, Sanity);
@@ -175,11 +197,11 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
             Log += TEXT("  人工模拟跳闸。\n");
             auto& Grid = Model.Run.Grid;
             while (!ActualPower().bWarning && Grid.Adjust(0, 1)) {}
-            Grid.Advance(Seed, Hour, false);
+            Grid.Advance(Model.Run.GridSeed, Hour, false);
             Model.RefreshPower();
         }
         AppendVitals(Log, S, ActualPower());
-        if (!(bBlackout && Hour <= Target->Hour) && !Repair()) return Log;
+        if (!bHoldPower && !Repair()) return Log;
         for (FName Id : Items)
         {
             const auto* Item = Settings->Item(Id);
@@ -195,7 +217,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         if (const auto* Event = Settings->Event(S.ActiveEvent))
         {
             const auto Exit = FindExit(*Settings, *Event);
-            FName Choice = bTarget && !OptionId.IsNone() ? OptionId : Exit;
+            FName Choice = bTarget && S.ActiveEvent==EventId && !OptionId.IsNone() ? OptionId : Exit;
             for (FName Id : Event->Choices)
             {
                 const auto Action = Settings->Choice(Id)->Action;
@@ -221,13 +243,13 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         }
         if (S.Hour == Hour)
         {
-            if (bBlackout && Hour == Target->Hour && !Repair()) return Log;
+            if (bHoldPower && (bTarget || Hour==Target->LastHour()) && !Repair()) return Log;
             if (!Commit(Request(Wait))) return Log;
         }
     }
     AppendVitals(Log, S, ActualPower());
     if (!Model.Run.Seen.Contains(EventId))
-        Log.Appendf(TEXT("本次未触发 %s。请检查存活时间、前置线索、同小时优先级和概率，或换种子重试。"), *EventId.ToString());
+        Log.Appendf(TEXT("本次未触发 %s。请检查时段、任务线、前置条件和候选顺序，或换种子重试。"), *EventId.ToString());
     return Log;
 }
 }

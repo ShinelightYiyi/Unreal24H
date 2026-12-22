@@ -5,7 +5,7 @@
 #include "AuthoringSimulation.h"
 #include "RoomCatalog.h"
 
-enum class EWorkbenchPage : uint8 { Flow, Library, Case, Space, Camera, Cues, Simulate, Review };
+enum class EWorkbenchPage : uint8 { Flow, Library, Case, Space, Camera, Cues, Simulate, Review, Seeds };
 
 struct FCaseSelection
 {

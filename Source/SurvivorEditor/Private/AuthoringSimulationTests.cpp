@@ -49,6 +49,24 @@ bool FAuthoringSimulationTest::RunTest(const FString&)
     const FString FullDay = Simulate(M::Worker, "TakeSheet", 80, false, true);
     TestTrue(TEXT("Survival route reaches midnight with water left"),
         FullDay.Contains(TEXT("24:00 交班")) && !FullDay.Contains(TEXT("水分 0.0")));
+    const auto CatRoute = [&](FName Route, bool bFullDay)
+    {
+        return AuthoringSimulation::Run(Draft, "CatDoor", Route, M::Worker, Seed, 80, false, bFullDay);
+    };
+    const FString Welcome = CatRoute("CatWelcome",true);
+    const FString Dismiss = CatRoute("CatDismiss",true);
+    TestTrue(TEXT("The chosen option runs on the actual seeded hour with one author override"),
+        Welcome.Contains(TEXT("事件 CatDoor")) && Welcome.Contains(TEXT("选择 CatWelcome")) &&
+        Welcome.Contains(TEXT("事件 CatReturn")) && Welcome.Contains(TEXT("事件 CatGift")) &&
+        !Welcome.Contains(TEXT("事件 CatSilence")) && Welcome.Contains(TEXT("Cat.Affinity  0 → 30")) &&
+        Welcome.Contains(TEXT("人工设置理智")) &&
+        Welcome.Find(TEXT("人工设置理智")) == Welcome.Find(TEXT("人工设置理智"),ESearchCase::CaseSensitive,ESearchDir::FromEnd));
+    TestTrue(TEXT("Alternate branch, fixed seed, same clock"),
+        Dismiss.Contains(TEXT("选择 CatDismiss")) && Dismiss.Contains(TEXT("事件 CatSilence")) &&
+        !Dismiss.Contains(TEXT("事件 CatReturn")) && !Dismiss.Contains(TEXT("事件 CatGift")) &&
+        Dismiss == CatRoute("CatDismiss",true));
+    TestTrue(TEXT("Quick mode never forces a target from the second period"),
+        CatRoute("CatWelcome",false).Contains(TEXT("本次未触发 CatDoor")));
 
     Choice->FollowHour = 5;
     const FString Revised = Simulate(M::Worker, "TakeSheet");

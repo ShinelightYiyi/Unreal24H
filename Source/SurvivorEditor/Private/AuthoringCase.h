@@ -16,8 +16,8 @@ struct FEdge
     FName Person;
     FName Event;
     FName Option;
-    // Hourly uses the original slot. Choice uses the completion hour. Callback
-    // uses the appointment hour and Event is the callback, not the parent.
+    // Hourly uses the original slot. Choice uses the completion hour. Random
+    // triggers have no fixed hour. Callback uses its appointment and event ID.
     int32 Hour = -1;
 };
 

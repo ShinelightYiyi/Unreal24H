@@ -64,6 +64,7 @@ bool FSurvivalDayTest::RunTest(const FString&)
             if (Hour == 1 && !Do("Pin","Elena","Log17")) return false;
             if (Hour == 2 && !Do("Collect")) return false;
             if (Hour == 3 && !Do("Leave","Leave")) return false;
+            if (S.ActiveEvent=="CatDoor" && !Do("CatDismiss","CatDismiss")) return false;
             if (!TestTrue(TEXT("all three gauges readable"), S.Power.Volts.Num() == 3 && !S.Power.bDistorted)) return false;
             const FName Lines[] = {"Line1", "Line2", "Line3"};
             const auto& Rules = M.Data->Power;

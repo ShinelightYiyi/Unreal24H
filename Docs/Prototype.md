@@ -8,6 +8,12 @@
 
 ## 先玩一轮
 
+**复现一轮**　在暂停或交班档案里记下事件种子。去[种子调度](AuthoringManual.md#种子调度)输入号码，点「固定使用预览种子」并保存。选择同样的时长、记忆、抢答结果和操作。调试台修改种子只在重开后生效。完成测试后恢复「每局随机」。
+
+**体验新任务线**　固定种子 `240011`，选择 **24 小时生存**。06:00 出现「门口的猫」时，点门口处理。轻敲回应和拍门赶走会分别通向「两下爪声」和「访客登记」。前者达到好感度门槛后会在第四段获得面包。猫好感度仅供事件判断，日常界面不显示。
+
+![密室实测。06:00 停电时仍可去门口回应，两种选择均不消耗时间](Defaults/RoomCat.png)
+
 **开局观察**　饱食与水分都是 5 格，每小时各扣半格，面包恢复 3、水恢复 4，补给上限为 5。01:00 若碰翻水杯会再扣半格水。理智、政府信任继续结算，默认只给文字反馈。下文数值供开发核对，玩家要持有对应设备才看得到读数。
 
 开局站在房间中央，面向门和配电箱。点击画面两侧的箭头转身。初始朝向**右转看工作桌，左转看沙发**。把鼠标停在菱形标记或物件上，底栏会显示用途。**第一次左键切近景，第二次点具体物件**。右键逐层取消确认、关闭面板、退回房间中央。也可以使用画面上的返回按钮。转身、换位置和查看物件均不走时。
@@ -40,7 +46,7 @@
 
 | 资产 | 常用字段 | 调整效果 |
 | --- | --- | --- |
-| `DA_GameSettings` | `Initial`、`HourlyCost`、`DryBelow`、`LowTrust`、`EndHour`、`Seed`、`HourlyClues` | 食水的开局值兼作上限。每小时材料数组第 0 项对应 01:00。读数可见性见[监测道具](AuthoringManual.md#食水与监测道具) |
+| `DA_GameSettings` | `Initial`、`HourlyCost`、`DryBelow`、`LowTrust`、`EndHour`、`Seed`、`HourlyClues` | `Seed` 控制配电，`EventRules` 与 `StoryVariables` 见[种子调度](AuthoringManual.md#种子调度)。食水的开局值兼作上限。每小时材料数组第 0 项对应 01:00。读数可见性见[监测道具](AuthoringManual.md#食水与监测道具) |
 | `DA_GameSettings.Quiz` | `Seconds`、`Prompt`、`Answers`、`CorrectIndex`、`Prize` | 单题倒计时、题面、选项、从 0 开始的正确序号、奖品行名。时间为 0 跳过。更改电压规则后同步改题面 |
 | `DA_GameSettings.Power` | `NominalVolts`、`StepVolts`、`DarkSanityCost`、`CriticalSanity` | 安全区为基准电压上下各一步。停电每小时理智 −8，低于 25 会误读 |
 | `DA_GameSettings` | `MatchSanity`、`LowSanity`、`LowFailPercent`、`CriticalFailPercent` | 每条首次匹配 +15，低于 45 时风险选项失败率 45%，低于 25 时为 75% |
@@ -70,13 +76,13 @@
 ## 调试、存档与复查
 
 - 进入班次后按 `F1`，可调小时、四项资源、库存、种子和记忆，也能直接触发事件或校验配置。修改后顶部显示 `TEST`，本次调试不覆盖正常存档。跳时会清空待办。要测完整中断与补发，应从 02:00 走到 03:00，直接触发事件只用于预览。
-- 正常班次在 `Saved/SaveGames` 下交替写入 `Survivor_Office_03.sav` 与 `Survivor_Office_03_B.sav`。旧版 01、02 存档保留且不自动导入。从开始界面选择「继续上次值班」恢复。开新局进入密室后会替换当前班次。续局从中央机位开始，未领配给与待办会保留。当前默认规则为 v4，v3 班次不能续玩，仍会保留可兼容的跨轮档案。变更规则或引用关系时递增 `RulesVersion`，旧班次会标为不兼容。
+- 正常班次在 `Saved/SaveGames` 下交替写入 `Survivor_Office_03.sav` 与 `Survivor_Office_03_B.sav`。旧版 01、02 存档保留且不自动导入。从开始界面选择「继续上次值班」恢复。开新局进入密室后会替换当前班次。续局从中央机位开始，未领配给与待办会保留。当前默认规则为 v5，旧规则班次不能续玩，仍会保留可兼容的跨轮档案。变更规则或引用关系时递增 `RulesVersion`，旧班次会标为不兼容。
 - 本机脚本默认使用 `D:\UE\UE_5.9\Engine`。换机器时可设置环境变量 `UE_ENGINE_DIR` 指向实际的 `Engine` 文件夹。启动脚本在缺少编辑器模块时自动构建，改动 C++ 后可在项目根目录用 PowerShell 7 运行以下命令重新构建和验证。
 
 ```powershell
 .\Tools\Test-Prototype.ps1
 ```
 
-脚本构建 Editor 并分两个离屏进程运行 22 项测试。可用 `-Scene Room` 单跑密室，`-Scene Office` 跑模型、演绎与原办公室，`-SkipBuild` 复用已编译版本。结果见 `Saved/Logs/RoomPlay.log` 和 `OfficePlay.log`，实机截图在 `Saved/Screenshots`。
+脚本构建 Editor 并分两个离屏进程运行 25 项测试。可用 `-Scene Room` 单跑密室，`-Scene Office` 跑模型、演绎与原办公室，`-SkipBuild` 复用已编译版本。结果见 `Saved/Logs/RoomPlay.log` 和 `OfficePlay.log`，实机截图在 `Saved/Screenshots`。
 
 **范围**　快玩终点取 `EndHour`，生存模式固定到 24:00。三种记忆开放对比。目前用白盒场景和操作面板验证节奏。完整抢答赛、正式美术、特殊故障和应急道具、后半天剧情、正式局间解锁及结局仍待制作。

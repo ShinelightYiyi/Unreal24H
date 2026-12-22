@@ -60,38 +60,39 @@ FGraph Build(const UShiftSettings& D)
         Source({EKind::Locker,Row->LockerClue,Person},bLocker ? 1 : MAX_int32);
     }
 
-    // Each eligible event can only affect subsequent draws. Process earlier
-    // draws first so self-dependencies cannot invent a source of evidence.
+    // Walk hours in order. A windowed event can obtain a prerequisite after
+    // its first slot. Keep one set of links without claiming a fixed hour.
     TArray<FName> Events = D.Events->GetRowNames();
-    Events.RemoveAll([&](FName Id){ return !D.Event(Id) || D.Event(Id)->Hour<0; });
-    Events.Sort([&](FName A, FName B)
-    {
-        const int32 L=D.Event(A)->Hour, R=D.Event(B)->Hour;
-        return L==R ? A.LexicalLess(B) : L<R;
-    });
+    Events.RemoveAll([&](FName Id){ return !D.Event(Id) || D.Event(Id)->IsCallback(); });
+    Events.Sort(FNameLexicalLess());
     TSet<FName> Appointments;
+    TSet<FName> Projected;
+    for (int32 Hour=0;Hour<24;++Hour)
     for (FName Id : Events)
     {
         const auto& Event = *D.Event(Id);
-        const int32 Hour = Event.Hour;
-        bool bPossible = Event.Chance>0 && Hour<24;
-        bool bRandom = Event.Chance<100;
+        if (Projected.Contains(Id) || !Event.AllowsHour(Hour)) continue;
+        const int32 DisplayHour = Event.IsRandom() ? INDEX_NONE : Hour;
+        bool bPossible = Event.Chance>0;
+        bool bRandom = Event.IsRandom() || Event.Chance<100 || !Event.Plan.Thread.IsNone();
         if (!Event.RequireClue.IsNone())
         {
-            if (D.Clue(Event.RequireClue))
-                Graph.Edges.Add({EKind::Require,Event.RequireClue,{},Id,{},Hour});
             const FEntry* Entry = Entries.Find(Event.RequireClue);
             if (bPossible && (!Entry || Entry->First>Hour))
             {
+                if (Hour<Event.LastHour()) continue;
                 if (D.Clue(Event.RequireClue))
                     Graph.Errors.Add(FString::Printf(TEXT("%s  %02d:00 抽取前没有可提供前置线索 %s 的入口。"),
                         *Id.ToString(),Hour,*Event.RequireClue.ToString()));
                 bPossible = false;
             }
+            if (D.Clue(Event.RequireClue))
+                Graph.Edges.Add({EKind::Require,Event.RequireClue,{},Id,{},DisplayHour});
             if (Entry && Entry->FirstWithoutRandomEvent>Hour) bRandom = true;
         }
+        Projected.Add(Id);
         const int32 Next = bPossible ? Hour+1 : MAX_int32;
-        Source({EKind::Grant,Event.GrantClue,{},Id,{},Hour},Next,bRandom);
+        Source({EKind::Grant,Event.GrantClue,{},Id,{},DisplayHour},Next,bRandom);
         for (FName Option : Event.Choices)
         {
             const auto* Choice = D.Choice(Option);
@@ -99,9 +100,9 @@ FGraph Build(const UShiftSettings& D)
             const auto* Action = D.Action(Choice->Action);
             const bool bValid = Action && Action->Verb==EDeskVerb::Option && Action->HasValidDuration() && Hour<24;
             const int32 Due = bValid ? Hour+Action->Hours : -1;
-            Source({EKind::Choice,Choice->GrantClue,{},Id,Option,Due},bValid ? Next : MAX_int32,bRandom);
+            Source({EKind::Choice,Choice->GrantClue,{},Id,Option,Event.IsRandom() ? INDEX_NONE : Due},bValid ? Next : MAX_int32,bRandom);
             const auto* Later = D.Event(Choice->FollowUp);
-            if (!Later || Later->Hour!=-1) continue;
+            if (!Later || !Later->IsCallback()) continue;
             // One shared option owns one appointment. Keep all parent routes
             // for diagnostics even when the line is shown only once.
             bool bAlreadyShown = false;

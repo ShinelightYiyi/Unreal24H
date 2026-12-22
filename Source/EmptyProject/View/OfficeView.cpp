@@ -311,7 +311,12 @@ struct FPage
         {
             Section(Event->Title);
             Line(Event->Message);
-            if (!S.bShowSanity || S.Vitals.Sanity < D->LowSanity)
+            const bool bRisk=Event->Choices.ContainsByPredicate([this](FName Key)
+            {
+                const auto* Choice=D->Choice(Key);
+                return Choice && Choice->bSanityRisk;
+            });
+            if (bRisk && (!S.bShowSanity || S.Vitals.Sanity < D->LowSanity))
             {
                 Line(S.bShowSanity ? TEXT("理智偏低。先匹配线索，可以降低失败率。") :
                     TEXT("先整理线索，或许能让你冷静下来。"),Amber,15);
@@ -464,12 +469,15 @@ struct FPage
         Pair(TEXT("饱食"),"Food",S.Vitals.Satiety,1); Pair(TEXT("水分"),"Water",S.Vitals.Water,1);
         Pair(TEXT("信任"),"Trust",S.Vitals.Trust,10); Pair(TEXT("理智"),"Sanity",S.Vitals.Sanity,10);
         for (const auto& It : S.Stock) Pair(*D->Item(It.Key)->Label,"Item",It.Value,1,It.Key);
-        Pair(TEXT("种子"),"Seed",Session->Seed(),1);
+        Pair(TEXT("重开事件种子"),"Seed",Session->RestartSeed(),1);
         Row(C,Button(FString(TEXT("切换记忆    /    ")) + Memories[int32(S.Memory)],[P]{P->Debug("Memory",0);}));
         Row(C,Button(TEXT("按当前种子和记忆重开测试"),[P]{P->RestartTest();}));
         Row(C,Button(TEXT("校验表格引用与时限"),[P]{P->Debug("Check",0);}));
         for (auto Key : D->Events->GetRowNames())
+        {
+            Line(Key.ToString()+TEXT("    /    ")+Session->EventStatus(Key),Muted,13);
             Row(C,Button(TEXT("触发    /    ")+D->Event(Key)->Title,[P,Key]{P->Debug("Event",0,Key);}));
+        }
         Section(TEXT("待处理"));
         for (const auto& T : S.Promises) Line(T);
     }
@@ -488,6 +496,8 @@ struct FPage
                 +SHorizontalBox::Slot().AutoWidth()[Button(Screen == E::Summary ? TEXT("下一轮") : TEXT("返回  ×"),[P]{P->Back();},false,true,14)],16);
             if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
             if (Session->HasUnsavedChanges()) Row(C,Button(TEXT("重试保存"),[P]{P->RetrySave();},true));
+            if (Screen == E::Summary || Screen == E::Pause || Screen == E::Debug)
+                Line(FString::Printf(TEXT("本轮事件种子    /    %d"),Session->Seed()),Muted,14);
             if (Screen == E::Summary)
             {
                 Line(S.bDead ? TEXT("遗体未归") : S.CorrectReports() ? TEXT("举报已确认") : TEXT("交班时仍有疑点"),Amber,24);

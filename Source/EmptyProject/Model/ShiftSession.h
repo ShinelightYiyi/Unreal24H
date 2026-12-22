@@ -24,6 +24,11 @@ public:
     const UShiftSettings* Settings() const { return Rules; }
     const FString& Issue() const { return Problem; }
     int32 Seed() const { return Model.Run.Seed; }
+    int32 RestartSeed() const { return NextTestSeed.Get(Seed()); }
+    FString EventStatus(FName Id) const
+    {
+        return Rules ? Model.Run.EventPlan.Status(*Rules,Model.Run,Id) : FString();
+    }
     UFUNCTION(BlueprintPure, Category="Survivor") bool CanResume() const { return bResume; }
     UFUNCTION(BlueprintPure, Category="Survivor") bool IsSandbox() const { return bSandbox; }
     UFUNCTION(BlueprintPure, Category="Survivor") FShiftArchive GetArchive() const { return History(); }
@@ -53,6 +58,7 @@ private:
     TSet<FName> ConsumedCues;
     UPROPERTY() TObjectPtr<UShiftSettings> Rules;
     FShiftModel Model;
+    TOptional<int32> NextTestSeed;
     FString Problem;
     bool bResume = false;
     bool bSandbox = false;

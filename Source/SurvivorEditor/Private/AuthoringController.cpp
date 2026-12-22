@@ -47,7 +47,7 @@ bool FAuthoringController::Open(UShiftSettings* Source)
         return false;
     }
     Original.Reset(Source);
-    Seed = Source->Seed;
+    Seed = Source->EventRules.FixedSeed;
     Normalize();
     ResetTrace();
     Message(TEXT("编辑草稿与正式资产分离。修改后前往「检查与应用」保存。"));
@@ -59,7 +59,7 @@ FString FAuthoringController::Station(FName Id) const
     if (Data() && Data()->Event(Id))
     {
         const auto* E=Data()->Event(Id);
-        if (E->Hour < 0) return TEXT("到期回执");
+        if (E->IsCallback()) return TEXT("到期回执");
         if (E->Choices.IsEmpty()) return TEXT("即时播报 · 无需操作");
     }
     if (Draft.Room())
@@ -163,7 +163,7 @@ bool FAuthoringController::Reorder(int32 Delta)
 bool FAuthoringController::Link(FName Id)
 {
     const auto* E = Data()->Event(EventId);
-    if (!E || E->Hour < 0 || E->Choices.Contains(Id) || !Data()->Choice(Id)) return false;
+    if (!E || E->IsCallback() || E->Choices.Contains(Id) || !Data()->Choice(Id)) return false;
     if (!Edit([&](UShiftSettings& D){ D.Events->FindRow<FDeskEventRow>(EventId,TEXT("Link"))->Choices.Add(Id); })) return false;
     SelectEvent(EventId,Id);
     return true;
@@ -194,13 +194,13 @@ bool FAuthoringController::Duplicate(FName NewId, bool bEvent)
         if (D->Event(NewId)) { Message(TEXT("事件 ID 已存在。"),true); return false; }
         FDeskEventRow Copy = *E;
         Copy.Title += TEXT(" · 副本");
-        if (Copy.Hour >= 0) Copy.Chance = 0;
+        if (!Copy.IsCallback()) Copy.Chance = 0;
         if (!Edit([&](UShiftSettings& DraftData){ DraftData.Events->AddRow(NewId,Copy); })) return false;
         SelectEvent(NewId);
         Message(TEXT("已复制事件。沿用原选项引用，普通事件默认概率为 0。需要独立调整时请复制分支。"));
         return true;
     }
-    if (E->Hour < 0 || D->Choice(NewId) || D->Action(NewId))
+    if (E->IsCallback() || D->Choice(NewId) || D->Action(NewId))
     {
         Message(TEXT("需要一个未被选项与行动占用的 ID，回访不能添加分支。"),true);
         return false;

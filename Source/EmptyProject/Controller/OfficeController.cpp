@@ -63,7 +63,7 @@ void AOfficeController::BeginPlay()
         if (Interface) Interface->AddToViewport();
     }
     if (RoomProfile && RoomProfile->bPreview && Session->Settings() &&
-        Session->Start(EShiftMemory::Worker,Session->Settings()->Seed,true))
+        Session->Start(EShiftMemory::Worker,Session->Settings()->EventRules.FixedSeed,true))
     {
         Enter();
         const FName View = RoomProfile->PreviewCamera;
@@ -235,7 +235,10 @@ void AOfficeController::StartOffice(int32 Answer)
     // Offscreen input tests can exercise the actual opening without touching player saves.
     bSandbox = FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks"));
 #endif
-    if (Session->Start(StartingMemory,Session->Settings()->Seed,bSandbox,&Opening,{bFullDay,Answer})) Enter(&Opening);
+    const auto* Settings=Session->Settings();
+    const int32 Seed=Settings->EventRules.bRandomSeed && !bSandbox ?
+        int32(FGuid::NewGuid().A & MAX_int32) : Settings->EventRules.FixedSeed;
+    if (Session->Start(StartingMemory,Seed,bSandbox,&Opening,{bFullDay,Answer})) Enter(&Opening);
     else Changed();
 }
 
@@ -527,7 +530,7 @@ void AOfficeController::RestartTest()
 {
 #if !UE_BUILD_SHIPPING
     FShiftResult Opening;
-    if (CanInteract() && Session->Start(Session->Read().Memory, Session->Seed(),true,&Opening,{bFullDay})) Enter(&Opening);
+    if (CanInteract() && Session->Start(Session->Read().Memory, Session->RestartSeed(),true,&Opening,{bFullDay})) Enter(&Opening);
 #endif
 }
 

@@ -1,5 +1,4 @@
 #include "Model/ShiftModel.h"
-#include "Misc/Crc.h"
 
 namespace
 {
@@ -46,7 +45,7 @@ void FShiftModel::RefreshVisibility()
 void FShiftModel::RefreshPower()
 {
     auto& S = Run.State;
-    S.Power = Run.Grid.Read(Run.Seed,S.Hour,S.Vitals.Sanity,Data->Power);
+    S.Power = Run.Grid.Read(Run.GridSeed,S.Hour,S.Vitals.Sanity,Data->Power);
     RefreshVisibility();
 }
 
@@ -97,6 +96,9 @@ FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening O
     const int32 Next = View().Revision + 1;
     Run = FShiftRun();
     Run.Seed = Seed;
+    Run.GridSeed = Data->Seed;
+    Run.EventPlan = FEventPlan::Build(*Data,Seed);
+    FStoryVariables::Initialize(*Data,Run.StoryValues);
     Run.RulesVersion = Data->RulesVersion;
     FOfficeSnapshot& S = Run.State;
     S.RunId = FGuid::NewGuid();
@@ -413,14 +415,13 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     case EDeskVerb::Option:
     {
         const auto& C = *Data->Choice(Id);
+        D.ChoiceEvent=S.ActiveEvent;
         S.ActiveEvent = NAME_None;
         if (O.FailPercent > 0)
         {
-            // Stable across reloads and independent of the hourly event and electrical streams.
-            const uint32 Key = HashCombine(uint32(Run.Seed) ^ 0x5249534Bu, uint32(S.Hour));
-            FRandomStream Roll(int32(HashCombine(Key,FCrc::StrCrc32(*Id.ToString()))));
-            if (Roll.RandRange(1,100) <= O.FailPercent)
+            if (Run.EventPlan.Hours[S.Hour].ChoiceRolls.FindRef(Id) <= O.FailPercent)
             {
+                D.bFailed=true;
                 Out.Add(EShiftFact::ChoiceFailed,S.Hour,Id);
                 D.Text = TEXT("判定失败  /  ") + C.FailureText;
                 Schedule(D);
@@ -428,6 +429,8 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
             }
         }
         D.Clue = C.GrantClue;
+        D.Changes = C.Changes;
+        D.ExcludeEvents = C.ExcludeEvents;
         D.GrantItem = C.GrantItem;
         D.Text = C.Result;
         Schedule(D);
@@ -440,6 +443,8 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
             Later.Clue = E->GrantClue;
             Later.GrantItem = E->GrantItem;
             Later.TriggerCost = E->TriggerCost;
+            Later.Changes = E->Changes;
+            Later.ExcludeEvents = E->Plan.ExcludeEvents;
             Later.Text = E->Title + TEXT("  /  ") + E->Message;
             Later.Promise = FString::Printf(TEXT("%02d:00  约定回访"),Later.Due);
             Schedule(Later);
@@ -462,7 +467,7 @@ void FShiftModel::Step(const FDeskOffer& Offer, FShiftResult& Out)
     // Execute has just revalidated this offer. Due deliveries are settled separately below.
     S.Vitals = Offer.After;
     if (bInDark) Note(TEXT("黑暗持续一小时，耳边的杂音更近了。"),Out);
-    Run.Grid.Advance(Run.Seed,S.Hour,S.Hour < S.EndHour && S.Vitals.Satiety > 0);
+    Run.Grid.Advance(Run.GridSeed,S.Hour,S.Hour < S.EndHour && S.Vitals.Satiety > 0);
     if (!bInDark && Run.Grid.bBlackout)
     {
         Out.Add(EShiftFact::PowerLost,S.Hour);

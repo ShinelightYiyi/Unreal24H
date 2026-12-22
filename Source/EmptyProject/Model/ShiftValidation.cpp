@@ -20,7 +20,24 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     if (!S.Vitals.IsValid() || S.Vitals.Satiety>Data->Initial.Satiety || S.Vitals.Water>Data->Initial.Water) return false;
     for (FName Id : S.People) if (!Data->Person(Id)) return false;
     for (FName Id : S.Evidence) if (!Data->Clue(Id)) return false;
-    for (FName Id : R.Seen) if (!Data->Event(Id)) return false;
+    if (!R.EventPlan.Compatible(*Data,R.Seed) || !FStoryVariables::Compatible(*Data,R.StoryValues)) return false;
+    TSet<FName> Seen;
+    for (FName Id : R.Seen)
+    {
+        if (!Data->Event(Id) || Seen.Contains(Id)) return false;
+        Seen.Add(Id);
+    }
+    for (FName Id : R.Excluded)
+    {
+        if (Seen.Contains(Id) || !Data->Event(Id) || Data->Event(Id)->IsCallback()) return false;
+        Seen.Add(Id);
+    }
+    for (const auto& Pair:R.EventChoices)
+        if (!R.Seen.Contains(Pair.Key) || !Data->Event(Pair.Key)->Choices.Contains(Pair.Value) ||
+            Pair.Key==S.ActiveEvent) return false;
+    for (FName Id:R.FailedEvents)
+        if (!R.EventChoices.Contains(Id) || !Data->Choice(R.EventChoices.FindRef(Id)) ||
+            !Data->Choice(R.EventChoices.FindRef(Id))->bSanityRisk) return false;
     if (!S.ActiveEvent.IsNone() && (!R.Seen.Contains(S.ActiveEvent) ||
         Data->Event(S.ActiveEvent)->Choices.IsEmpty())) return false;
     for (FName Id : R.Verified) if (!S.People.Contains(Id)) return false;
@@ -57,9 +74,13 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
             (!D.Clue.IsNone() && !Data->Clue(D.Clue)) || !D.Reward.IsNone()) return false;
         if (D.Kind==EDeliveryKind::FollowUp)
         {
-            if (!D.TriggerCost.IsEventCost() || (!D.GrantItem.IsNone() && !Data->Item(D.GrantItem))) return false;
+            if (!D.TriggerCost.IsEventCost() || (!D.GrantItem.IsNone() && !Data->Item(D.GrantItem)) ||
+                !FStoryVariables::ValidChanges(*Data,D.Changes)) return false;
+            for (FName Id:D.ExcludeEvents)
+                if (!Data->Event(Id) || Data->Event(Id)->IsCallback()) return false;
         }
-        else if (!D.GrantItem.IsNone() || !D.TriggerCost.IsZero()) return false;
+        else if (!D.GrantItem.IsNone() || !D.TriggerCost.IsZero() || !D.Changes.IsEmpty() || !D.ExcludeEvents.IsEmpty()) return false;
+        if (!D.ChoiceEvent.IsNone() || D.bFailed) return false;
         PreviousId = D.DeliveryId;
         // A completed command can leave only future consultation, callback or supplement deliveries.
         if (D.Kind == EDeliveryKind::Consultation)
@@ -73,7 +94,7 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         else if (D.Kind == EDeliveryKind::FollowUp || D.Kind == EDeliveryKind::Supplement)
         {
             const auto* E = Data->Event(D.OriginId);
-            if (!E || (D.Kind == EDeliveryKind::FollowUp) != (E->Hour == -1)) return false;
+            if (!E || (D.Kind == EDeliveryKind::FollowUp) != E->IsCallback()) return false;
         }
         else return false;
         if (!D.Promise.IsEmpty()) Promises.Add(D.Promise);

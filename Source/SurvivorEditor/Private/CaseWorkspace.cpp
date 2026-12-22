@@ -36,9 +36,11 @@ FString PortTitle(const UShiftSettings& D,const FLink& Edge,bool bHeld)
     }
 }
 
-FString PortDetail(const FLink& Edge,bool bHeld)
+FString PortDetail(const UShiftSettings& D,const FLink& Edge,bool bHeld)
 {
     FString Info;
+    const auto* Event=D.Event(Edge.Event);
+    const auto Timing=Event && Event->IsRandom() ? FString(TEXT("随机时段")) : TimeCaption(Edge.Hour);
     switch (Edge.Kind)
     {
     case EKind::Verify: Info=TEXT("次时回执 · 开班表"); break;
@@ -47,8 +49,8 @@ FString PortDetail(const FLink& Edge,bool bHeld)
     case EKind::Bag: Info=TEXT("开袋即得"); break;
     case EKind::Hourly: Info=bHeld ? TimeCaption(Edge.Hour+1)+TEXT(" 补发") : TEXT("例行 · 可能延迟"); break;
     case EKind::Require: Info=TEXT("抽取前需持有"); break;
-    case EKind::Grant: Info=TimeCaption(Edge.Hour)+TEXT(" 触发发放"); break;
-    case EKind::Choice: Info=TimeCaption(Edge.Hour)+TEXT(" 成功发放"); break;
+    case EKind::Grant: Info=Timing+TEXT(" 触发发放"); break;
+    case EKind::Choice: Info=Timing+TEXT(" 成功发放"); break;
     case EKind::Callback: Info=TimeCaption(Edge.Hour)+TEXT(" 回访发放"); break;
     default: break;
     }
@@ -121,7 +123,8 @@ void SAuthoringWorkbench::RenderCase()
     for (FName Id : Table->GetRowNames())
     {
         auto Name=NameOf(D,CaseCategory,Id);
-        if (CaseCategory=="Events" && D.Event(Id)->Hour==-1) Name=TEXT("回访   ")+Name;
+        if (CaseCategory=="Events" && D.Event(Id)->IsCallback()) Name=TEXT("回访   ")+Name;
+        if (CaseCategory=="Events" && D.Event(Id)->IsRandom()) Name=TEXT("随机   ")+Name;
         if (CaseCategory=="Clues") Name+=TEXT("  /  ")+D.Clue(Id)->SourceId.ToString();
         Add(0,Button(Name,[this,Id]{
             C.FocusCase(CaseCategory,Id); Columns[1]->SetScrollOffset(0); Columns[2]->SetScrollOffset(0);
@@ -159,7 +162,7 @@ void SAuthoringWorkbench::RenderCase()
         const auto Edge=Slice.Ports[I];
         const bool bHeld=Pivot && Pivot->bHoldBrief && Edge.Kind==EKind::Hourly;
         const auto Caption=PortTitle(D,Edge,bHeld);
-        const auto Detail=PortDetail(Edge,bHeld);
+        const auto Detail=PortDetail(D,Edge,bHeld);
         Layout.Cards[0].Add({Caption,Detail,Caption+TEXT("\n")+Detail+TEXT("\n")+Edge.Clue.ToString(),
             Edge.Kind==EKind::Require ? Rose : Blue,I==Slice.Selected,NAME_None,
             [this,Edge]{
@@ -236,7 +239,7 @@ void SAuthoringWorkbench::RenderCase()
             Port->Kind==EKind::Callback || Port->Kind==EKind::Hourly;
         const bool bSame=S.Clue==Port->Clue;
         Add(2,Label(TEXT("当前材料   ")+(D.Clue(Port->Clue)?D.Clue(Port->Clue)->Label:Port->Clue.ToString())+
-            TEXT("    /    ")+PortDetail(*Port,Pivot && Pivot->bHoldBrief)));
+            TEXT("    /    ")+PortDetail(D,*Port,Pivot && Pivot->bHoldBrief)));
         if (Port->Kind==EKind::Hourly) Add(2,Label(TEXT("这是全局整点材料。修改后也会影响没有触发此事件的路线。"),9));
         if (Port->Kind==EKind::Choice || Port->Kind==EKind::Callback)
             Add(2,Label(TEXT("共享引用   ")+Port->Option.ToString()+TEXT("。修改会影响所有使用者。"),9));
@@ -248,7 +251,7 @@ void SAuthoringWorkbench::RenderCase()
             Add(2,Button(TEXT("打开事件流程  /  ")+Port->Event.ToString(),[this,Edge=*Port]{
                 C.SelectEvent(Edge.Event,Edge.Option); bRoot=Edge.Kind!=EKind::Choice; Show(EWorkbenchPage::Flow);
             }));
-            if (const auto* E=D.Event(Port->Event); E->Hour>=0)
+            if (const auto* E=D.Event(Port->Event); !E->IsCallback())
                 Add(2,Button(TEXT("用此事件设置试跑"),[this,Edge=*Port]{
                     C.SelectEvent(Edge.Event,Edge.Option); Show(EWorkbenchPage::Simulate);
                 }));

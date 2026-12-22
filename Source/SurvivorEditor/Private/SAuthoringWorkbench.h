@@ -43,6 +43,13 @@ private:
     void RenderFlow();
     void RenderLibrary();
     void RenderSimulation();
+    enum class ESeedTab : uint8 { Event, Option, Thread, Variable };
+    ESeedTab SeedTab = ESeedTab::Event;
+    int32 SeedHour = 3;
+    void OpenSeedEvent(FName Id, FName Option=NAME_None);
+    void RenderSeeds();
+    void RenderSeedInspector();
+    FWidget SeedInput();
     void RenderCase();
     void RenderPlayerCase();
     void OpenCase(FName Table,FName Id,FName Option=NAME_None);

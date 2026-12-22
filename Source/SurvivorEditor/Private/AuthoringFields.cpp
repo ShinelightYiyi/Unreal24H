@@ -1,6 +1,7 @@
 #include "SAuthoringWorkbench.h"
 #include "AuthoringSnapshot.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "UObject/EnumProperty.h"
 #include "UObject/UnrealType.h"
 
 namespace
@@ -27,17 +28,39 @@ namespace
             {"Water",TEXT("水分")},{"Sanity",TEXT("理智")},{"Trust",TEXT("政府信任")},
             {"Quiz",TEXT("演播室抢答")},{"Seconds",TEXT("倒计时 · 秒")},{"Prompt",TEXT("题面")},
             {"Answers",TEXT("答案列表")},{"CorrectIndex",TEXT("正确序号 · 从 0 起")},{"Prize",TEXT("奖品")},
-            {"EndHour",TEXT("短班交班时刻")},{"Seed",TEXT("默认种子")},{"RulesVersion",TEXT("存档规则版本")},
+            {"EndHour",TEXT("短班交班时刻")},{"Seed",TEXT("配电种子")},{"RulesVersion",TEXT("存档规则版本")},
             {"HourlyCost",TEXT("每小时消耗")},{"DryBelow",TEXT("缺水阈值")},{"RestSanity",TEXT("休息恢复理智")},
             {"Power",TEXT("供电")},{"CriticalSanity",TEXT("极低理智阈值")},{"DarkSanityCost",TEXT("黑暗理智消耗")},
             {"NominalVolts",TEXT("额定电压")},{"StepVolts",TEXT("电压步长")},{"MatchSanity",TEXT("首次匹配理智奖励")},
             {"LowSanity",TEXT("低理智阈值")},{"LowFailPercent",TEXT("低理智失败 %")},{"CriticalFailPercent",TEXT("极低理智失败 %")},
             {"LowTrust",TEXT("低信任阈值")},{"BackupRosterHour",TEXT("补发名单时刻")},{"CorrectTrust",TEXT("正确举报信任变化")},
             {"WrongTrust",TEXT("错误举报信任变化")},{"RewardItem",TEXT("举报奖励")},{"BagClue",TEXT("开袋线索")},
-            {"HourlyClues",TEXT("例行材料 · 从 01:00 起")}
+            {"HourlyClues",TEXT("例行材料 · 从 01:00 起")},
+            {"Plan",TEXT("触发关系")},{"Thread",TEXT("所属任务线")},{"Threads",TEXT("任务线列表")},
+            {"RequireEvent",TEXT("前置事件")},{"RequireChoice",TEXT("指定前置成功选项")},
+            {"ExcludeEvents",TEXT("本轮排除事件")},{"StoryVariables",TEXT("自定义变量")},
+            {"Conditions",TEXT("前置数据条件")},{"bAnyCondition",TEXT("满足任意条件即可")},
+            {"Changes",TEXT("修改变量")},{"Source",TEXT("判断对象")},{"Key",TEXT("对象 ID")},
+            {"Compare",TEXT("比较")},{"Value",TEXT("数值或内容")},{"Op",TEXT("操作")},
+            {"Choices",TEXT("枚举可选值")},{"Min",TEXT("最小值")},{"Max",TEXT("最大值")},{"Type",TEXT("变量类型")}
         };
         const auto* Name = Names.Find(Property->GetFName());
         return Name ? *Name+TEXT("   /   ")+Property->GetName() : Property->GetName();
+    }
+
+    FString StoryLabel(const FString& Id)
+    {
+        static const TMap<FString,FString> Labels={
+            {TEXT("Boolean"),TEXT("布尔")},{TEXT("Integer"),TEXT("整数")},{TEXT("Decimal"),TEXT("小数")},
+            {TEXT("Enum"),TEXT("枚举")},{TEXT("Text"),TEXT("文本")},{TEXT("Variable"),TEXT("事件变量")},
+            {TEXT("Satiety"),TEXT("饱食")},{TEXT("Water"),TEXT("水分")},{TEXT("Sanity"),TEXT("理智")},
+            {TEXT("Trust"),TEXT("政府信任")},{TEXT("Stock"),TEXT("库存数量")},{TEXT("Clue"),TEXT("已获线索")},
+            {TEXT("Power"),TEXT("正常供电")},{TEXT("Equal"),TEXT("等于")},{TEXT("NotEqual"),TEXT("不等于")},
+            {TEXT("Less"),TEXT("小于")},{TEXT("LessEqual"),TEXT("小于等于")},{TEXT("Greater"),TEXT("大于")},
+            {TEXT("GreaterEqual"),TEXT("大于等于")},{TEXT("Set"),TEXT("设为")},{TEXT("Add"),TEXT("增加")},{TEXT("Subtract"),TEXT("减少")}
+        };
+        if (const auto* Label=Labels.Find(Id)) return *Label+TEXT("  /  ")+Id;
+        return Id;
     }
 
 }
@@ -63,8 +86,36 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
     for (TFieldIterator<FProperty> It(Type,EFieldIterationFlags::None); It; ++It)
     {
         const FProperty* P=*It;
-        if (P->HasAnyPropertyFlags(CPF_Edit) && !P->IsA<FObjectPropertyBase>() && P->GetFName()!="Choices")
-            Fields.Add(P);
+        if (!P->HasAnyPropertyFlags(CPF_Edit) || P->IsA<FObjectPropertyBase>()) continue;
+        const auto Key=P->GetFName();
+        const bool bSeeds=C.Page==EWorkbenchPage::Seeds;
+        if (Type==UShiftSettings::StaticClass() && (Key=="EventRules" || (Key=="StoryVariables")!=bSeeds)) continue;
+        if (Type==FEventScheduleRules::StaticStruct() && Key!="Threads") continue;
+        if (Type==FDeskEventRow::StaticStruct() || Type==FDeskChoiceRow::StaticStruct())
+        {
+            if (Key=="Choices") continue;
+            const bool bRelated=Key=="Plan" || Key=="ExcludeEvents" || Key=="Conditions" || Key=="Changes" || Key=="bAnyCondition";
+            if (bSeeds!=bRelated) continue;
+            if (Type==FDeskEventRow::StaticStruct())
+            {
+                const auto* E=static_cast<const FDeskEventRow*>(Resolve(*C.Draft.Get()));
+                if (!E || (Key=="Hour" && E->IsRandom())) continue;
+            }
+        }
+        if (Type==FEventPlacement::StaticStruct() && Key=="Periods") continue;
+        if (Type==FStoryVariable::StaticStruct())
+        {
+            const auto* V=static_cast<const FStoryVariable*>(Resolve(*C.Draft.Get()));
+            if (!V || (Key=="Choices" && V->Type!=EStoryType::Enum)) continue;
+            if ((Key=="Min" || Key=="Max") && V->Type!=EStoryType::Integer && V->Type!=EStoryType::Decimal) continue;
+        }
+        if (Type==FStoryCondition::StaticStruct() && Key=="Key")
+        {
+            const auto* Test=static_cast<const FStoryCondition*>(Resolve(*C.Draft.Get()));
+            if (!Test || (Test->Source!=EStorySource::Variable && Test->Source!=EStorySource::Clue &&
+                Test->Source!=EStorySource::Stock && Test->Key.IsNone())) continue;
+        }
+        Fields.Add(P);
     }
     if (Type==UShiftSettings::StaticClass())
     {
@@ -128,20 +179,48 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
             continue;
         }
         Add(Column,Label(Caption(P),9,true));
+        if (Key=="Changes") Add(Column,Label(Type==FDeskEventRow::StaticStruct() ?
+            TEXT("事件触发或回访到期时执行。增减使用非负数。") : TEXT("选项成功后执行。增减使用非负数。"),9));
+        if (Key=="Conditions") Add(Column,Label(TEXT("默认同时满足全部条件。供电和持有线索使用 true 或 false，库存按数量比较。"),9));
         if (Key=="GrantItem")
             Add(Column,Label(Type==FDeskChoiceRow::StaticStruct() ?
                 TEXT("选项成功结算时入库，失败不发放。") : TEXT("事件触发或回访到达时入库，None 不发放。"),9));
-        auto NameList = [this,Key](FName Id,FLookup Path)->FWidget{
+        auto NameList = [this,Key,Type,Resolve](FName Id,FLookup Path)->FWidget{
             FName Target=AuthoringSnapshot::TargetTable(Key);
-            if (Target.IsNone())
+            TArray<FName> Keys;
+            if (Key=="Thread")
+            {
+                for (const auto& Thread:C.Data()->EventRules.Threads) if (!Thread.Id.IsNone()) Keys.AddUnique(Thread.Id);
+            }
+            else if (Key=="RequireChoice")
+            {
+                const auto* E=C.Data()->Event(C.EventId);
+                const auto* Required=E ? C.Data()->Event(E->Plan.RequireEvent) : nullptr;
+                if (Required) Keys=Required->Choices;
+            }
+            else if (Key=="Key")
+            {
+                const auto Source=Type==FStoryCondition::StaticStruct() ?
+                    static_cast<const FStoryCondition*>(Resolve(*C.Draft.Get()))->Source : EStorySource::Variable;
+                if (Source==EStorySource::Stock) Keys=C.Data()->Items->GetRowNames();
+                else if (Source==EStorySource::Clue) Keys=C.Data()->Clues->GetRowNames();
+                else if (Source==EStorySource::Variable)
+                    for (const auto& Variable:C.Data()->StoryVariables) if (!Variable.Id.IsNone()) Keys.AddUnique(Variable.Id);
+            }
+            else if (Key=="RequireEvent" || Key=="ExcludeEvents") Keys=C.Data()->Events->GetRowNames();
+            else if (const auto* Table=C.Table(*C.Data(),Target)) Keys=Table->GetRowNames();
+            else
                 return TextInput(Id.ToString(),[this,Path](FString Value){
-                    if (!C.ValidId(Value)) {C.Message(TEXT("请填写有效的来源 ID。"),true);return;}
+                    if (!C.ValidId(C.Page==EWorkbenchPage::Seeds ? Value.Replace(TEXT("."),TEXT("_")) : Value))
+                    {C.Message(TEXT("请填写有效 ID。"),true);return;}
                     C.Edit([&](UShiftSettings& Data){if(auto* V=Path(Data)) *static_cast<FName*>(V)=FName(*Value);});
                 });
-            TArray<FName> Keys=C.Table(*C.Data(),Target)->GetRowNames();
-            Keys.RemoveAll([this,Target](FName Name){
+            Keys.RemoveAll([this,Target,Key](FName Name){
+                if (Key=="RequireEvent") return Name==C.EventId;
+                if (Key=="ExcludeEvents") return Name==C.EventId || C.Data()->Event(Name)->IsCallback();
+                if (Key=="RequireChoice" || Key=="Key" || Key=="Thread") return false;
                 if (Target=="Actions") return C.Data()->Action(Name)->Verb!=EDeskVerb::Option;
-                if (Target=="Events") return C.Data()->Event(Name)->Hour!=-1;
+                if (Target=="Events") return !C.Data()->Event(Name)->IsCallback();
                 return false;
             });
             Keys.Sort(FNameLexicalLess());
@@ -152,7 +231,8 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         };
         if (auto* Array=CastField<FArrayProperty>(P))
         {
-            if (!Array->Inner->IsA<FNameProperty>() && !Array->Inner->IsA<FStrProperty>())
+            const auto* Nested=CastField<FStructProperty>(Array->Inner);
+            if (!Nested && !Array->Inner->IsA<FNameProperty>() && !Array->Inner->IsA<FStrProperty>())
             {
                 Add(Column,Label(TEXT("此列表请在原资产中编辑。")));
                 continue;
@@ -168,6 +248,30 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                 };
                 auto* Ptr=Element(*C.Draft.Get());
                 if (!Ptr) continue;
+                auto Remove=Button(TEXT("移除"),[this,Array,I,Get]{
+                    C.Edit([&](UShiftSettings& Data){
+                        if (auto* V=Get(Data))
+                        {
+                            FScriptArrayHelper A(Array,V);
+                            if (A.IsValidIndex(I)) A.RemoveValues(I);
+                        }
+                    });
+                });
+                if (Nested)
+                {
+                    Add(Column,SNew(SHorizontalBox)
+                        +SHorizontalBox::Slot().VAlign(VAlign_Center)[Label(Caption(P)+FString::Printf(TEXT("    %d"),I+1),10,true)]
+                        +SHorizontalBox::Slot().AutoWidth()[Remove]);
+                    RenderFields(Column,Nested->Struct,Element,Key);
+                    if (Key=="StoryVariables" || Key=="Threads")
+                    {
+                        const FName Id=Key=="StoryVariables" ? static_cast<const FStoryVariable*>(Ptr)->Id :
+                            static_cast<const FEventThread*>(Ptr)->Id;
+                        if (!Id.IsNone())
+                            for (const auto& Line:AuthoringSnapshot::References(*C.Data(),Key,Id)) Add(Column,Label(TEXT("被引用    ")+Line,9));
+                    }
+                    continue;
+                }
                 FWidget Entry = Array->Inner->IsA<FNameProperty>() ?
                     NameList(*static_cast<FName*>(Ptr),Element) :
                     TextInput(*static_cast<FString*>(Ptr),[this,Element](FString Value){
@@ -177,17 +281,9 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                     +SHorizontalBox::Slot().FillWidth(.16f).VAlign(VAlign_Center)
                         [Label(Key=="HourlyClues" ? FString::Printf(TEXT("%02d:00"),I+1) : FString::FromInt(I))]
                     +SHorizontalBox::Slot().FillWidth(.71f)[Entry]
-                    +SHorizontalBox::Slot().AutoWidth()[Button(TEXT("移除"),[this,Array,I,Get]{
-                        C.Edit([&](UShiftSettings& Data){
-                            if (auto* V=Get(Data))
-                            {
-                                FScriptArrayHelper A(Array,V);
-                                if (A.IsValidIndex(I)) A.RemoveValues(I);
-                            }
-                        });
-                    })]);
+                    +SHorizontalBox::Slot().AutoWidth()[Remove]);
             }
-            Add(Column,Button(TEXT("+  新增一项"),[this,Get,Array]{
+            Add(Column,Button(Nested?TEXT("+  ")+Caption(P):TEXT("+  新增一项"),[this,Get,Array]{
                 C.Edit([&](UShiftSettings& Data){
                     if (auto* V=Get(Data)) FScriptArrayHelper(Array,V).AddValue();
                 });
@@ -223,6 +319,25 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                             Name=="Operator" ? EShiftMemory::Operator : EShiftMemory::None;
                     });
                 }));
+            else if (C.Page==EWorkbenchPage::Seeds)
+            {
+                const UEnum* Choices=Enum->GetEnum();
+                TArray<FName> Options;
+                const int32 Count=Choices->NumEnums()-(Choices->ContainsExistingMax()?1:0);
+                for (int32 I=0;I<Count;++I) Options.Add(FName(*StoryLabel(Choices->GetNameStringByIndex(I))));
+                Add(Column,Pick(StoryLabel(Value),Options,[this,Get,Enum,Choices,Options,Key,Resolve](FName Name){
+                    const int32 Index=Options.IndexOfByKey(Name);
+                    if (Index==INDEX_NONE) return;
+                    const int64 N=Choices->GetValueByIndex(Index);
+                    C.Edit([&](UShiftSettings& Data){
+                        if (auto* V=Get(Data))
+                        {
+                            Enum->GetUnderlyingProperty()->SetIntPropertyValue(V,N);
+                            if (Key=="Source") static_cast<FStoryCondition*>(Resolve(Data))->Key=NAME_None;
+                        }
+                    });
+                }));
+            }
             else Add(Column,Label(Value));
         }
     }

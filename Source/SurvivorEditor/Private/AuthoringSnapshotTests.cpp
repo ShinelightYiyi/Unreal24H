@@ -130,6 +130,26 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     Paper->GrantItem = "Bottle";
     Paper->TriggerCost.Water = .5f;
     Paper->Choices = {TEXT("TakeSheet"), TEXT("CallDuty")};
+    auto& Thread = Draft->EventRules.Threads.AddDefaulted_GetRef();
+    Thread.Id = "SnapshotThread";
+    Thread.Chance = 65;
+    auto& Variable = Draft->StoryVariables.AddDefaulted_GetRef();
+    Variable.Id = "SnapshotProgress";
+    Variable.Type = EStoryType::Enum;
+    Variable.Choices = {TEXT("初识"),TEXT("信任")};
+    Variable.Initial = TEXT("初识");
+    Paper->Plan.Thread = Thread.Id;
+    Paper->Plan.RequireEvent = "Static";
+    Paper->Plan.ExcludeEvents = {"Voice"};
+    Paper->Conditions.SetNum(2);
+    Paper->Conditions[0].Source = EStorySource::Variable;
+    Paper->Conditions[0].Key = Variable.Id;
+    Paper->Conditions[0].Value = Variable.Initial;
+    Paper->Conditions[1].Source = EStorySource::Stock;
+    Paper->Conditions[1].Key = "Bottle";
+    Paper->Changes.SetNum(1);
+    Paper->Changes[0].Key = Variable.Id;
+    Paper->Changes[0].Value = TEXT("信任");
     Draft->HourlyClues = {NAME_None, TEXT("Boots")};
     TSharedPtr<FJsonObject> Edited;
     if (!TestTrue(TEXT("Readable edited draft"), FJsonSerializer::Deserialize(
@@ -152,6 +172,17 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     const int32 Index = Draft->Events->GetRowNames().IndexOfByKey(FName(TEXT("EVT_PRINT_03")));
     if (!TestTrue(TEXT("Printer row retained"), Events.IsValidIndex(Index))) return false;
     const auto Fields = Events[Index]->AsObject()->GetObjectField(TEXT("fields"));
+    const auto Config = Edited->GetObjectField(TEXT("settings"));
+    const auto Schedule = Config->GetObjectField(TEXT("EventRules"));
+    const auto& Variables = Config->GetArrayField(TEXT("StoryVariables"));
+    const auto& Conditions = Fields->GetArrayField(TEXT("Conditions"));
+    const auto& Changes = Fields->GetArrayField(TEXT("Changes"));
+    TestTrue(TEXT("Nested schedule and story arrays preserve member values"),
+        Schedule->GetArrayField(TEXT("Periods")).Num()==4 && !Schedule->GetArrayField(TEXT("Threads")).IsEmpty() &&
+        Schedule->GetArrayField(TEXT("Threads")).Last()->AsObject()->GetNumberField(TEXT("Chance"))==65 &&
+        !Variables.IsEmpty() && Variables.Last()->AsObject()->GetArrayField(TEXT("Choices")).Num()==2 &&
+        Conditions.Num()==2 && Conditions[1]->AsObject()->GetStringField(TEXT("Source"))==TEXT("Stock") &&
+        Changes.Num()==1 && Changes[0]->AsObject()->GetStringField(TEXT("Value"))==TEXT("信任"));
     TestEqual(TEXT("Multiline author text"), Fields->GetStringField(TEXT("Message")), Paper->Message);
     TestTrue(TEXT("Half costs and event item grants survive export"),
         Fields->GetObjectField(TEXT("TriggerCost"))->GetNumberField(TEXT("Water"))==.5 &&
@@ -166,6 +197,13 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
             [&](const FString& Reference) { return Reference.Contains(Expected); });
     };
     TestTrue(TEXT("Event links to option"), HasReference("Options", "TakeSheet", TEXT("EVT_PRINT_03 · Choices[0]")));
+    TestTrue(TEXT("Task links, exclusions, and source-dependent keys are indexed"),
+        HasReference("Threads", Thread.Id, TEXT("Plan.Thread")) &&
+        HasReference("Events", "Static", TEXT("Plan.RequireEvent")) &&
+        HasReference("Events", "Voice", TEXT("Plan.ExcludeEvents[0]")) &&
+        HasReference("StoryVariables", Variable.Id, TEXT("Conditions[0].Key")) &&
+        HasReference("StoryVariables", Variable.Id, TEXT("Changes[0].Key")) &&
+        HasReference("Items", "Bottle", TEXT("Conditions[1].Key")));
     TestTrue(TEXT("Option links to action"), HasReference("Actions", "TakeSheet", TEXT("TakeSheet · Action")));
     TestFalse(TEXT("Same ID in different tables is not the same row"), HasReference("Actions", "TakeSheet", TEXT("Choices")));
     TestTrue(TEXT("Nested prize"), HasReference("Items", Draft->Quiz.Prize, TEXT("Quiz.Prize")));

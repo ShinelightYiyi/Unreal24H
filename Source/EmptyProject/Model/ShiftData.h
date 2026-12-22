@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "Engine/DataTable.h"
 #include "Model/ShiftPower.h"
+#include "Model/EventPlan.h"
+#include "Model/StoryVariables.h"
 #include "ShiftData.generated.h"
 
 UENUM(BlueprintType)
@@ -107,13 +109,15 @@ struct EMPTYPROJECT_API FDeskChoiceRow : public FTableRowBase
     UPROPERTY(EditAnywhere) FName GrantItem;
     UPROPERTY(EditAnywhere) FName FollowUp;
     UPROPERTY(EditAnywhere) int32 FollowHour = 0;
+    UPROPERTY(EditAnywhere) TArray<FStoryChange> Changes;
+    UPROPERTY(EditAnywhere) TArray<FName> ExcludeEvents;
 };
 
 USTRUCT(BlueprintType)
 struct EMPTYPROJECT_API FDeskEventRow : public FTableRowBase
 {
     GENERATED_BODY()
-    // -1 is reserved for callbacks. Equal hours form one mutually exclusive group.
+    // Without periods, -1 is a callback and 0..23 are fixed hours.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=-1, ClampMax=23)) int32 Hour = -1;
     UPROPERTY(EditAnywhere) int32 Priority = 0;
     UPROPERTY(EditAnywhere, meta=(ClampMin=0, ClampMax=100)) int32 Chance = 100;
@@ -125,6 +129,16 @@ struct EMPTYPROJECT_API FDeskEventRow : public FTableRowBase
     UPROPERTY(EditAnywhere) FShiftVitals TriggerCost;
     UPROPERTY(EditAnywhere) bool bHoldBrief = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> Choices;
+    UPROPERTY(EditAnywhere) FEventPlacement Plan;
+    UPROPERTY(EditAnywhere) TArray<FStoryCondition> Conditions;
+    UPROPERTY(EditAnywhere) bool bAnyCondition = false;
+    UPROPERTY(EditAnywhere) TArray<FStoryChange> Changes;
+
+    bool IsRandom() const { return !Plan.Periods.IsEmpty(); }
+    bool IsCallback() const { return !IsRandom() && Hour == -1; }
+    bool AllowsHour(int32 H) const;
+    int32 FirstHour() const;
+    int32 LastHour() const;
 };
 
 // A single timed opening question for the demo. Set Seconds to zero to skip the studio.
@@ -148,6 +162,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FStudioQuestion Quiz;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=1, ClampMax=24)) int32 EndHour = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 Seed = 240011;
+    UPROPERTY(EditAnywhere, Category="Events") FEventScheduleRules EventRules;
+    UPROPERTY(EditAnywhere, Category="Events") TArray<FStoryVariable> StoryVariables;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 1;
     // Food and water start full. Their initial values also define the refill caps.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {5.f, 5.f, 50, 80};

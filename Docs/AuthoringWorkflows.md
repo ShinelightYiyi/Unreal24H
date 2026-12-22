@@ -39,13 +39,13 @@
 
 | 现有资产 | 主要字段 | 作者要解决的问题 |
 | --- | --- | --- |
-| `DA_GameSettings` | `Quiz`、`Initial`、`HourlyCost`、`bShowSanityByDefault`、`bShowTrustByDefault`、`Power`、`RestSanity`、`MatchSanity`、`LowTrust`、`HourlyClues` 等 | 一局从什么状态开始，资源如何消耗，何时触发异常。分组显示单位和影响对象 |
+| `DA_GameSettings` | `EventRules`、`StoryVariables`、`Quiz`、`Initial`、`HourlyCost`、`bShowSanityByDefault`、`bShowTrustByDefault`、`Power`、`RestSanity`、`MatchSanity`、`LowTrust`、`HourlyClues` 等 | 一局从什么状态开始，资源如何消耗，何时触发异常。分组显示单位和影响对象 |
 | `DT_Items` | `Label`、`Initial`、`InBag`、`Restore`、`bRevealSanity`、`bRevealTrust` | 消耗品恢复数值，监测设备持有即显示读数。保留开局自带、纸袋、抢答奖品和门口待领的区别 |
 | `DT_Actions` | `Verb`、`Hours`、`Cost`、`MinTrust`、`Memory` | 行动调用哪种机制、需要什么、花多少时间。选择机制后限制时长选项 |
 | `DT_Characters` | `Tags`、`bOnFirstCard`、`bTarget`、`VerifyClue`、`SearchClue`、`LockerClue`、`Voice`、`Memory` | 已知信息、隐藏真相、调查产出与共鸣内容 |
 | `DT_Clues` | `Body`、`SourceId`、`bCanPin`、`MatchPersonIds`、`Supports` | 文本、独立来源、物证归属与指控作用 |
-| `DT_Events` | `Hour`、`Priority`、`Chance`、`RequireClue`、`Message`、`GrantClue`、`TriggerCost`、`GrantItem`、`bHoldBrief`、`Choices` | 什么时候发生，显示什么，入场发什么，拦截哪份例行情报 |
-| `DT_EventOptions` | `Action`、`Warning`、`bSanityRisk`、`bNeedsPower`、`FailureText`、`Result`、`GrantClue`、`GrantItem`、`FollowUp`、`FollowHour` | 玩家选了什么，成功、失败和之后各发生什么 |
+| `DT_Events` | `Plan`、`Conditions`、`bAnyCondition`、`Changes`、`Hour`、`Priority`、`Chance`、`RequireClue`、`Message`、`GrantClue`、`TriggerCost`、`GrantItem`、`bHoldBrief`、`Choices` | 什么时候发生，显示什么，入场发什么，拦截哪份例行情报 |
+| `DT_EventOptions` | `Changes`、`ExcludeEvents`、`Action`、`Warning`、`bSanityRisk`、`bNeedsPower`、`FailureText`、`Result`、`GrantClue`、`GrantItem`、`FollowUp`、`FollowHour` | 玩家选了什么，成功、失败和之后各发生什么 |
 
 **文本工作流**　按「玩家看到的位置」组织。选到一句台词能看到前一句、触发条件、出现面板、说话人或来源及变量示例。文字可在表格中批量修订，预览长中文、换行、姓名和极端数值。占位符缺失、类型不符或换行溢出要定位到字段。首版直接编辑原字段。
 
@@ -65,7 +65,7 @@
 | 已承诺回执 | 排定补件 | 取纸成功获得第三联 | 可把回访提前到这里 | 原定旧同事回访 |
 | 供电与生存 | 查看上小时的失衡 | 结算已度过的一小时 | 检查预警 | 先判死亡，再处理存活结算 |
 
-编辑态显示「可能发生」，试跑态显示「本次确实发生」。拖动事件后重新检查前置、选项完成时间、回访和模式。相对延迟跟随来源移动，固定回访保留原时刻并提示冲突。现行回访只有固定时刻，相对延迟属于扩展。
+[种子调度](AuthoringManual.md#种子调度)可预览四段共 24 个整点，每个随机名额依次列出候选。右栏选事件、选项和任务线，变量单独编辑。编辑态显示「可能发生」，试跑态显示「本次确实发生」。拖动事件后重新检查前置、选项完成时间、回访和模式。相对延迟跟随来源移动，固定回访保留原时刻并提示冲突。现行回访只有固定时刻，相对延迟属于扩展。
 
 ### 《第三联》局部图
 

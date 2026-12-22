@@ -15,7 +15,47 @@
 		},
 		"EndHour": 6,
 		"Seed": 240011,
-		"RulesVersion": 4,
+		"EventRules":
+		{
+			"bRandomSeed": true,
+			"FixedSeed": 240011,
+			"Periods": [
+				{
+					"Min": 1,
+					"Max": 5
+				},
+				{
+					"Min": 1,
+					"Max": 5
+				},
+				{
+					"Min": 1,
+					"Max": 5
+				},
+				{
+					"Min": 1,
+					"Max": 5
+				}
+			],
+			"Threads": [
+				{
+					"Id": "Cat",
+					"Chance": 80
+				}
+			]
+		},
+		"StoryVariables": [
+			{
+				"Id": "Cat.Affinity",
+				"Label": "猫好感度",
+				"Type": "Integer",
+				"Initial": "0",
+				"Min": "0",
+				"Max": "100",
+				"Choices": []
+			}
+		],
+		"RulesVersion": 5,
 		"Initial":
 		{
 			"Satiety": 5,
@@ -87,7 +127,18 @@
 						"TakeSheet",
 						"ReadQueue",
 						"Leave"
-					]
+					],
+					"Plan":
+					{
+						"Periods": [],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
 				}
 			},
 			{
@@ -110,7 +161,18 @@
 						"Sanity": 0
 					},
 					"bHoldBrief": false,
-					"Choices": []
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
 				}
 			},
 			{
@@ -133,7 +195,18 @@
 						"Sanity": 0
 					},
 					"bHoldBrief": false,
-					"Choices": []
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
 				}
 			},
 			{
@@ -156,7 +229,18 @@
 						"Sanity": 0
 					},
 					"bHoldBrief": false,
-					"Choices": []
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
 				}
 			},
 			{
@@ -179,7 +263,826 @@
 						"Sanity": 0
 					},
 					"bHoldBrief": false,
-					"Choices": []
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "CatDoor",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 80,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "门口的猫",
+					"Message": "门缝底下伸进来一只沾着紫色复写墨的猫爪。走廊的扩音器说，禁止与访客接触。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [
+						"CatWelcome",
+						"CatDismiss"
+					],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": "Cat",
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "CatReturn",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 80,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "两下爪声",
+					"Message": "门缝外传来熟悉的两下。你把指尖贴上门板，一阵微弱的震动从另一侧传来。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": "Cat",
+						"RequireEvent": "CatDoor",
+						"RequireChoice": "CatWelcome",
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": [
+						{
+							"Key": "Cat.Affinity",
+							"Op": "Add",
+							"Value": "30"
+						}
+					]
+				}
+			},
+			{
+				"id": "CatSilence",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 80,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "访客登记",
+					"Message": "一张空白访客证被塞进门缝。照片的位置印着一枚紫色爪印，下面盖了拒绝入内的章。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": "Cat",
+						"RequireEvent": "CatDoor",
+						"RequireChoice": "CatDismiss",
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "CatGift",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 80,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "猫的谢礼",
+					"Message": "门外传来两下爪声。一小包面包被推进门缝，包装纸上是你的笔迹。",
+					"GrantClue": null,
+					"GrantItem": "Bread",
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": "Cat",
+						"RequireEvent": "CatReturn",
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [
+						{
+							"Source": "Variable",
+							"Key": "Cat.Affinity",
+							"Compare": "GreaterEqual",
+							"Value": "50"
+						}
+					],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "DialTone",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "试音",
+					"Message": "墙内传出试音声。数到十一，声音停住了。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							1
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "PaperDust",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "复写纸",
+					"Message": "你在袖口发现一层紫色粉末，擦掉后又沾上了指尖。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							1
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "RollCall",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "点名",
+					"Message": "走廊里有人挨个念工号。轮到你时，答到声从门后传来。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							1
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "ColdCoffee",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "杯底",
+					"Message": "桌上的咖啡早已凉透。杯底的水印刚好圈住一行小字，下一班请勿开门。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "DoubleTick",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "第二声",
+					"Message": "翻页钟走了一下。天花板上传来同样的一声。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "HoldMusic",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "请稍候",
+					"Message": "听筒还在原位。你却听见自己的声音在哼热线的等待曲。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "BootSteps",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "皮鞋",
+					"Message": "脚步在门前停了十秒，然后原路退了回去。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "LostChannel",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "空频道",
+					"Message": "一段广播从墙上的通风口漏进来。播音员正在念今天的失物清单。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							2
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "TeaBreak",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "午间休息",
+					"Message": "铃声过后，隔墙传来一排椅子同时挪动的声音。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "NameTag",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "名牌",
+					"Message": "桌沿有块拆过名牌的浅色印子。螺孔里还夹着一根红线。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "OldTape",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "空白磁带",
+					"Message": "抽屉深处传来倒带声。拉开抽屉，里面只有一只空盒。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "MissingFloor",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "楼层通告",
+					"Message": "广播通知三楼人员撤离。门上贴的疏散图只画了两层。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "LateNews",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "迟到的新闻",
+					"Message": "整点新闻从昨天的日期开始。播音员咳了一声，又从头念起。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							3
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "SecondShift",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "接班人",
+					"Message": "有人从门外问你还要多久。你正想回答，他先说出了答案。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "ClosingBell",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "收播",
+					"Message": "扩音器播放了一遍收播曲。末尾有人小声说，再来一遍。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "WarmHandle",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "门把手",
+					"Message": "金属门把手还留着掌心的温度。你已经很久没有碰过它了。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "RoomCheck",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "熄灯检查",
+					"Message": "一束窄光从门缝下扫过，停在你的影子上。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
+				}
+			},
+			{
+				"id": "CarbonCopy",
+				"fields":
+				{
+					"Hour": -1,
+					"Priority": 0,
+					"Chance": 100,
+					"RequireClue": null,
+					"Title": "最后一份副本",
+					"Message": "你在椅子底下摸到一张复写纸。上面有你坐在这把椅子上的轮廓。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bHoldBrief": false,
+					"Choices": [],
+					"Plan":
+					{
+						"Periods": [
+							4
+						],
+						"Thread": null,
+						"RequireEvent": null,
+						"RequireChoice": null,
+						"ExcludeEvents": []
+					},
+					"Conditions": [],
+					"bAnyCondition": false,
+					"Changes": []
 				}
 			}
 		],
@@ -197,7 +1100,9 @@
 					"GrantClue": "Roster",
 					"GrantItem": null,
 					"FollowUp": null,
-					"FollowHour": 0
+					"FollowHour": 0,
+					"Changes": [],
+					"ExcludeEvents": []
 				}
 			},
 			{
@@ -213,7 +1118,9 @@
 					"GrantClue": "Third",
 					"GrantItem": "MindGauge",
 					"FollowUp": "Union",
-					"FollowHour": 6
+					"FollowHour": 6,
+					"Changes": [],
+					"ExcludeEvents": []
 				}
 			},
 			{
@@ -229,7 +1136,9 @@
 					"GrantClue": "Index",
 					"GrantItem": "GovReceiver",
 					"FollowUp": "Audit",
-					"FollowHour": 6
+					"FollowHour": 6,
+					"Changes": [],
+					"ExcludeEvents": []
 				}
 			},
 			{
@@ -245,7 +1154,56 @@
 					"GrantClue": null,
 					"GrantItem": null,
 					"FollowUp": null,
-					"FollowHour": 0
+					"FollowHour": 0,
+					"Changes": [],
+					"ExcludeEvents": []
+				}
+			},
+			{
+				"id": "CatWelcome",
+				"fields":
+				{
+					"Action": "CatWelcome",
+					"Warning": "",
+					"bSanityRisk": false,
+					"bNeedsPower": false,
+					"FailureText": "",
+					"Result": "门外安静了片刻。两下轻轻的爪声，和你敲的一样。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"FollowUp": null,
+					"FollowHour": 0,
+					"Changes": [
+						{
+							"Key": "Cat.Affinity",
+							"Op": "Add",
+							"Value": "30"
+						}
+					],
+					"ExcludeEvents": [
+						"CatSilence"
+					]
+				}
+			},
+			{
+				"id": "CatDismiss",
+				"fields":
+				{
+					"Action": "CatDismiss",
+					"Warning": "",
+					"bSanityRisk": false,
+					"bNeedsPower": false,
+					"FailureText": "",
+					"Result": "爪声退到走廊尽头。有人模仿着你的节奏，拍了两下。",
+					"GrantClue": null,
+					"GrantItem": null,
+					"FollowUp": null,
+					"FollowHour": 0,
+					"Changes": [],
+					"ExcludeEvents": [
+						"CatReturn",
+						"CatGift"
+					]
 				}
 			}
 		],
@@ -598,6 +1556,44 @@
 				{
 					"Label": "领取门口配给",
 					"Verb": "Collect",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "CatWelcome",
+				"fields":
+				{
+					"Label": "轻敲两下回应它",
+					"Verb": "Option",
+					"Hours": 0,
+					"bStrenuous": false,
+					"MinTrust": 0,
+					"Cost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"Memory": "None"
+				}
+			},
+			{
+				"id": "CatDismiss",
+				"fields":
+				{
+					"Label": "拍门把它赶走",
+					"Verb": "Option",
 					"Hours": 0,
 					"bStrenuous": false,
 					"MinTrust": 0,
@@ -1107,6 +2103,136 @@
 				"array": true,
 				"type": "id",
 				"targetTable": "Options"
+			},
+			"Plan":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Periods":
+					{
+						"editable": true,
+						"array": true,
+						"type": "integer",
+						"unit": "period",
+						"min": 1,
+						"max": 4
+					},
+					"Thread":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "Threads"
+					},
+					"RequireEvent":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "Events"
+					},
+					"RequireChoice":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "Options"
+					},
+					"ExcludeEvents":
+					{
+						"editable": true,
+						"array": true,
+						"type": "id",
+						"targetTable": "Events"
+					}
+				}
+			},
+			"Conditions":
+			{
+				"editable": true,
+				"array": true,
+				"type": "object",
+				"fields":
+				{
+					"Source":
+					{
+						"editable": true,
+						"type": "enum",
+						"values": [
+							"Variable",
+							"Satiety",
+							"Water",
+							"Sanity",
+							"Trust",
+							"Stock",
+							"Clue",
+							"Power"
+						]
+					},
+					"Key":
+					{
+						"editable": true,
+						"type": "id",
+						"targetBySource":
+						{
+							"Variable": "StoryVariables",
+							"Stock": "Items",
+							"Clue": "Clues"
+						}
+					},
+					"Compare":
+					{
+						"editable": true,
+						"type": "enum",
+						"values": [
+							"Equal",
+							"NotEqual",
+							"Less",
+							"LessEqual",
+							"Greater",
+							"GreaterEqual"
+						]
+					},
+					"Value":
+					{
+						"editable": true,
+						"type": "string"
+					}
+				}
+			},
+			"bAnyCondition":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"Changes":
+			{
+				"editable": true,
+				"array": true,
+				"type": "object",
+				"fields":
+				{
+					"Key":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "StoryVariables"
+					},
+					"Op":
+					{
+						"editable": true,
+						"type": "enum",
+						"values": [
+							"Set",
+							"Add",
+							"Subtract"
+						]
+					},
+					"Value":
+					{
+						"editable": true,
+						"type": "string"
+					}
+				}
 			}
 		},
 		"Options":
@@ -1165,6 +2291,43 @@
 				"editable": true,
 				"type": "integer",
 				"unit": "gameHour"
+			},
+			"Changes":
+			{
+				"editable": true,
+				"array": true,
+				"type": "object",
+				"fields":
+				{
+					"Key":
+					{
+						"editable": true,
+						"type": "id",
+						"targetTable": "StoryVariables"
+					},
+					"Op":
+					{
+						"editable": true,
+						"type": "enum",
+						"values": [
+							"Set",
+							"Add",
+							"Subtract"
+						]
+					},
+					"Value":
+					{
+						"editable": true,
+						"type": "string"
+					}
+				}
+			},
+			"ExcludeEvents":
+			{
+				"editable": true,
+				"array": true,
+				"type": "id",
+				"targetTable": "Events"
 			}
 		},
 		"Actions":
@@ -1536,6 +2699,124 @@
 				"editable": true,
 				"type": "integer",
 				"unit": "integer"
+			},
+			"EventRules":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"bRandomSeed":
+					{
+						"editable": true,
+						"type": "boolean"
+					},
+					"FixedSeed":
+					{
+						"editable": true,
+						"type": "integer",
+						"unit": "integer"
+					},
+					"Periods":
+					{
+						"editable": true,
+						"array": true,
+						"type": "object",
+						"fields":
+						{
+							"Min":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 1,
+								"max": 5
+							},
+							"Max":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 1,
+								"max": 5
+							}
+						}
+					},
+					"Threads":
+					{
+						"editable": true,
+						"array": true,
+						"type": "object",
+						"fields":
+						{
+							"Id":
+							{
+								"editable": true,
+								"type": "id"
+							},
+							"Chance":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "percent",
+								"min": 0,
+								"max": 100
+							}
+						}
+					}
+				}
+			},
+			"StoryVariables":
+			{
+				"editable": true,
+				"array": true,
+				"type": "object",
+				"fields":
+				{
+					"Id":
+					{
+						"editable": true,
+						"type": "id"
+					},
+					"Label":
+					{
+						"editable": true,
+						"type": "string"
+					},
+					"Type":
+					{
+						"editable": true,
+						"type": "enum",
+						"values": [
+							"Boolean",
+							"Integer",
+							"Decimal",
+							"Enum",
+							"Text"
+						]
+					},
+					"Initial":
+					{
+						"editable": true,
+						"type": "string"
+					},
+					"Min":
+					{
+						"editable": true,
+						"type": "string"
+					},
+					"Max":
+					{
+						"editable": true,
+						"type": "string"
+					},
+					"Choices":
+					{
+						"editable": true,
+						"array": true,
+						"type": "string"
+					}
+				}
 			},
 			"RulesVersion":
 			{
@@ -1991,6 +3272,7 @@
 		],
 		"EventStations":
 		{
+			"CatDoor": "Door",
 			"EVT_PRINT_03": "Printer"
 		},
 		"Transitions": [
@@ -2118,11 +3400,11 @@
 			}
 		}
 	},
-	"revision": "c0a91dc5dea68c9099335ed6972af502",
+	"revision": "bd55ef44f6957d943add694d1b547284",
 	"formatVersion": 2,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
-	"rulesVersion": 4,
+	"rulesVersion": 5,
 	"readOnly": true,
 	"modes":
 	{
@@ -2229,6 +3511,104 @@
 			"targetId": "Ticket"
 		},
 		{
+			"sourceTable": "Events",
+			"sourceId": "CatDoor",
+			"field": "Choices[0]",
+			"targetTable": "Options",
+			"targetId": "CatWelcome"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatDoor",
+			"field": "Choices[1]",
+			"targetTable": "Options",
+			"targetId": "CatDismiss"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatDoor",
+			"field": "Plan.Thread",
+			"targetTable": "Threads",
+			"targetId": "Cat"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatReturn",
+			"field": "Plan.Thread",
+			"targetTable": "Threads",
+			"targetId": "Cat"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatReturn",
+			"field": "Plan.RequireEvent",
+			"targetTable": "Events",
+			"targetId": "CatDoor"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatReturn",
+			"field": "Plan.RequireChoice",
+			"targetTable": "Options",
+			"targetId": "CatWelcome"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatReturn",
+			"field": "Changes[0].Key",
+			"targetTable": "StoryVariables",
+			"targetId": "Cat.Affinity"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatSilence",
+			"field": "Plan.Thread",
+			"targetTable": "Threads",
+			"targetId": "Cat"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatSilence",
+			"field": "Plan.RequireEvent",
+			"targetTable": "Events",
+			"targetId": "CatDoor"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatSilence",
+			"field": "Plan.RequireChoice",
+			"targetTable": "Options",
+			"targetId": "CatDismiss"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatGift",
+			"field": "GrantItem",
+			"targetTable": "Items",
+			"targetId": "Bread"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatGift",
+			"field": "Plan.Thread",
+			"targetTable": "Threads",
+			"targetId": "Cat"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatGift",
+			"field": "Plan.RequireEvent",
+			"targetTable": "Events",
+			"targetId": "CatReturn"
+		},
+		{
+			"sourceTable": "Events",
+			"sourceId": "CatGift",
+			"field": "Conditions[0].Key",
+			"targetTable": "StoryVariables",
+			"targetId": "Cat.Affinity"
+		},
+		{
 			"sourceTable": "Options",
 			"sourceId": "CallDuty",
 			"field": "Action",
@@ -2304,6 +3684,48 @@
 			"field": "Action",
 			"targetTable": "Actions",
 			"targetId": "Leave"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatWelcome",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "CatWelcome"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatWelcome",
+			"field": "Changes[0].Key",
+			"targetTable": "StoryVariables",
+			"targetId": "Cat.Affinity"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatWelcome",
+			"field": "ExcludeEvents[0]",
+			"targetTable": "Events",
+			"targetId": "CatSilence"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatDismiss",
+			"field": "Action",
+			"targetTable": "Actions",
+			"targetId": "CatDismiss"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatDismiss",
+			"field": "ExcludeEvents[0]",
+			"targetTable": "Events",
+			"targetId": "CatReturn"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "CatDismiss",
+			"field": "ExcludeEvents[1]",
+			"targetTable": "Events",
+			"targetId": "CatGift"
 		},
 		{
 			"sourceTable": "Characters",

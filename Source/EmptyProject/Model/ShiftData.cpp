@@ -135,7 +135,7 @@ TArray<FString> UShiftSettings::CheckRules() const
         if (!Action(R.Action) || Action(R.Action)->Verb != EDeskVerb::Option ||
             (!R.GrantClue.IsNone() && !Clue(R.GrantClue)) ||
             (!R.FollowUp.IsNone() && (!Event(R.FollowUp) || !Event(R.FollowUp)->Choices.IsEmpty()
-              || Event(R.FollowUp)->Hour != -1 || R.FollowHour > EndHour || R.FollowHour < 1)))
+              || !Event(R.FollowUp)->IsCallback() || R.FollowHour > 24 || R.FollowHour < 1)))
             Errors.Add(TEXT("选项的行动、材料或后续无效  ") + Id.ToString());
     }
     for (FName Id : Events->GetRowNames())
@@ -145,7 +145,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             Errors.Add(TEXT("事件发放物资不存在  ")+Id.ToString());
         if (!R.TriggerCost.IsEventCost())
             Errors.Add(TEXT("触发额外消耗仅可填写食水，范围 0–5，按半格填写  ")+Id.ToString());
-        if (R.Hour < -1 || R.Hour >= EndHour || (R.Hour == -1 && !R.Choices.IsEmpty()))
+        if (!R.IsRandom() && (R.Hour < -1 || R.Hour >= EndHour || (R.IsCallback() && !R.Choices.IsEmpty())))
             Errors.Add(TEXT("DT_Events 普通事件必须在终点前，-1 只用于无选项回访  ") + Id.ToString());
         if (R.Chance < 0 || R.Chance > 100 ||
             (!R.RequireClue.IsNone() && !Clue(R.RequireClue)) || (!R.GrantClue.IsNone() && !Clue(R.GrantClue)))
@@ -157,10 +157,13 @@ TArray<FString> UShiftSettings::CheckRules() const
             if (!C || !Action(C->Action)) { Errors.Add(TEXT("缺少事件选项  ") + Key.ToString()); continue; }
             const auto& A = *Action(C->Action);
             if (!A.Hours && A.Unrestricted() && !C->bSanityRisk && !C->bNeedsPower) bExit = true;
-            if (!C->FollowUp.IsNone() && int64(R.Hour) + A.Hours > C->FollowHour)
-                Errors.Add(TEXT("回访可能早于完成时间  ") + Key.ToString());
+            if (!C->FollowUp.IsNone() && (int64(R.LastHour()) + A.Hours > C->FollowHour ||
+                (R.FirstHour()<EndHour && C->FollowHour>EndHour)))
+                Errors.Add(TEXT("回访早于可能完成时间或超过班次终点  ") + Key.ToString());
         }
         if (!bExit) Errors.Add(TEXT("事件需保留一个免费退出选项  ") + Id.ToString());
     }
+    FEventPlan::Validate(*this, Errors);
+    FStoryVariables::Validate(*this, Errors);
     return Errors;
 }

@@ -29,6 +29,15 @@ namespace
     {
         return Hour < 0 ? TEXT("回访") : FString::Printf(TEXT("%02d:00"),Hour);
     }
+
+    FString EventTime(const FDeskEventRow& Row)
+    {
+        if (!Row.IsRandom()) return TimeLabel(Row.Hour);
+        FString Result=TEXT("随机 · 段");
+        for (int32 I=1;I<=4;++I)
+            if (Row.Plan.Periods.Contains(I)) Result+=TEXT(" ")+FString::FromInt(I);
+        return Result;
+    }
 }
 
 void SAuthoringWorkbench::Construct(const FArguments& Args)
@@ -173,11 +182,15 @@ void SAuthoringWorkbench::Refresh()
         Panels->SlotAt(1).SetSizeValue(bWide?.57f:.43f);
         Panels->SlotAt(2).SetSizeValue(bWide?.26f:.36f);
     }
-    const TCHAR* Pages[] = {TEXT("事件流程"),TEXT("内容库"),TEXT("案件关系"),TEXT("空间交互"),TEXT("镜头与灯光"),TEXT("演绎"),TEXT("隔离试跑"),TEXT("检查与应用")};
-    for (int32 Index=0; Index<UE_ARRAY_COUNT(Pages); ++Index)
+    using PageId=EWorkbenchPage;
+    const TPair<PageId,const TCHAR*> Pages[] = {
+        {PageId::Flow,TEXT("事件流程")},{PageId::Seeds,TEXT("种子调度")},{PageId::Library,TEXT("内容库")},
+        {PageId::Case,TEXT("案件关系")},{PageId::Space,TEXT("空间交互")},{PageId::Camera,TEXT("镜头与灯光")},
+        {PageId::Cues,TEXT("演绎")},{PageId::Simulate,TEXT("隔离试跑")},{PageId::Review,TEXT("检查与应用")}
+    };
+    for (const auto& Entry: Pages)
     {
-        auto Page = static_cast<EWorkbenchPage>(Index);
-        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(Pages[Index],[this,Page]{Show(Page);},Page==C.Page)];
+        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(Entry.Value,[this,Page=Entry.Key]{Show(Page);},Entry.Key==C.Page)];
     }
     Bar->AddSlot().FillWidth(1)[SNullWidget::NullWidget];
     if (bCasePage && C.Case.bPlayer)
@@ -189,7 +202,17 @@ void SAuthoringWorkbench::Refresh()
     }
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("撤销"),[this]{C.History(false);},false,C.Draft.CanUndo())];
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("重做"),[this]{C.History(true);},false,C.Draft.CanRedo())];
-    if (bRoomPage)
+    if (C.Page==EWorkbenchPage::Seeds)
+    {
+        const auto* Event=C.Data()->Event(C.EventId);
+        Bar->AddSlot().AutoWidth()[Button(TEXT("全天试跑   →"),[this]{
+            C.bFullDay=true;
+            C.ResetTrace();
+            Show(EWorkbenchPage::Simulate);
+            C.Simulate();
+        },false,Event && !Event->IsCallback())];
+    }
+    else if (bRoomPage)
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("排练房间草稿"),[this]{C.PreviewRoom(false);})];
     else if (bCasePage)
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 纸边压痕"),[this]{
@@ -200,6 +223,7 @@ void SAuthoringWorkbench::Refresh()
     switch(C.Page)
     {
     case EWorkbenchPage::Flow: RenderFlow(); break;
+    case EWorkbenchPage::Seeds: RenderSeeds(); break;
     case EWorkbenchPage::Library: RenderLibrary(); break;
     case EWorkbenchPage::Case: RenderCase(); break;
     case EWorkbenchPage::Space: RenderSpace(); break;
@@ -241,7 +265,8 @@ void SAuthoringWorkbench::RenderEventList()
     Keys.Sort([this](FName A,FName B){
         const auto* L=C.Data()->Event(A);
         const auto* R=C.Data()->Event(B);
-        if (L->Hour != R->Hour) return uint32(L->Hour) < uint32(R->Hour);
+        auto Order=[](const FDeskEventRow& E){return E.IsRandom() ? 24 : E.IsCallback() ? 25 : E.Hour;};
+        if (Order(*L)!=Order(*R)) return Order(*L)<Order(*R);
         if (L->Priority != R->Priority) return L->Priority > R->Priority;
         if ((L->Chance == 100) != (R->Chance == 100)) return L->Chance != 100;
         return A.LexicalLess(B);
@@ -249,7 +274,7 @@ void SAuthoringWorkbench::RenderEventList()
     for (FName Id : Keys)
     {
         const auto* E=C.Data()->Event(Id);
-        Add(0,Button(TimeLabel(E->Hour)+TEXT("   ")+E->Title,[this,Id]{
+        Add(0,Button(EventTime(*E)+TEXT("   ")+E->Title,[this,Id]{
             C.SelectEvent(Id); bRoot=true;
             Columns[1]->SetScrollOffset(0); Columns[2]->SetScrollOffset(0);
         },C.EventId==Id));
@@ -259,6 +284,7 @@ void SAuthoringWorkbench::RenderEventList()
 void SAuthoringWorkbench::RenderFlow()
 {
     RenderEventList();
+    Add(0,Button(TEXT("配置调度与任务线  →"),[this]{OpenSeedEvent(C.EventId,bRoot ? NAME_None : C.OptionId);}));
     Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase("Events",C.EventId,C.OptionId);}));
     Title(0,TEXT("新增事件"));
     Add(0,Label(TEXT("复制后共享原选项。普通事件初始概率为 0%。")));
@@ -274,8 +300,8 @@ void SAuthoringWorkbench::RenderFlow()
             OpenAsset("Events");
             return FReply::Handled();
         })[Label(C.EventId.ToString()+TEXT("    /    ")+C.Station(C.EventId),12,true)]);
-    const FString Prefix=E->Hour>=0 && !E->Title.Contains(TimeLabel(E->Hour)) ? TimeLabel(E->Hour)+TEXT("    ") : FString();
-    Add(1,Button(Prefix+E->Title+(E->Hour<0 ? FString() :
+    const FString Prefix=!E->IsCallback() && !E->Title.Contains(EventTime(*E)) ? EventTime(*E)+TEXT("    ") : FString();
+    Add(1,Button(Prefix+E->Title+(E->IsCallback() ? FString() :
         FString::Printf(TEXT("     ·     %d%%"),E->Chance)),[this]{bRoot=true; Columns[2]->SetScrollOffset(0);},bRoot));
     Add(1,Label(E->Message,11));
     if (!E->RequireClue.IsNone()) Add(1,Label(TEXT("需要线索   ")+E->RequireClue.ToString()));
@@ -292,12 +318,13 @@ void SAuthoringWorkbench::RenderFlow()
         }));
     };
     ItemLink(E->GrantItem,TEXT("触发入库"));
-    if (E->bHoldBrief && E->Hour > 0 && E->Hour <= D->HourlyClues.Num())
+    if (E->bHoldBrief && E->IsRandom()) Add(1,Label(TEXT("↓  暂扣触发整点的例行材料，下一小时补发"),10,true));
+    if (E->bHoldBrief && !E->IsRandom() && E->Hour > 0 && E->Hour <= D->HourlyClues.Num())
     {
         const auto Brief = D->HourlyClues[E->Hour-1];
         if (!Brief.IsNone()) Add(1,Label(TEXT("↓  暂扣  ")+Brief.ToString()+TEXT("    /    补发    ")+TimeLabel(E->Hour+1),10,true));
     }
-    if (E->Hour>=0) Title(1,TEXT("选择分支  /  点击编辑"));
+    if (!E->IsCallback()) Title(1,TEXT("选择分支  /  点击编辑"));
     for (FName Id : E->Choices)
     {
         const auto* O=D->Choice(Id);
@@ -323,7 +350,7 @@ void SAuthoringWorkbench::RenderFlow()
             Add(1,Button(TEXT("↳    ")+TimeLabel(O->FollowHour)+TEXT("    ")+Follow->Title+TEXT("  /  ")+O->FollowUp.ToString(),
                 [this,Key=O->FollowUp]{C.SelectEvent(Key); bRoot=true; bResetScroll=true;}));
     }
-    if (E->Hour>=0)
+    if (!E->IsCallback())
     {
         const int32 Pos=E->Choices.IndexOfByKey(C.OptionId);
         if (Pos>=0 && !bRoot)

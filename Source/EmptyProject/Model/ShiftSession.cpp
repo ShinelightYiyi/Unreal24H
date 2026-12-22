@@ -33,6 +33,7 @@ void UShiftSession::Configure(UShiftSettings* InSettings)
     bSandbox = bResume = bUnsaved = false;
     ConsumedCues.Reset();
     Model = FShiftModel();
+    NextTestSeed.Reset();
     Rules = InSettings;
 #if WITH_EDITOR
     // Changes made to tables in an open editor apply on the next visit to the menu.
@@ -95,6 +96,7 @@ bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftR
     bSandbox = bTest || IsRoomRehearsal();
     ConsumedCues.Reset();
     auto Initial = Model.Start(Memory, InSeed, Options);
+    NextTestSeed.Reset();
     Initial.SaveStatus = Save();
     if (Opening) *Opening = MoveTemp(Initial);
     return true;
@@ -210,7 +212,8 @@ void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
         Model.DebugTrigger(Key);
     }
     if (Field == "Memory") S.Memory = EShiftMemory((int32(S.Memory)+1)%3);
-    if (Field == "Seed") Run.Seed += Amount;
+    // A new seed takes effect on restart only. Never rewrite the active plan in place.
+    if (Field == "Seed") NextTestSeed = int32(FMath::Clamp<int64>(int64(RestartSeed())+Amount,MIN_int32,MAX_int32));
     Model.RefreshPower();
 #endif
 }

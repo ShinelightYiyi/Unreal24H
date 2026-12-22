@@ -30,6 +30,14 @@ bool FAuthoringDraftTest::RunTest(const FString&)
     TestFalse(TEXT("No undo yet"), Draft.CanUndo());
     Draft.Edit([](UShiftSettings& D)
     {
+        auto& First = D.EventRules.Periods[0];
+        First.Min = First.Min == 1 ? 2 : 1;
+    });
+    TestTrue(TEXT("Preview a nested scheduling edit, then discard it"),
+        Draft.Diff().Num()==1 && Draft.Diff()[0].Contains(TEXT("EventRules.Periods[0].Min")) &&
+        Draft.Undo() && !Draft.IsDirty());
+    Draft.Edit([](UShiftSettings& D)
+    {
         D.Options->FindRow<FDeskChoiceRow>("TakeSheet", TEXT("Test"))->FollowHour = 0;
     });
     TestTrue(TEXT("Diff identifies field"), Draft.Diff().Num() == 1 && Draft.Diff()[0].Contains(TEXT("TakeSheet.FollowHour")));
@@ -131,6 +139,12 @@ bool FAuthoringSaveTest::RunTest(const FString&)
     Draft.Edit([&](UShiftSettings& D)
     {
         D.Seed++;
+        auto& Variable = D.StoryVariables.AddDefaulted_GetRef();
+        Variable.Id = "IsolatedCounter";
+        Variable.Label = TEXT("测试计数");
+        auto& Result = D.Options->FindRow<FDeskChoiceRow>("TakeSheet", TEXT("Test"))->Changes.AddDefaulted_GetRef();
+        Result.Key = Variable.Id;
+        Result.Value = TEXT("2");
         FSupplyRow Item = *D.Item(D.RewardItem);
         Item.Initial = Item.InBag = 0;
         D.Items->AddRow("IsolatedItem", Item);
@@ -196,6 +210,8 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         Reopened.Room()->FadeOut==NewFade && Reopened.Room()->Hotspots[0].Prompt==OldPrompt+TEXT("测试") &&
         Reopened.Room()->Cues.FindChecked(Cue).bSkippable!=bInitiallySkippable &&
         Reopened.Validate().IsEmpty() && Reopened.Get()->Item("IsolatedItem") &&
+        Reopened.Get()->StoryVariables.Last().Id == "IsolatedCounter" &&
+        Reopened.Get()->Choice("TakeSheet")->Changes.Last().Key == "IsolatedCounter" &&
         Reopened.Get()->Event("EVT_PRINT_03")->Title.EndsWith(TEXT("测试")));
     TestTrue(TEXT("Undo after apply creates only a room diff"), Draft.Undo() && Draft.IsDirty() &&
         Draft.Get()->Seed==InitialSeed+1 && Draft.Room()->FadeOut==InitialFade);

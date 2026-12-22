@@ -24,22 +24,24 @@ FCaseSlice FAuthoringController::CaseSlice(const AuthoringCase::FGraph& Graph) c
     {
         if (const auto* E=D.Event(Case.Row))
         {
-            if (E->Hour>=0)
+            if (!E->IsCallback())
             {
-                Add({EKind::Grant,E->GrantClue,{},Case.Row,{},E->Hour});
+                const int32 Hour=E->IsRandom() ? INDEX_NONE : E->Hour;
+                Add({EKind::Grant,E->GrantClue,{},Case.Row,{},Hour});
                 for (FName Id : E->Choices)
                 {
                     auto* Opt=D.Choice(Id);
                     if (!Opt) continue;
                     const auto* A=D.Action(Opt->Action);
-                    const int32 Due=A && A->HasValidDuration() && E->Hour<24 ? E->Hour+A->Hours : -1;
+                    const int32 Due=A && A->HasValidDuration() && Hour>=0 && Hour<24 ? Hour+A->Hours : -1;
                     Add({EKind::Choice,Opt->GrantClue,{},Case.Row,Id,Due});
                     if (const auto* Later=D.Event(Opt->FollowUp); Later && !Later->GrantClue.IsNone())
                         Add({EKind::Callback,Later->GrantClue,{},Opt->FollowUp,Id,Opt->FollowHour});
                 }
-                if (E->bHoldBrief && E->Hour>0 && E->Hour<=D.HourlyClues.Num())
-                    Add({EKind::Hourly,D.HourlyClues[E->Hour-1],{},{},{},E->Hour});
-                Add({EKind::Require,E->RequireClue,{},Case.Row,{},E->Hour});
+                if (E->bHoldBrief)
+                    for (int32 H=1;H<=D.HourlyClues.Num() && H<24;++H)
+                        if (E->AllowsHour(H)) Add({EKind::Hourly,D.HourlyClues[H-1],{},{},{},H});
+                Add({EKind::Require,E->RequireClue,{},Case.Row,{},Hour});
             }
             else
             {

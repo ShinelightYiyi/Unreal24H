@@ -17,6 +17,10 @@ void SAuthoringWorkbench::RenderLibrary()
         },C.TableId==Entry.Key));
     }
     Add(0,Button(TEXT("打开正式资产  ↗"),[this]{OpenAsset(C.TableId);}));
+    Add(0,Button(TEXT("种子调度与变量  →"),[this]{
+        if (C.TableId=="Events") OpenSeedEvent(C.RowId);
+        else {SeedTab=ESeedTab::Variable; Show(EWorkbenchPage::Seeds);}
+    }));
     Add(0,Label(TEXT("仅供作者查看，含人物身份和证据归属。正式资产独立于草稿，避免同时编辑。")));
     const auto* D=C.Data();
     const UDataTable* Table=C.Table(*D,C.TableId);
@@ -86,7 +90,7 @@ void SAuthoringWorkbench::RenderSimulation()
     RenderEventList();
     Title(1,TEXT("试跑设置   /   ")+C.EventId.ToString());
     const auto* Event=C.Data()->Event(C.EventId);
-    if (!Event || Event->Hour<0)
+    if (!Event || Event->IsCallback())
     {
         Add(1,Label(TEXT("回访由原选项预约，请选择来源事件后试跑。")));
         if (Event) References(1,"Events",C.EventId);
@@ -104,11 +108,8 @@ void SAuthoringWorkbench::RenderSimulation()
         +SHorizontalBox::Slot()[Button(TEXT("工人"),[this]{C.Memory=EShiftMemory::Worker; C.ResetTrace();},C.Memory==EShiftMemory::Worker)]
         +SHorizontalBox::Slot()[Button(TEXT("终端熟练工"),[this]{C.Memory=EShiftMemory::Operator; C.ResetTrace();},C.Memory==EShiftMemory::Operator)]);
     Add(1,Label(TEXT("随机种子")));
-    Add(1,TextInput(FString::FromInt(C.Seed),[this](FString V){
-        int32 Seed=0;
-        if (LexTryParseString(Seed,*V) && FString::FromInt(Seed)==V) { C.Seed=Seed; C.ResetTrace(); }
-        else C.Message(TEXT("种子需为整数。"),true);
-    }));
+    Add(1,SeedInput());
+    Add(1,Button(TEXT("查看本种子的候选顺序  →"),[this]{OpenSeedEvent(C.EventId);}));
     Add(1,Label(TEXT("目标时理智   /   -1 保留自然值，0 至 100 人工覆盖")));
     Add(1,TextInput(FString::FromInt(C.Sanity),[this](FString V){
         int32 Value=0;

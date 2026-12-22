@@ -116,6 +116,15 @@ bool FResourceVisibilityTest::RunTest(const FString&)
     P->Back();
     P->Session->DebugEdit("Item",1,Mind);
     TestTrue(TEXT("A monitor reveals risk on the same event"),Read().All.Contains(Risk));
+    P->Back();
+    P->Session->DebugEdit("Event",0,"CatDoor");
+    P->OpenStation(P->EventStation());
+    const auto Cat=Read();
+    TestTrue(TEXT("A safe story branch never suggests a failure risk"),Cat.All.Contains(TEXT("门口的猫")) &&
+        !Cat.All.Contains(TEXT("失败率")) && !Cat.All.Contains(TEXT("去整理线索")));
+    const int32 Seed=P->Session->Seed();
+    P->Session->DebugEdit("Seed",1);
+    TestTrue(TEXT("Seed editing only stages a restart"),P->Session->Seed()==Seed && P->Session->RestartSeed()==Seed+1);
     TestTrue(TEXT("No extra commits"),S.Hour==0 && S.CommitNo==0 && P->Session->IsSandbox());
     return true;
 }

@@ -62,9 +62,8 @@ static FString ValueText(const FProperty* Property, const void* Value)
     return Text;
 }
 
-// Report only the changed subfield of a transition, hotspot or cue. Showing an
-// entire reflected map for each slider edit makes the save review unreadable.
-static void DescribeRoomChange(const FProperty* P, const void* A, const void* B, const FString& Path, TArray<FString>& Lines)
+// Report a nested edit once, down to the array index, map key or member name.
+static void DescribeChange(const FProperty* P, const void* A, const void* B, const FString& Path, TArray<FString>& Lines)
 {
     if (!A || !B)
     {
@@ -77,7 +76,7 @@ static void DescribeRoomChange(const FProperty* P, const void* A, const void* B,
     {
         FScriptArrayHelper Old(Array,A), New(Array,B);
         for (int32 I = 0; I < FMath::Max(Old.Num(),New.Num()); ++I)
-            DescribeRoomChange(Array->Inner, Old.IsValidIndex(I) ? Old.GetRawPtr(I) : nullptr,
+            DescribeChange(Array->Inner, Old.IsValidIndex(I) ? Old.GetRawPtr(I) : nullptr,
                 New.IsValidIndex(I) ? New.GetRawPtr(I) : nullptr, Path + FString::Printf(TEXT("[%d]"),I), Lines);
     }
     else if (const auto* Map = CastField<FMapProperty>(P))
@@ -86,21 +85,21 @@ static void DescribeRoomChange(const FProperty* P, const void* A, const void* B,
         for (auto It = Old.CreateIterator(); It; ++It)
         {
             const auto* Key = Old.GetKeyPtr(It);
-            DescribeRoomChange(Map->ValueProp, Old.GetValuePtr(It), New.FindValueFromHash(Key),
+            DescribeChange(Map->ValueProp, Old.GetValuePtr(It), New.FindValueFromHash(Key),
                 Path + TEXT("/") + ValueText(Map->KeyProp,Key), Lines);
         }
         for (auto It = New.CreateIterator(); It; ++It)
         {
             const auto* Key = New.GetKeyPtr(It);
             if (!Old.FindValueFromHash(Key))
-                DescribeRoomChange(Map->ValueProp, nullptr, New.GetValuePtr(It),
+                DescribeChange(Map->ValueProp, nullptr, New.GetValuePtr(It),
                     Path + TEXT("/") + ValueText(Map->KeyProp,Key), Lines);
         }
     }
     else if (const auto* Struct = CastField<FStructProperty>(P))
     {
         for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
-            DescribeRoomChange(*It, It->ContainerPtrToValuePtr<void>(A), It->ContainerPtrToValuePtr<void>(B),
+            DescribeChange(*It, It->ContainerPtrToValuePtr<void>(A), It->ContainerPtrToValuePtr<void>(B),
                 Path + TEXT(".") + It->GetName(), Lines);
     }
     if (Lines.Num()==Start)
@@ -118,8 +117,7 @@ static bool FieldsDiffer(const UStruct* Type, const void* Before, const void* Af
         const FString Field = Path + TEXT(".") + It->GetName();
         const void* A = It->ContainerPtrToValuePtr<void>(Before);
         const void* B = It->ContainerPtrToValuePtr<void>(After);
-        if (Type == URoomProfile::StaticClass()) DescribeRoomChange(*It,A,B,Field,*Lines);
-        else Lines->Add(Field + TEXT("  ") + ValueText(*It,A) + TEXT(" → ") + ValueText(*It,B));
+        DescribeChange(*It,A,B,Field,*Lines);
         bChanged = true;
     }
     return bChanged;

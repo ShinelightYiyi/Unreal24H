@@ -169,8 +169,30 @@ public:
         }
         case 44: P->OpenStation(K::Clock); break;
         case 45: Submit("Wait"); break;
-        default:
+        case 46:
             Test.TestTrue(TEXT("completed room shift"), S.bEnded && !S.bDead && S.Hour==6 && P->Screen==K::Summary);
+            P->ReturnHome();
+            P->ChooseDuration(true);
+            P->BeginShift(EShiftMemory::Worker);
+            P->AnswerQuiz(INDEX_NONE);
+            Test.TestTrue(TEXT("isolated full-day seed preview"),S.bFullDay && S.Hour==0 && P->Session->Seed()==240011);
+            break;
+        case 47: Submit("OpenBag"); break;
+        case 48: case 49: case 50: Submit("Wait"); break;
+        case 51: Submit("Leave","Leave"); break;
+        case 52: case 53: case 54: Submit("Wait"); break;
+        case 55:
+            if (!Test.TestTrue(TEXT("Seeded encounter routes to the door at six"),
+                S.Hour==6 && S.ActiveEvent=="CatDoor" && P->EventStation()==K::Door)) return true;
+            P->OpenStation(K::Door);
+            break;
+        case 56:
+            Test.TestTrue(TEXT("Cat door camera and panel"),P->ActiveZone=="Door" && P->Screen==K::Door);
+            Shot(TEXT("RoomCat.png"));
+            break;
+        default:
+            Submit("CatWelcome","CatWelcome");
+            Test.TestTrue(TEXT("Reply is immediate and resolves only this event"),S.Hour==6 && S.ActiveEvent.IsNone());
             P->ReturnHome();
             return true;
         }

@@ -30,6 +30,13 @@ bool FShiftModel::ApplyEventCost(const FShiftVitals& Cost, FString& Receipt, FSh
     return false;
 }
 
+void FShiftModel::ApplyStory(const TArray<FStoryChange>& Changes,const TArray<FName>& Exclusions)
+{
+    FStoryVariables::Apply(*Data,Run.StoryValues,Changes);
+    for (FName Id : Exclusions)
+        if (!Run.Seen.Contains(Id)) Run.Excluded.AddUnique(Id);
+}
+
 void FShiftModel::Schedule(FShiftDelivery D)
 {
     D.DeliveryId = Run.NextDeliveryId++;
@@ -79,6 +86,12 @@ FString FShiftModel::Resolve(FShiftResult& Out)
                 Out.Add(EShiftFact::SuppliesDelivered,S.Hour,D.Reward,D.Subject);
             }
         }
+        if (!D.ChoiceEvent.IsNone())
+        {
+            Run.EventChoices.Add(D.ChoiceEvent,D.Subject);
+            if (D.bFailed) Run.FailedEvents.AddUnique(D.ChoiceEvent);
+        }
+        ApplyStory(D.Changes,D.ExcludeEvents);
         Give(D.Clue, Out);
         GrantSupply(D.GrantItem,D.Text,Out);
         Note(D.Text, Out);
@@ -106,6 +119,7 @@ void FShiftModel::Trigger(FName Id, FShiftResult& Out)
     Out.Add(EShiftFact::EventTriggered, View().Hour, Id);
     FString Receipt=E->Title + TEXT("  /  ") + E->Message;
     if (!ApplyEventCost(E->TriggerCost,Receipt,Out)) return;
+    ApplyStory(E->Changes,E->Plan.ExcludeEvents);
     GrantSupply(E->GrantItem,Receipt,Out);
     Give(E->GrantClue, Out);
     if (E->Choices.Num()) Run.State.ActiveEvent = Id;
@@ -115,25 +129,7 @@ void FShiftModel::Trigger(FName Id, FShiftResult& Out)
 void FShiftModel::Arrive(FShiftResult& Out)
 {
     const auto& S = View();
-    TArray<FName> Keys = Data->Events->GetRowNames();
-    Keys.Sort([&](FName A, FName B)
-    {
-        const auto& Left = *Data->Event(A);
-        const auto& Right = *Data->Event(B);
-        if (Left.Priority != Right.Priority) return Left.Priority > Right.Priority;
-        // At equal priority a guaranteed event is the fallback for probabilistic ones.
-        if ((Left.Chance == 100) != (Right.Chance == 100)) return Left.Chance != 100;
-        return A.LexicalLess(B);
-    });
-    FRandomStream Dice(HashCombineFast(uint32(Run.Seed), uint32(S.Hour)));
-    FName Hit;
-    for (FName Id : Keys)
-    {
-        const auto& E = *Data->Event(Id);
-        if (E.Hour == S.Hour && !Run.Seen.Contains(Id)
-            && (E.RequireClue.IsNone() || S.Evidence.Contains(E.RequireClue))
-            && Dice.RandRange(1,100) <= E.Chance) { Hit = Id; break; }
-    }
+    const FName Hit = Run.EventPlan.Select(*Data,Run);
     const auto* E = Data->Event(Hit);
     if (Data->HourlyClues.IsValidIndex(S.Hour-1))
     {

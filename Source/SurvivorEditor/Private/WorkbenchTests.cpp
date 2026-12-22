@@ -168,6 +168,42 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     TestFalse(TEXT("Cue policy changed"),C.Draft.Room()->Cues.FindRef("PrinterInspection").bOncePerRun);
     Click(TEXT("撤销"));
     TestFalse(TEXT("Room edits reverted"),C.Draft.IsDirty());
+    C.SelectEvent("EVT_PRINT_03","TakeSheet");
+    Click(TEXT("种子调度"));
+    const int32 Preview=C.Seed;
+    TestTrue(TEXT("Seed preview is editable"),FindInput(Workbench,"PreviewSeed").IsValid());
+    Click(TEXT("换一个种子"));
+    TestTrue(TEXT("Exploring a new seed leaves the draft intact"),!C.Draft.IsDirty());
+    Click(TEXT("固定使用预览种子"));
+    TestTrue(TEXT("Pinning a seed leaves electricity independent"),C.Data()->EventRules.FixedSeed==C.Seed &&
+        !C.Data()->EventRules.bRandomSeed && C.Data()->Seed==Source->Seed);
+    Click(TEXT("撤销"));
+    Click(TEXT("恢复默认"));
+    TestEqual(TEXT("Seed preview reset"),C.Seed,Preview);
+    Click(TEXT("第 1 段"));
+    TestTrue(TEXT("Set a period from the event inspector"),C.Data()->Event("EVT_PRINT_03")->Plan.Periods.Contains(1));
+    Click(TEXT("撤销"));
+    Click(TEXT("选项"));
+    Click(TEXT("+  修改变量   /   Changes"));
+    TestEqual(TEXT("Extend a choice effect"),C.Data()->Choice("TakeSheet")->Changes.Num(),Source->Choice("TakeSheet")->Changes.Num()+1);
+    Click(TEXT("撤销"));
+    Click(TEXT("任务线"));
+    Click(TEXT("+  任务线列表   /   Threads"));
+    TestEqual(TEXT("Edit a thread"),C.Data()->EventRules.Threads.Num(),Source->EventRules.Threads.Num()+1);
+    Click(TEXT("撤销"));
+    Click(TEXT("变量"));
+    Click(TEXT("+  自定义变量   /   StoryVariables"));
+    TestEqual(TEXT("Edit a story variable"),C.Data()->StoryVariables.Num(),Source->StoryVariables.Num()+1);
+    Click(TEXT("撤销"));
+    TestFalse(TEXT("No seed edits left"),C.Draft.IsDirty());
+    C.SelectEvent("CatDoor","CatDismiss");
+    C.Memory=EShiftMemory::Operator;
+    Click(TEXT("隔离试跑"));
+    Click(TEXT("查看本种子的候选顺序  →"));
+    TestTrue(TEXT("Inspecting a plan preserves the selected route"),C.OptionId=="CatDismiss" &&
+        C.Memory==EShiftMemory::Operator && C.Page==EWorkbenchPage::Seeds);
+    C.SelectEvent("EVT_PRINT_03","TakeSheet");
+    Click(TEXT("事件"));
     Click(TEXT("事件流程"));
     TestEqual(TEXT("Source unchanged"),AuthoringSnapshot::Export(*Source,URoomProfile::LoadDefault()),Initial);
     if (FParse::Param(FCommandLine::Get(),TEXT("AuthoringExportDefaults")))
@@ -256,6 +292,11 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
                 Editor.History(false);
                 TestFalse(TEXT("Undo water cost"),Editor.Draft.IsDirty());
             }
+            Workbench->OpenSeedEvent(Workbench->C.Data()->Event("CatDoor") ? FName("CatDoor") : FName("EVT_PRINT_03"));
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render complete authored seed plan"),SaveShot(Workbench,Dir/TEXT("SeedPlan.png")));
             Window->RequestDestroyWindow();
         },.6f));
     }
