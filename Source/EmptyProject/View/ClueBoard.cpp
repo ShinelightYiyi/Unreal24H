@@ -7,6 +7,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
@@ -174,17 +175,20 @@ FWidget Dossier(TSharedRef<FBoardSelection> Board, FName Id, const FPersonRow& P
 {
     const auto* PC = Board->Owner.Get();
     const auto& S = PC->Session->Read();
-    auto Tags = SNew(SHorizontalBox);
+    auto Tags = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6,4));
     for (const FString& Tag : Person.Tags)
-        Tags->AddSlot().AutoWidth().Padding(0,0,8,0)[Block(Label(Tag,13,Cream,true), Green, FMargin(12,4))];
+        Tags->AddSlot()[Block(Label(Tag,13,Cream,true), Green, FMargin(10,4))];
     if (Person.Tags.IsEmpty()) Tags->AddSlot()[Label(TEXT("身份特征待查"),13,Rust)];
 
-    auto Pins = SNew(SScrollBox).AllowOverscroll(EAllowOverscroll::No);
+    auto Details = SNew(SScrollBox).AllowOverscroll(EAllowOverscroll::No);
+    Details->AddSlot().Padding(0,7)[Tags];
+    Details->AddSlot()[Label(Person.Profile,14,Ink)];
+    auto Pins = SNew(SVerticalBox);
     int32 Count = 0;
     for (const FDeskPin& Pin : S.Pins)
     {
         if (Pin.Person != Id) continue;
-        const auto* Row = PC->Session->Settings()->Clue(Pin.Clue);
+        const auto* Row = PC->Session->Clue(Pin.Clue);
         if (!Row) continue;
         ++Count;
         const auto Request = PC->Session->MakeRequest("Pin", Id, Pin.Clue);
@@ -195,9 +199,11 @@ FWidget Dossier(TSharedRef<FBoardSelection> Board, FName Id, const FPersonRow& P
         {
             return Board->Choice.Evidence.IsNone() ? EVisibility::Visible : EVisibility::HitTestInvisible;
         }));
-        Pins->AddSlot().Padding(0,0,0,4)[Remove];
+        Pins->AddSlot().AutoHeight().Padding(0,0,0,4)[Remove];
     }
-    if (!Count) Pins->AddSlot().Padding(0,8)[Label(TEXT("将相关线索拖到这张人物卡"),14,Green)];
+    if (!Count) Pins->AddSlot().AutoHeight().Padding(0,8)[Label(TEXT("将相关线索拖到这张人物卡"),14,Green)];
+    Details->AddSlot().Padding(0,9,0,5)[Label(FString::Printf(TEXT("已挂线索    %02d"),Count),12,Rust,true)];
+    Details->AddSlot()[Pins];
     const FString Stamp = S.Reports.Contains(Id) ? TEXT("已举报") : PC->SelectedPerson == Id ? TEXT("已选中") : TEXT("");
     return SNew(SBoardCard,Board,Id,false,Person.Label)
     [
@@ -210,23 +216,19 @@ FWidget Dossier(TSharedRef<FBoardSelection> Board, FName Id, const FPersonRow& P
                 + SHorizontalBox::Slot().FillWidth(1)[Label(Person.Label,22,Ink,true)]
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Stamp,13,Rust,true)]
             ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,7)[Tags]
-            + SVerticalBox::Slot().AutoHeight()[Label(Person.Profile,14,Ink)]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,9,0,5)
-            [Label(FString::Printf(TEXT("已挂线索    %02d"),Count),12,Rust,true)]
-            + SVerticalBox::Slot().FillHeight(1)[Pins],
+            + SVerticalBox::Slot().FillHeight(1)[Details],
             Paper,FMargin(16,12))
     ];
 }
 
-FWidget Evidence(TSharedRef<FBoardSelection> Board, FName Id, const FCaseClueRow& Row, bool bMatched)
+FWidget Evidence(TSharedRef<FBoardSelection> Board, FName Id, const FCaseClueRow& Row, const FString& Source, bool bMatched)
 {
     const FString State = !Row.bCanPin ? TEXT("只读") : bMatched ? TEXT("已匹配过") : TEXT("待比对");
     auto Slip = Block(SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("来源   /   ") + Row.SourceId.ToString(),12,Green,true)]
+            + SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("来源   /   ") + Source,12,Green,true)]
             + SHorizontalBox::Slot().AutoWidth()[Label(State,12,Rust,true)]
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0,6)[Label(Row.Label,17,Ink,true)]
@@ -237,6 +239,24 @@ FWidget Evidence(TSharedRef<FBoardSelection> Board, FName Id, const FCaseClueRow
 }
 }
 
+TSharedRef<SWidget> BuildCaseTabs(AOfficeController* PC)
+{
+    using namespace ClueBoardUI;
+    const auto& S = PC->Session->Read();
+    if (S.CaseScenes.IsEmpty()) return SNullWidget::NullWidget;
+    auto Tabs = SNew(SScrollBox).Orientation(Orient_Horizontal).AllowOverscroll(EAllowOverscroll::No);
+    auto Add = [&](FName Id, const FString& Caption)
+    {
+        const bool bSelected = PC->SelectedCase==Id;
+        auto Tab = Button(Caption,[PC,Id]{ PC->SelectCase(Id); },bSelected);
+        Tabs->AddSlot().Padding(0,0,6,0).VAlign(VAlign_Center)[Tab];
+        if (bSelected) Tabs->ScrollDescendantIntoView(Tab,false);
+    };
+    Add(NAME_None,TEXT("西门记录"));
+    for (FName Id : S.CaseScenes) Add(Id,S.CaseLabels.FindRef(Id));
+    return SNew(SBox).HeightOverride(50)[Tabs];
+}
+
 TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
 {
     using namespace ClueBoardUI;
@@ -244,22 +264,48 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     const auto* Data = PC->Session->Settings();
     auto Board = MakeShared<FBoardSelection>();
     Board->Owner = PC;
+    const auto Roster = PC->CasePeople();
     auto People = SNew(SHorizontalBox);
-    for (int32 I = 0; I < S.People.Num(); ++I)
+    auto Rail = SNew(SScrollBox).Orientation(Orient_Horizontal).AllowOverscroll(EAllowOverscroll::No);
+    const bool bScrollable = Roster.Num()>4;
+    for (int32 I = 0; I < Roster.Num(); ++I)
     {
-        const FName Id = S.People[I];
-        if (const auto* Person = Data->Person(Id))
-            People->AddSlot().FillWidth(1).Padding(6,0)[Dossier(Board,Id,*Person,I+1)];
+        const FName Id = Roster[I];
+        const auto* Person = PC->Session->Person(Id);
+        if (!Person) continue;
+        auto Card = Dossier(Board,Id,*Person,I+1);
+        if (!bScrollable) People->AddSlot().FillWidth(1).Padding(6,0)[Card];
+        else
+        {
+            Rail->AddSlot().Padding(6,0)[SNew(SBox).WidthOverride(336)[Card]];
+            if (PC->SelectedPerson==Id) Rail->ScrollDescendantIntoView(Card,false);
+        }
     }
+    if (bScrollable) People->AddSlot()[Rail];
+    if (Roster.IsEmpty())
+        People->AddSlot().VAlign(VAlign_Center).HAlign(HAlign_Center)[Label(TEXT("暂未收到此案的人物档案。"),18,Paper)];
+    auto Brief = SNew(SVerticalBox);
+    if (const auto* Message = S.CaseBriefs.Find(PC->SelectedCase); Message && !Message->IsEmpty())
+        Brief->AddSlot().AutoHeight().Padding(20,0,20,10)
+            [Block(SNew(STextBlock).Text(FText::FromString(*Message)).ToolTipText(FText::FromString(*Message))
+                .Font(FCoreStyle::GetDefaultFontStyle("Regular",15)).ColorAndOpacity(Mint)
+                .OverflowPolicy(ETextOverflowPolicy::Ellipsis),Ink,FMargin(15,8))];
 
     auto Shelf = SNew(SScrollBox).AllowOverscroll(EAllowOverscroll::No);
     auto Grid = SNew(SUniformGridPanel).MinDesiredSlotHeight(180).SlotPadding(FMargin(6,0,6,10));
-    int32 Count = 0;
+    TArray<FName> Sources;
+    int32 Count = 0, Total = 0;
     for (FName Id : S.Evidence)
     {
-        const auto* Row = Data->Clue(Id);
-        if (!Row || S.Pins.ContainsByPredicate([Id](const FDeskPin& Pin) { return Pin.Clue == Id; })) continue;
-        Grid->AddSlot(Count % 4, Count / 4)[Evidence(Board,Id,*Row,S.MatchedClues.Contains(Id))];
+        if (S.CaseById.FindRef(Id)!=PC->SelectedCase) continue;
+        ++Total;
+        const auto* Row = PC->Session->Clue(Id);
+        if (!Row) continue;
+        // Number generated sources in receipt order, including pinned slips. Never print internal keys.
+        const auto Source = PC->SelectedCase.IsNone() ? Row->SourceId.ToString() :
+            FString::Printf(TEXT("%02d"),Sources.AddUnique(Row->SourceId)+1);
+        if (S.Pins.ContainsByPredicate([Id](const FDeskPin& Pin) { return Pin.Clue == Id; })) continue;
+        Grid->AddSlot(Count % 4, Count / 4)[Evidence(Board,Id,*Row,Source,S.MatchedClues.Contains(Id))];
         ++Count;
     }
     if (Count)
@@ -270,12 +316,16 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     else
     {
         const TCHAR* FirstClue = PC->IsRoom() ? TEXT("还没有收到线索。先去门口拆开纸袋。") : TEXT("还没有收到线索。先去 6 补给架拆开纸袋。");
-        Shelf->AddSlot().Padding(8,30)[Label(S.Evidence.IsEmpty() ? FirstClue
+        if (S.bBagOpen) FirstClue = TEXT("尚未收到此案的材料。可去终端核验或搜查。");
+        Shelf->AddSlot().Padding(8,30)[Label(!Total ? FirstClue
             : TEXT("线索都已挂上。点击人物卡上的「撤下」可重新整理。"),16,Paper)];
     }
 
     auto Footer = SNew(SHorizontalBox);
-    Footer->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,16,0)[Label(PC->Feedback,15,Cream)];
+    Footer->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,16,0)
+        [SNew(STextBlock).Text(FText::FromString(PC->Feedback)).ToolTipText(FText::FromString(PC->Feedback))
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",15)).ColorAndOpacity(Cream)
+            .OverflowPolicy(ETextOverflowPolicy::Ellipsis)];
     if (!S.ActiveEvent.IsNone())
         Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("处理待办"),[PC]{PC->OpenStation(PC->EventStation());})];
     if (!S.bBagOpen)
@@ -296,6 +346,8 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                 [
                     SNew(SHorizontalBox)
                     + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,28,0)[Label(TEXT("线索板"),24,Amber,true)]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [SNew(SBox).WidthOverride(S.CaseScenes.IsEmpty() ? 0.f : 490.f)[BuildCaseTabs(PC)]]
                     + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
                     [
                         SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).ColorAndOpacity(Cream)
@@ -304,7 +356,9 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                     + SHorizontalBox::Slot().AutoWidth()[Button(PC->IsRoom() ? TEXT("返回工作桌") : TEXT("返回房间"),[PC]{PC->Back();})]
                 ]
             ]
-            + SVerticalBox::Slot().AutoHeight().Padding(14,0)[SNew(SBox).HeightOverride(278)[People]]
+            + SVerticalBox::Slot().AutoHeight()[Brief]
+            + SVerticalBox::Slot().AutoHeight().Padding(14,0)
+                [SNew(SBox).HeightOverride(PC->SelectedCase.IsNone() ? 278 : 244)[People]]
             + SVerticalBox::Slot().AutoHeight().Padding(20,0)
             [
                 SNew(SBox).HeightOverride(60).VAlign(VAlign_Center)

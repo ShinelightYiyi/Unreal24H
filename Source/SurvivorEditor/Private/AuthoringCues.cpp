@@ -15,6 +15,7 @@ const TPair<ECueHook,FName> CueHooks[]={
     {ECueHook::ClueMatched,TEXT("线索关联成功")},{ECueHook::DeliveryArrived,TEXT("收到回执")},
     {ECueHook::SuppliesDelivered,TEXT("物资送达")},{ECueHook::SuppliesCollected,TEXT("领取物资")},
     {ECueHook::PowerLost,TEXT("停电")},{ECueHook::PowerRestored,TEXT("恢复供电")},
+    {ECueHook::CaseRevealed,TEXT("案件场景公开")},{ECueHook::PersonRevealed,TEXT("案件人物公开")},
     {ECueHook::ResourceBandEntered,TEXT("资源进入区间")},
     {ECueHook::ShiftEnded,TEXT("本轮结束")}
 };
@@ -50,6 +51,14 @@ TArray<FName> CueTargets(ECueHook Hook,const URoomProfile& Profile,const UShiftS
     case ECueHook::ClueReceived: case ECueHook::ClueMatched: Append(Data.Clues); break;
     case ECueHook::SuppliesDelivered: case ECueHook::SuppliesCollected: Append(Data.Items); break;
     case ECueHook::PowerRestored: Ids={"Line1","Line2","Line3"}; break;
+    case ECueHook::CaseRevealed:
+        for (const auto& Scene:Data.CaseRules.Scenes) Ids.AddUnique(Scene.Id);
+        break;
+    case ECueHook::PersonRevealed:
+        for (const auto& Scene:Data.CaseRules.Scenes)
+            for (int32 Slot=1;Slot<=FMath::Min(Scene.People,12);++Slot)
+                Ids.AddUnique(FCasePlan::PersonId(Scene.Id,Slot));
+        break;
     case ECueHook::ResourceBandEntered: Ids={"SanityLow","SanityCritical","SanityNormal","TrustLow","TrustNormal"}; break;
     case ECueHook::ShiftEnded: Ids={"Death","EndHour"}; break;
     case ECueHook::PowerLost: break;

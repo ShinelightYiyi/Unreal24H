@@ -30,11 +30,10 @@ void SAuthoringWorkbench::OpenSeedEvent(FName Id,FName Option)
     if (C.Page!=EWorkbenchPage::Seeds) Show(EWorkbenchPage::Seeds);
 }
 
-void SAuthoringWorkbench::RenderSeeds()
+void SAuthoringWorkbench::SeedControls()
 {
-    const auto* D=C.Data();
-    const auto& Rules=D->EventRules;
-    Title(0,TEXT("预览种子    /    仅本次试跑"));
+    const auto& Rules=C.Data()->EventRules;
+    Title(0,TEXT("预览种子    /    事件与案件共用"));
     Add(0,SeedInput());
     Add(0,SNew(SHorizontalBox)
         +SHorizontalBox::Slot()[Button(TEXT("换一个种子"),[this]{C.Seed=int32(FGuid::NewGuid().A & MAX_int32); SeedHour=INDEX_NONE; C.ResetTrace();})]
@@ -45,6 +44,13 @@ void SAuthoringWorkbench::RenderSeeds()
     Add(0,Button(TEXT("固定使用预览种子"),[this]{
         C.Edit([this](auto& Data){Data.EventRules.FixedSeed=C.Seed; Data.EventRules.bRandomSeed=false;});
     },!Rules.bRandomSeed && Rules.FixedSeed==C.Seed));
+}
+
+void SAuthoringWorkbench::RenderSeeds()
+{
+    SeedControls();
+    const auto* D=C.Data();
+    const auto& Rules=D->EventRules;
     Title(0,TEXT("随机名额    /    每段 1–5"));
     Add(0,Label(TEXT("时间段                  最少           最多"),9));
     for (int32 I=0;I<4 && Rules.Periods.IsValidIndex(I);++I)

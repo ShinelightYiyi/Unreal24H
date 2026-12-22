@@ -8,7 +8,14 @@ namespace
 {
     FString Caption(const FProperty* Property)
     {
+        if (Property->GetOwnerStruct()==FCaseGate::StaticStruct() && Property->GetFName()=="Hour")
+            return TEXT("最早公开整点  0–23    /    Hour");
         static const TMap<FName,FString> Names = {
+            {"People",TEXT("场景人数")},{"Spies",TEXT("间谍人数")},{"TraitCount",TEXT("每人要素数")},
+            {"LeadInterval",TEXT("密报间隔 · 小时，0 同时发")},{"RandomCount",TEXT("随机抽取特征数")},{"Gate",TEXT("公开条件")},{"Slot",TEXT("人物序号 · 从 1 起")},
+            {"Appearances",TEXT("另设人物公开条件")},{"RequireSolved",TEXT("需先查获该场景全部间谍")},
+            {"Group",TEXT("互斥类别 ID")},{"Limit",TEXT("每场景人数上限 · 0 不限")},
+            {"Requires",TEXT("同时需要的要素")},{"Excludes",TEXT("不能共存的要素")},
             {"Label",TEXT("显示名称")},{"Title",TEXT("标题")},{"Message",TEXT("事件正文")},
             {"Hour",TEXT("触发时刻 · 回访填 -1")},{"Priority",TEXT("优先级")},{"Chance",TEXT("概率 %")},
             {"RequireClue",TEXT("需要线索")},{"GrantClue",TEXT("发放线索")},{"bHoldBrief",TEXT("延后例行材料")},
@@ -89,7 +96,12 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         if (!P->HasAnyPropertyFlags(CPF_Edit) || P->IsA<FObjectPropertyBase>()) continue;
         const auto Key=P->GetFName();
         const bool bSeeds=C.Page==EWorkbenchPage::Seeds;
-        if (Type==UShiftSettings::StaticClass() && (Key=="EventRules" || (Key=="StoryVariables")!=bSeeds)) continue;
+        if (Type==UShiftSettings::StaticClass() && (Key=="CaseRules" || Key=="EventRules" || (Key=="StoryVariables")!=bSeeds)) continue;
+        if (Type==FCaseSceneRule::StaticStruct())
+        {
+            if (Key=="Allowed" || Key=="Fixed" || Key=="Pool") continue;
+            if ((Group=="Reveal")!=(Key=="Gate" || Key=="Appearances")) continue;
+        }
         if (Type==FEventScheduleRules::StaticStruct() && Key!="Threads") continue;
         if (Type==FDeskEventRow::StaticStruct() || Type==FDeskChoiceRow::StaticStruct())
         {
@@ -188,7 +200,15 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         auto NameList = [this,Key,Type,Resolve](FName Id,FLookup Path)->FWidget{
             FName Target=AuthoringSnapshot::TargetTable(Key);
             TArray<FName> Keys;
-            if (Key=="Thread")
+            if (Key=="Requires" || Key=="Excludes")
+            {
+                for (const auto& Trait:C.Data()->CaseRules.Traits) if (!Trait.Id.IsNone()) Keys.AddUnique(Trait.Id);
+            }
+            else if (Key=="RequireSolved")
+            {
+                for (const auto& Scene:C.Data()->CaseRules.Scenes) if (!Scene.Id.IsNone()) Keys.AddUnique(Scene.Id);
+            }
+            else if (Key=="Thread")
             {
                 for (const auto& Thread:C.Data()->EventRules.Threads) if (!Thread.Id.IsNone()) Keys.AddUnique(Thread.Id);
             }
@@ -216,7 +236,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                     C.Edit([&](UShiftSettings& Data){if(auto* V=Path(Data)) *static_cast<FName*>(V)=FName(*Value);});
                 });
             Keys.RemoveAll([this,Target,Key](FName Name){
-                if (Key=="RequireEvent") return Name==C.EventId;
+                if (Key=="RequireEvent") return C.Page!=EWorkbenchPage::CaseSeeds && Name==C.EventId;
                 if (Key=="ExcludeEvents") return Name==C.EventId || C.Data()->Event(Name)->IsCallback();
                 if (Key=="RequireChoice" || Key=="Key" || Key=="Thread") return false;
                 if (Target=="Actions") return C.Data()->Action(Name)->Verb!=EDeskVerb::Option;
@@ -319,7 +339,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                             Name=="Operator" ? EShiftMemory::Operator : EShiftMemory::None;
                     });
                 }));
-            else if (C.Page==EWorkbenchPage::Seeds)
+            else if (C.Page==EWorkbenchPage::Seeds || C.Page==EWorkbenchPage::CaseSeeds)
             {
                 const UEnum* Choices=Enum->GetEnum();
                 TArray<FName> Options;

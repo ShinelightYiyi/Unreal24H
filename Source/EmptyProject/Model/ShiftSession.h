@@ -20,6 +20,18 @@ public:
     bool LeaveToMenu(UShiftSettings* InSettings);
     bool HasRun() const { return Read().RunId.IsValid(); }
     const FOfficeSnapshot& Read() const { return Model.View(); }
+    const FPersonRow* Person(FName Id) const
+    {
+        if (!Rules || !Read().People.Contains(Id)) return nullptr;
+        if (const auto* Card=Read().CasePeople.Find(Id)) return Card;
+        return Rules->Person(Id);
+    }
+    const FCaseClueRow* Clue(FName Id) const
+    {
+        if (!Rules || !Read().Evidence.Contains(Id)) return nullptr;
+        if (const auto* Card=Read().CaseEvidence.Find(Id)) return Card;
+        return Rules->Clue(Id);
+    }
     const FShiftArchive& History() const { return Model.Archive; }
     const UShiftSettings* Settings() const { return Rules; }
     const FString& Issue() const { return Problem; }

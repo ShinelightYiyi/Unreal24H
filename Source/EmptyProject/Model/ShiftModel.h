@@ -62,6 +62,13 @@ struct EMPTYPROJECT_API FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> Stock;
     // Only uncollected parcels. An existing save with an empty map never replays a receipt.
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> DoorStock;
+    // Only disclosed cases. Derived cards omit the spy flag and every evidence answer.
+    UPROPERTY(BlueprintReadOnly) TArray<FName> CaseScenes;
+    UPROPERTY(Transient, BlueprintReadOnly) TMap<FName,FString> CaseLabels;
+    UPROPERTY(Transient, BlueprintReadOnly) TMap<FName,FString> CaseBriefs;
+    UPROPERTY(Transient, BlueprintReadOnly) TMap<FName,FName> CaseById;
+    UPROPERTY(Transient, BlueprintReadOnly) TMap<FName,FPersonRow> CasePeople;
+    UPROPERTY(Transient, BlueprintReadOnly) TMap<FName,FCaseClueRow> CaseEvidence;
     UPROPERTY(BlueprintReadOnly) TArray<FName> People;
     UPROPERTY(BlueprintReadOnly) TArray<FName> Evidence;
     UPROPERTY(BlueprintReadOnly) TArray<FDeskPin> Pins;
@@ -115,6 +122,8 @@ struct FShiftRun
     UPROPERTY() int32 RulesVersion = 0;
     UPROPERTY() int32 Seed = 0;
     UPROPERTY() int32 GridSeed = 0;
+    UPROPERTY() FCasePlan CasePlan;
+    UPROPERTY() TMap<FName,int32> CaseHours;
     UPROPERTY() FEventPlan EventPlan;
     UPROPERTY() TMap<FName,FString> StoryValues;
     UPROPERTY() TMap<FName,FName> EventChoices;
@@ -148,6 +157,20 @@ public:
     UPROPERTY() FShiftArchive Archive;
 };
 
+// Derived lookup tables, rebuilt from the saved truth. Never inserted into the authored tables.
+struct FCaseFiles
+{
+    TMap<FName,FPersonRow> People;
+    TMap<FName,FCaseClueRow> Clues;
+    TMap<FName,FName> Locations;
+    TMap<FName,TArray<FName>> Leads;
+    TMap<FName,FString> Traits;
+    void Build(const FCasePlan& Plan,const FCaseRules& Rules);
+    const FCaseClueRow* Clue(const UShiftSettings& Data,FName Id) const;
+    const FPersonRow* Person(const UShiftSettings& Data,FName Id) const;
+    bool ValidDisclosure(const UShiftSettings& Data,const FShiftRun& Candidate) const;
+};
+
 // World-independent gameplay. Only the owner holds GC references to settings.
 class EMPTYPROJECT_API FShiftModel
 {
@@ -161,12 +184,16 @@ public:
     FShiftResult Execute(const FDeskRequest& Request);
     void RefreshPower();
     void RefreshVisibility();
+    void RestoreCases();
+    void RevealCases(FShiftResult& Out);
     bool Compatible(const FShiftRun& Candidate) const;
     bool Compatible(const FShiftArchive& Candidate) const;
 #if !UE_BUILD_SHIPPING
     void DebugTrigger(FName Id);
 #endif
 private:
+    FCaseFiles Cases;
+    void ProjectCases();
     void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
     void Step(const FDeskOffer& Offer, FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);

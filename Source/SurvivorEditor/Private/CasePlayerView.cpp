@@ -36,6 +36,7 @@ void SAuthoringWorkbench::RenderPlayerCase()
         const auto& Prev=Frames[Index-1];
         return !(bEvent ? Prev.Events : Prev.Evidence).Contains(Id);
     };
+    for (const FString& Brief:Frame.Cases) Add(1,Label(Brief,10,true));
     Title(1,TEXT("已发生的事件"));
     if (Frame.Events.IsEmpty()) Add(1,Label(TEXT("尚无事件记录。")));
     for (FName Id : Frame.Events)
@@ -50,7 +51,7 @@ void SAuthoringWorkbench::RenderPlayerCase()
     for (int32 I=Frame.Evidence.Num()-1;I>=0;--I)
     {
         const auto Id=Frame.Evidence[I];
-        if (const auto* Paper=D.Clue(Id))
+        if (const auto* Paper=Frame.CaseEvidence.Contains(Id) ? Frame.CaseEvidence.Find(Id) : D.Clue(Id))
         {
             Add(1,Label((IsNew(Id,false)?TEXT("本小时   ·   "):TEXT(""))+Paper->Label,11,true));
             Add(1,Label(Paper->Body));
@@ -59,7 +60,7 @@ void SAuthoringWorkbench::RenderPlayerCase()
     Title(2,FString::Printf(TEXT("已知嫌疑人   /   %d"),Frame.People.Num()));
     for (FName Id : Frame.People)
     {
-        if (const auto* Person=D.Person(Id))
+        if (const auto* Person=Frame.CasePeople.Contains(Id) ? Frame.CasePeople.Find(Id) : D.Person(Id))
         {
             Title(2,Person->Label);
             Add(2,Label(FString::Join(Person->Tags,TEXT("    /    ")),10,true));

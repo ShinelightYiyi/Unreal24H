@@ -40,6 +40,13 @@ bool FAuthoringCasePlaybackTest::RunTest(const FString&)
         TestEqual(TEXT("Only the last frame closes"), Frame.bEnded, Hour == 6);
         TestTrue(TEXT("Opening bag and initial cards"), Frame.People.Contains("Elena") &&
             Frame.People.Contains("Aaron") && Frame.Evidence.Contains("Ticket"));
+        TestTrue(TEXT("Only disclosed plant slots; no station at short shift closing"),
+            Frame.Cases.Num()==1 && Frame.CasePeople.Num()==(Hour<2?3:4) &&
+            Frame.CasePeople.Contains(FCasePlan::PersonId("Plant",3)) && !Frame.CasePeople.Contains(FCasePlan::PersonId("Station",1)));
+        for (const auto& Pair:Frame.CasePeople)
+            TestTrue(TEXT("Replay omits truth and future originals"),!Pair.Value.bTarget && Pair.Value.VerifyClue.IsNone());
+        for (const auto& Pair:Frame.CaseEvidence)
+            TestTrue(TEXT("Opaque replay evidence"),Pair.Value.MatchPersonIds.IsEmpty() && Pair.Value.Supports.IsEmpty());
         TestEqual(TEXT("No hidden person before the roster"), Frame.People.Contains("Rosa"), Hour >= 4);
         TestEqual(TEXT("Printer only visible from arrival"), Frame.Events.Contains("EVT_PRINT_03"), Hour >= 3);
         TestEqual(TEXT("Jam visible when printer triggers"), Frame.Evidence.Contains("Jam"), Hour >= 3);

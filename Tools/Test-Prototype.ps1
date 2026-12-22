@@ -47,11 +47,12 @@ if ($Scene -ne 'Room') {
         'Survivor.Play.CueIntegration', 'Survivor.Model.PowerGrid', 'Survivor.Model.BoardAndRisk',
         'Survivor.Model.SurvivalDay', 'Survivor.Model.RoomInteractions', 'Survivor.Presentation.BuiltIn',
         'Survivor.Model.ResourceEconomy', 'Survivor.Model.PassiveMonitors', 'Survivor.Model.ResourceBands', 'Survivor.Play.ResourceVisibility',
-        'Survivor.Model.EventPlan', 'Survivor.Model.EventBranches', 'Survivor.Model.StoryVariables'
+        'Survivor.Model.EventPlan', 'Survivor.Model.EventBranches', 'Survivor.Model.StoryVariables',
+        'Survivor.Model.CaseGeneration','Survivor.Model.CaseInvestigation'
     )
 }
 if ($Scene -ne 'Office') {
     Invoke-SurvivorTests 'L_RoomBlockout' 'Survivor.Room.' 'RoomPlay' @(
-        'Survivor.Room.Walkthrough', 'Survivor.Room.Configured', 'Survivor.Room.PrinterInspection'
+        'Survivor.Room.Walkthrough', 'Survivor.Room.Configured', 'Survivor.Room.PrinterInspection','Survivor.Room.CaseView'
     )
 }

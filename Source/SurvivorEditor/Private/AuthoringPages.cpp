@@ -107,7 +107,7 @@ void SAuthoringWorkbench::RenderSimulation()
         +SHorizontalBox::Slot()[Button(TEXT("无记忆"),[this]{C.Memory=EShiftMemory::None; C.ResetTrace();},C.Memory==EShiftMemory::None)]
         +SHorizontalBox::Slot()[Button(TEXT("工人"),[this]{C.Memory=EShiftMemory::Worker; C.ResetTrace();},C.Memory==EShiftMemory::Worker)]
         +SHorizontalBox::Slot()[Button(TEXT("终端熟练工"),[this]{C.Memory=EShiftMemory::Operator; C.ResetTrace();},C.Memory==EShiftMemory::Operator)]);
-    Add(1,Label(TEXT("随机种子")));
+    Add(1,Label(TEXT("预览种子 · 事件与案件共用")));
     Add(1,SeedInput());
     Add(1,Button(TEXT("查看本种子的候选顺序  →"),[this]{OpenSeedEvent(C.EventId);}));
     Add(1,Label(TEXT("目标时理智   /   -1 保留自然值，0 至 100 人工覆盖")));

@@ -70,6 +70,8 @@ TArray<FString> UShiftSettings::CheckRules() const
     if (!Clue(BagClue) || !Item(RewardItem)) Errors.Add(TEXT("基础纸联或奖励物资 ID 无效"));
     for (FName Id : HourlyClues)
         if (!Id.IsNone() && !Clue(Id)) Errors.Add(TEXT("例行材料不存在  ") + Id.ToString());
+    int64 PossibleReports=Characters->GetRowMap().Num();
+    for (const auto& Scene:CaseRules.Scenes) PossibleReports+=FMath::Max(Scene.Spies,0);
     for (FName Id : Items->GetRowNames())
     {
         const auto& R = *Item(Id);
@@ -78,7 +80,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             Errors.Add(TEXT("监测道具持有即生效，使用恢复值须全部为零  ")+Id.ToString());
         // One hourly event, its choice and one follow-up can each grant a supply.
         const int64 Possible=int64(R.Initial)+R.InBag+(Quiz.Prize==Id ? 1 : 0)+
-            (RewardItem==Id ? Characters->GetRowMap().Num() : 0);
+            (RewardItem==Id ? PossibleReports : 0);
         if (Possible>MAX_int32-3*24) Errors.Add(TEXT("物资库存可能溢出  ")+Id.ToString());
     }
     int32 TargetCount = 0, FirstCount = 0;
@@ -165,5 +167,6 @@ TArray<FString> UShiftSettings::CheckRules() const
     }
     FEventPlan::Validate(*this, Errors);
     FStoryVariables::Validate(*this, Errors);
+    CheckCaseRules(Errors);
     return Errors;
 }

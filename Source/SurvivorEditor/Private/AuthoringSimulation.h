@@ -12,6 +12,9 @@ struct FPlayerFrame
     float Water = 0;
     TOptional<int32> Sanity;
     TOptional<int32> Trust;
+    TMap<FName,FPersonRow> CasePeople;
+    TMap<FName,FCaseClueRow> CaseEvidence;
+    TArray<FString> Cases;
     TArray<FName> People;
     TArray<FName> Evidence;
     TArray<FName> Events;

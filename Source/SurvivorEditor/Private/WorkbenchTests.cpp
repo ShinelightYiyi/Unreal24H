@@ -202,6 +202,44 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     Click(TEXT("查看本种子的候选顺序  →"));
     TestTrue(TEXT("Inspecting a plan preserves the selected route"),C.OptionId=="CatDismiss" &&
         C.Memory==EShiftMemory::Operator && C.Page==EWorkbenchPage::Seeds);
+    Click(TEXT("案件种子"));
+    const auto& Rules=Source->CaseRules;
+    if (!TestTrue(TEXT("Multiple authored scenes and shared preview"),Rules.Scenes.Num()>=2 &&
+        !Rules.Traits.IsEmpty() && C.Seed==Preview && FindInput(Workbench,"PreviewSeed").IsValid())) return false;
+    const auto& Scene=Rules.Scenes[0];
+    auto CardId=[](FName Id){return FName(*(TEXT("Case.")+Id.ToString()+TEXT(".1")));};
+    TestTrue(TEXT("Author sees generated cast"),FindCard(Workbench,CardId(Scene.Id)).IsValid());
+    const FName Trait=Rules.Traits[0].Id;
+    Click(Scene.Fixed.Contains(Trait)?TEXT("● 固定"):TEXT("○ 固定"));
+    const auto& Edited=C.Data()->CaseRules.Scenes[0];
+    TestTrue(TEXT("Toggling fixed traits preserves scene membership and excludes the draw pool"),
+        Edited.Allowed.Contains(Trait) && Edited.Fixed.Contains(Trait)!=Scene.Fixed.Contains(Trait) &&
+        !Edited.Pool.Contains(Trait));
+    Click(TEXT("撤销"));
+    Click(TEXT("场景规则"));
+    TestTrue(TEXT("Edit counts and lead intervals"),FindInput(Workbench,"People").IsValid() &&
+        FindInput(Workbench,"RandomCount").IsValid() && FindInput(Workbench,"LeadInterval").IsValid());
+    Click(TEXT("公开条件"));
+    Click(TEXT("+  另设人物公开条件   /   Appearances"));
+    TestEqual(TEXT("Per-slot gates"),C.Data()->CaseRules.Scenes[0].Appearances.Num(),Scene.Appearances.Num()+1);
+    Click(TEXT("撤销"));
+    Click(TEXT("姓名池"));
+    Click(TEXT("+ 新增姓名"));
+    TestEqual(TEXT("Shared names"),C.Data()->CaseRules.Names.Num(),Rules.Names.Num()+1);
+    Click(TEXT("撤销"));
+    Click(TEXT("要素库"));
+    Click(TEXT("+ 新建要素"));
+    TestEqual(TEXT("Shared traits"),C.Data()->CaseRules.Traits.Num(),Rules.Traits.Num()+1);
+    Click(TEXT("撤销"));
+    Click(TEXT("+ 新建场景"));
+    TestTrue(TEXT("An incomplete scene blocks generation"),C.Data()->CaseRules.Scenes.Num()==Rules.Scenes.Num()+1 &&
+        !C.Problems().IsEmpty());
+    Click(TEXT("撤销"));
+    const auto& Second=Rules.Scenes[1];
+    Click(*FString::Printf(TEXT("%s    /    %d 人   %d 间谍"),*Second.Label,Second.People,Second.Spies));
+    TestTrue(TEXT("Inspect hidden second scene without changing the draft or event route"),
+        FindCard(Workbench,CardId(Second.Id)).IsValid() && !C.Draft.IsDirty() && C.OptionId=="CatDismiss");
+    Click(TEXT("种子调度"));
     C.SelectEvent("EVT_PRINT_03","TakeSheet");
     Click(TEXT("事件"));
     Click(TEXT("事件流程"));
@@ -297,6 +335,13 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render complete authored seed plan"),SaveShot(Workbench,Dir/TEXT("SeedPlan.png")));
+            Workbench->SceneIndex=0;
+            Workbench->CaseTab=SAuthoringWorkbench::ECaseTab::Matrix;
+            Workbench->Show(EWorkbenchPage::CaseSeeds);
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render generated cases"),SaveShot(Workbench,Dir/TEXT("CaseSeeds.png")));
             Window->RequestDestroyWindow();
         },.6f));
     }

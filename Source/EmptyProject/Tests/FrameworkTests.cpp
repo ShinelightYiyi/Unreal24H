@@ -30,7 +30,7 @@ bool FShiftCommitContract::RunTest(const FString&)
     const auto Opened = M.Execute(Bag);
     TestTrue(TEXT("instant command emits ordered facts"),
         Opened.bAccepted && Opened.CommitNo == 1 && Opened.RunId == S.RunId && S.Hour == 0 &&
-        Opened.Facts.Num() == 2 && Opened.Facts[0].Type == EShiftFact::ActionCommitted &&
+        Opened.Facts.Num() >= 2 && Opened.Facts[0].Type == EShiftFact::ActionCommitted &&
         Opened.Facts[1].Type == EShiftFact::ClueReceived && Opened.Facts[1].Id == Settings->BagClue);
     const auto Duplicate = M.Execute(Bag);
     TestTrue(TEXT("reject without new facts, effects or revision"),

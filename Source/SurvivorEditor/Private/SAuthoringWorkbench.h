@@ -48,8 +48,16 @@ private:
     int32 SeedHour = 3;
     void OpenSeedEvent(FName Id, FName Option=NAME_None);
     void RenderSeeds();
+    void SeedControls();
     void RenderSeedInspector();
     FWidget SeedInput();
+    enum class ECaseTab : uint8 { Rules, Matrix, Reveal, Names, Traits };
+    ECaseTab CaseTab = ECaseTab::Matrix;
+    int32 SceneIndex = 0;
+    int32 TraitIndex = 0;
+    void RenderCaseSeeds();
+    void CaseMatrix();
+    void CasePools();
     void RenderCase();
     void RenderPlayerCase();
     void OpenCase(FName Table,FName Id,FName Option=NAME_None);

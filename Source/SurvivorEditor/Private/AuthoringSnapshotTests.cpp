@@ -196,6 +196,12 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
         return AuthoringSnapshot::References(*Draft, Table, Row).ContainsByPredicate(
             [&](const FString& Reference) { return Reference.Contains(Expected); });
     };
+    const auto Cases=Baseline->GetObjectField(TEXT("settings"))->GetObjectField(TEXT("CaseRules"));
+    TestTrue(TEXT("Authored case rules are portable; generated identities are absent"),
+        Cases->GetArrayField(TEXT("Scenes")).Num()==Source->CaseRules.Scenes.Num() &&
+        Cases->GetArrayField(TEXT("Names")).Num()==Source->CaseRules.Names.Num() &&
+        !Cases->HasField(TEXT("CasePlan")) && HasReference("Traits","Night",TEXT("CaseRules.Scenes[0].Fixed[0]")) &&
+        HasReference("Clues","Ticket",TEXT("CaseRules.Scenes[0].Appearances[0].Gate.RequireClue")));
     TestTrue(TEXT("Event links to option"), HasReference("Options", "TakeSheet", TEXT("EVT_PRINT_03 · Choices[0]")));
     TestTrue(TEXT("Task links, exclusions, and source-dependent keys are indexed"),
         HasReference("Threads", Thread.Id, TEXT("Plan.Thread")) &&

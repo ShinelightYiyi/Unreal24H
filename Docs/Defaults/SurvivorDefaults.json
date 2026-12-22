@@ -15,6 +15,258 @@
 		},
 		"EndHour": 6,
 		"Seed": 240011,
+		"CaseRules":
+		{
+			"Names": [
+				"弗兰克",
+				"马丁",
+				"维拉",
+				"安娜",
+				"乔治",
+				"玛格丽特",
+				"戴维",
+				"卡尔",
+				"露西",
+				"汉娜",
+				"罗曼",
+				"伊凡",
+				"沃尔特",
+				"格蕾丝"
+			],
+			"Traits": [
+				{
+					"Id": "Night",
+					"Group": "Shift",
+					"Label": "夜班",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Day",
+					"Group": "Shift",
+					"Label": "早班",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Car",
+					"Group": "Travel",
+					"Label": "有车",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Foot",
+					"Group": "Travel",
+					"Label": "无车",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "High",
+					"Group": "Access",
+					"Label": "高级权限",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Normal",
+					"Group": "Access",
+					"Label": "普通权限",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Electrician",
+					"Group": "Job",
+					"Label": "电工",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Guard",
+					"Group": "Job",
+					"Label": "保安",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Chief",
+					"Group": "Job",
+					"Label": "值班长",
+					"Requires": [
+						"High"
+					],
+					"Excludes": [],
+					"Limit": 1
+				},
+				{
+					"Id": "Dispatcher",
+					"Group": "Job",
+					"Label": "调度员",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				},
+				{
+					"Id": "Porter",
+					"Group": "Job",
+					"Label": "行李员",
+					"Requires": [],
+					"Excludes": [
+						"High"
+					],
+					"Limit": 0
+				},
+				{
+					"Id": "Conductor",
+					"Group": "Job",
+					"Label": "列车员",
+					"Requires": [],
+					"Excludes": [],
+					"Limit": 0
+				}
+			],
+			"Scenes": [
+				{
+					"Id": "Plant",
+					"Label": "北区电厂",
+					"People": 4,
+					"Spies": 1,
+					"TraitCount": 4,
+					"RandomCount": 2,
+					"LeadInterval": 1,
+					"Allowed": [
+						"Day",
+						"Night",
+						"Car",
+						"Foot",
+						"Electrician",
+						"Guard",
+						"Chief",
+						"High",
+						"Normal"
+					],
+					"Fixed": [
+						"Night"
+					],
+					"Pool": [
+						"High",
+						"Car",
+						"Electrician",
+						"Guard"
+					],
+					"Gate":
+					{
+						"Hour": 0,
+						"RequireClue": null,
+						"RequireEvent": null,
+						"RequireSolved": null,
+						"Conditions": [],
+						"bAnyCondition": false
+					},
+					"Appearances": [
+						{
+							"Slot": 3,
+							"Gate":
+							{
+								"Hour": 0,
+								"RequireClue": "Ticket",
+								"RequireEvent": null,
+								"RequireSolved": null,
+								"Conditions": [],
+								"bAnyCondition": false
+							}
+						},
+						{
+							"Slot": 4,
+							"Gate":
+							{
+								"Hour": 2,
+								"RequireClue": null,
+								"RequireEvent": null,
+								"RequireSolved": null,
+								"Conditions": [],
+								"bAnyCondition": false
+							}
+						}
+					]
+				},
+				{
+					"Id": "Station",
+					"Label": "中央车站",
+					"People": 5,
+					"Spies": 2,
+					"TraitCount": 4,
+					"RandomCount": 2,
+					"LeadInterval": 1,
+					"Allowed": [
+						"Day",
+						"Night",
+						"Car",
+						"Foot",
+						"Dispatcher",
+						"Porter",
+						"Conductor",
+						"High",
+						"Normal"
+					],
+					"Fixed": [
+						"Car"
+					],
+					"Pool": [
+						"Night",
+						"Day",
+						"Dispatcher",
+						"High",
+						"Conductor"
+					],
+					"Gate":
+					{
+						"Hour": 6,
+						"RequireClue": null,
+						"RequireEvent": null,
+						"RequireSolved": null,
+						"Conditions": [],
+						"bAnyCondition": false
+					},
+					"Appearances": [
+						{
+							"Slot": 4,
+							"Gate":
+							{
+								"Hour": 7,
+								"RequireClue": null,
+								"RequireEvent": null,
+								"RequireSolved": null,
+								"Conditions": [],
+								"bAnyCondition": false
+							}
+						},
+						{
+							"Slot": 5,
+							"Gate":
+							{
+								"Hour": 8,
+								"RequireClue": null,
+								"RequireEvent": null,
+								"RequireSolved": null,
+								"Conditions": [],
+								"bAnyCondition": false
+							}
+						}
+					]
+				}
+			]
+		},
 		"EventRules":
 		{
 			"bRandomSeed": true,
@@ -55,7 +307,7 @@
 				"Choices": []
 			}
 		],
-		"RulesVersion": 5,
+		"RulesVersion": 6,
 		"Initial":
 		{
 			"Satiety": 5,
@@ -2700,6 +2952,345 @@
 				"type": "integer",
 				"unit": "integer"
 			},
+			"CaseRules":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Names":
+					{
+						"editable": true,
+						"array": true,
+						"type": "string"
+					},
+					"Traits":
+					{
+						"editable": true,
+						"array": true,
+						"type": "object",
+						"fields":
+						{
+							"Id":
+							{
+								"editable": true,
+								"type": "id"
+							},
+							"Group":
+							{
+								"editable": true,
+								"type": "id"
+							},
+							"Label":
+							{
+								"editable": true,
+								"type": "string"
+							},
+							"Requires":
+							{
+								"editable": true,
+								"array": true,
+								"type": "id",
+								"targetTable": "Traits"
+							},
+							"Excludes":
+							{
+								"editable": true,
+								"array": true,
+								"type": "id",
+								"targetTable": "Traits"
+							},
+							"Limit":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 0
+							}
+						}
+					},
+					"Scenes":
+					{
+						"editable": true,
+						"array": true,
+						"type": "object",
+						"fields":
+						{
+							"Id":
+							{
+								"editable": true,
+								"type": "id"
+							},
+							"Label":
+							{
+								"editable": true,
+								"type": "string"
+							},
+							"People":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 1,
+								"max": 12
+							},
+							"Spies":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 1,
+								"max": 12
+							},
+							"TraitCount":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 1,
+								"max": 12
+							},
+							"RandomCount":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "count",
+								"min": 0,
+								"max": 12
+							},
+							"LeadInterval":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "gameHours",
+								"min": 0,
+								"max": 23
+							},
+							"Allowed":
+							{
+								"editable": true,
+								"array": true,
+								"type": "id",
+								"targetTable": "Traits"
+							},
+							"Fixed":
+							{
+								"editable": true,
+								"array": true,
+								"type": "id",
+								"targetTable": "Traits"
+							},
+							"Pool":
+							{
+								"editable": true,
+								"array": true,
+								"type": "id",
+								"targetTable": "Traits"
+							},
+							"Gate":
+							{
+								"editable": true,
+								"type": "object",
+								"fields":
+								{
+									"Hour":
+									{
+										"editable": true,
+										"type": "integer",
+										"unit": "gameHour",
+										"min": 0,
+										"max": 23
+									},
+									"RequireClue":
+									{
+										"editable": true,
+										"type": "id",
+										"targetTable": "Clues"
+									},
+									"RequireEvent":
+									{
+										"editable": true,
+										"type": "id",
+										"targetTable": "Events"
+									},
+									"RequireSolved":
+									{
+										"editable": true,
+										"type": "id",
+										"targetTable": "Scenes"
+									},
+									"Conditions":
+									{
+										"editable": true,
+										"array": true,
+										"type": "object",
+										"fields":
+										{
+											"Source":
+											{
+												"editable": true,
+												"type": "enum",
+												"values": [
+													"Variable",
+													"Satiety",
+													"Water",
+													"Sanity",
+													"Trust",
+													"Stock",
+													"Clue",
+													"Power"
+												]
+											},
+											"Key":
+											{
+												"editable": true,
+												"type": "id",
+												"targetBySource":
+												{
+													"Variable": "StoryVariables",
+													"Stock": "Items",
+													"Clue": "Clues"
+												}
+											},
+											"Compare":
+											{
+												"editable": true,
+												"type": "enum",
+												"values": [
+													"Equal",
+													"NotEqual",
+													"Less",
+													"LessEqual",
+													"Greater",
+													"GreaterEqual"
+												]
+											},
+											"Value":
+											{
+												"editable": true,
+												"type": "string"
+											}
+										}
+									},
+									"bAnyCondition":
+									{
+										"editable": true,
+										"type": "boolean"
+									}
+								}
+							},
+							"Appearances":
+							{
+								"editable": true,
+								"array": true,
+								"type": "object",
+								"fields":
+								{
+									"Slot":
+									{
+										"editable": true,
+										"type": "integer",
+										"unit": "index1",
+										"min": 1
+									},
+									"Gate":
+									{
+										"editable": true,
+										"type": "object",
+										"fields":
+										{
+											"Hour":
+											{
+												"editable": true,
+												"type": "integer",
+												"unit": "gameHour",
+												"min": 0,
+												"max": 23
+											},
+											"RequireClue":
+											{
+												"editable": true,
+												"type": "id",
+												"targetTable": "Clues"
+											},
+											"RequireEvent":
+											{
+												"editable": true,
+												"type": "id",
+												"targetTable": "Events"
+											},
+											"RequireSolved":
+											{
+												"editable": true,
+												"type": "id",
+												"targetTable": "Scenes"
+											},
+											"Conditions":
+											{
+												"editable": true,
+												"array": true,
+												"type": "object",
+												"fields":
+												{
+													"Source":
+													{
+														"editable": true,
+														"type": "enum",
+														"values": [
+															"Variable",
+															"Satiety",
+															"Water",
+															"Sanity",
+															"Trust",
+															"Stock",
+															"Clue",
+															"Power"
+														]
+													},
+													"Key":
+													{
+														"editable": true,
+														"type": "id",
+														"targetBySource":
+														{
+															"Variable": "StoryVariables",
+															"Stock": "Items",
+															"Clue": "Clues"
+														}
+													},
+													"Compare":
+													{
+														"editable": true,
+														"type": "enum",
+														"values": [
+															"Equal",
+															"NotEqual",
+															"Less",
+															"LessEqual",
+															"Greater",
+															"GreaterEqual"
+														]
+													},
+													"Value":
+													{
+														"editable": true,
+														"type": "string"
+													}
+												}
+											},
+											"bAnyCondition":
+											{
+												"editable": true,
+												"type": "boolean"
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			},
 			"EventRules":
 			{
 				"editable": true,
@@ -3400,11 +3991,11 @@
 			}
 		}
 	},
-	"revision": "bd55ef44f6957d943add694d1b547284",
+	"revision": "b3da939f895ee45dca10c140116bc934",
 	"formatVersion": 2,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
-	"rulesVersion": 5,
+	"rulesVersion": 6,
 	"readOnly": true,
 	"modes":
 	{
@@ -3418,6 +4009,230 @@
 			"field": "Quiz.Prize",
 			"targetTable": "Items",
 			"targetId": "Bread"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Traits[8].Requires[0]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Traits[10].Excludes[0]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[0]",
+			"targetTable": "Traits",
+			"targetId": "Day"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[1]",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[2]",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[3]",
+			"targetTable": "Traits",
+			"targetId": "Foot"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[4]",
+			"targetTable": "Traits",
+			"targetId": "Electrician"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[5]",
+			"targetTable": "Traits",
+			"targetId": "Guard"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[6]",
+			"targetTable": "Traits",
+			"targetId": "Chief"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[7]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Allowed[8]",
+			"targetTable": "Traits",
+			"targetId": "Normal"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Fixed[0]",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Pool[0]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Pool[1]",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Pool[2]",
+			"targetTable": "Traits",
+			"targetId": "Electrician"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Pool[3]",
+			"targetTable": "Traits",
+			"targetId": "Guard"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Appearances[0].Gate.RequireClue",
+			"targetTable": "Clues",
+			"targetId": "Ticket"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[0]",
+			"targetTable": "Traits",
+			"targetId": "Day"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[1]",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[2]",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[3]",
+			"targetTable": "Traits",
+			"targetId": "Foot"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[4]",
+			"targetTable": "Traits",
+			"targetId": "Dispatcher"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[5]",
+			"targetTable": "Traits",
+			"targetId": "Porter"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[6]",
+			"targetTable": "Traits",
+			"targetId": "Conductor"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[7]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Allowed[8]",
+			"targetTable": "Traits",
+			"targetId": "Normal"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Fixed[0]",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Pool[0]",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Pool[1]",
+			"targetTable": "Traits",
+			"targetId": "Day"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Pool[2]",
+			"targetTable": "Traits",
+			"targetId": "Dispatcher"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Pool[3]",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Pool[4]",
+			"targetTable": "Traits",
+			"targetId": "Conductor"
 		},
 		{
 			"sourceTable": "Settings",

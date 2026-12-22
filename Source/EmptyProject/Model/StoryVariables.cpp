@@ -231,23 +231,34 @@ bool FStoryVariables::ValidChanges(const UShiftSettings& Data, const TArray<FSto
     return true;
 }
 
+bool FStoryVariables::ValidConditionFor(const UShiftSettings& Data,const FStoryCondition& Condition)
+{
+    return ValidCondition(Data,Condition);
+}
+
 bool FStoryVariables::Matches(const UShiftSettings& Data, const FShiftRun& Run, const FDeskEventRow& Event, FString* Reason)
 {
+    return Matches(Data,Run,Event.Conditions,Event.bAnyCondition,Reason);
+}
+
+bool FStoryVariables::Matches(const UShiftSettings& Data,const FShiftRun& Run,const TArray<FStoryCondition>& Tests,
+    bool bAny,FString* Reason)
+{
     if (Reason) Reason->Reset();
-    if (Event.Conditions.IsEmpty()) return true;
-    for (int32 I = 0; I < Event.Conditions.Num(); ++I)
+    if (Tests.IsEmpty()) return true;
+    for (int32 I = 0; I < Tests.Num(); ++I)
     {
-        const auto& C = Event.Conditions[I];
+        const auto& C = Tests[I];
         const bool Pass = ValidCondition(Data, C) && TestCondition(Data, Run, C);
-        if (Event.bAnyCondition && Pass) return true;
-        if (!Event.bAnyCondition && !Pass)
+        if (bAny && Pass) return true;
+        if (!bAny && !Pass)
         {
             if (Reason) *Reason = FString::Printf(TEXT("第 %d 项条件未满足  %s"), I + 1, C.Key.IsNone() ? TEXT("") : *C.Key.ToString());
             return false;
         }
     }
-    if (Event.bAnyCondition && Reason) *Reason = TEXT("所有备选条件均未满足");
-    return !Event.bAnyCondition;
+    if (bAny && Reason) *Reason = TEXT("所有备选条件均未满足");
+    return !bAny;
 }
 
 void FStoryVariables::Apply(const UShiftSettings& Data, TMap<FName,FString>& Values, const TArray<FStoryChange>& Changes)

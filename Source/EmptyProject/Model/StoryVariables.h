@@ -58,6 +58,9 @@ struct EMPTYPROJECT_API FStoryVariables
     static void Initialize(const UShiftSettings& Data, TMap<FName,FString>& Values);
     static bool Compatible(const UShiftSettings& Data, const TMap<FName,FString>& Values);
     static bool ValidChanges(const UShiftSettings& Data, const TArray<FStoryChange>& Changes);
+    static bool ValidConditionFor(const UShiftSettings& Data,const FStoryCondition& Condition);
+    static bool Matches(const UShiftSettings& Data,const FShiftRun& Run,const TArray<FStoryCondition>& Conditions,
+        bool bAny,FString* Reason = nullptr);
     static bool Matches(const UShiftSettings& Data, const FShiftRun& Run, const FDeskEventRow& Event, FString* Reason = nullptr);
     static void Apply(const UShiftSettings& Data, TMap<FName,FString>& Values, const TArray<FStoryChange>& Changes);
 };

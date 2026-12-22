@@ -13,6 +13,8 @@ void AppendResult(FString& Log, const FOfficeSnapshot& State, const FShiftResult
         const TCHAR* Label = nullptr;
         switch (Fact.Type)
         {
+        case EShiftFact::CaseRevealed: Label=TEXT("公开案件"); break;
+        case EShiftFact::PersonRevealed: Label=TEXT("公开人物"); break;
         case EShiftFact::EventTriggered: Label = TEXT("事件"); break;
         case EShiftFact::ChoiceFailed: Label = TEXT("判定失败"); break;
         case EShiftFact::ClueReceived: Label = TEXT("线索"); break;
@@ -118,6 +120,10 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         Frame.Water = S.Vitals.Water;
         Frame.Sanity = S.bShowSanity ? TOptional<int32>(S.Vitals.Sanity) : TOptional<int32>();
         Frame.Trust = S.bShowTrust ? TOptional<int32>(S.Vitals.Trust) : TOptional<int32>();
+        Frame.CasePeople=S.CasePeople;
+        Frame.CaseEvidence=S.CaseEvidence;
+        Frame.Cases.Reset();
+        for (FName Id:S.CaseScenes) Frame.Cases.Add(S.CaseLabels.FindRef(Id)+TEXT("   ")+S.CaseBriefs.FindRef(Id));
         Frame.People = S.People;
         Frame.Evidence = S.Evidence;
         // The model adds callbacks to Seen on delivery, not on scheduling.

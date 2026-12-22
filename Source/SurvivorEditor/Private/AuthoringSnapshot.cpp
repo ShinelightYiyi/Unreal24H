@@ -105,6 +105,10 @@ namespace
 
     const FString* ReferenceTable(const UStruct* Type, const FString& Key, const void* Data = nullptr)
     {
+        static const FString Traits(TEXT("Traits")), Scenes(TEXT("Scenes"));
+        if (Type==FCaseGate::StaticStruct() && Key==TEXT("RequireSolved")) return &Scenes;
+        if ((Type==FCaseTrait::StaticStruct() && (Key==TEXT("Requires") || Key==TEXT("Excludes"))) ||
+            (Type==FCaseSceneRule::StaticStruct() && (Key==TEXT("Allowed") || Key==TEXT("Fixed") || Key==TEXT("Pool")))) return &Traits;
         static const FString Threads(TEXT("Threads"));
         if (Type == FEventPlacement::StaticStruct() && Key == TEXT("Thread")) return &Threads;
         if (Key == TEXT("Key"))
@@ -119,11 +123,13 @@ namespace
     FString Unit(const FString& Key)
     {
         if (Key == TEXT("Seconds")) return TEXT("seconds");
-        if (Key == TEXT("Hours")) return TEXT("gameHours");
+        if (Key == TEXT("Hours") || Key==TEXT("LeadInterval")) return TEXT("gameHours");
         if (Key.EndsWith(TEXT("Hour"))) return TEXT("gameHour");
         if (Key == TEXT("Chance") || Key.EndsWith(TEXT("Percent"))) return TEXT("percent");
         if (Key.EndsWith(TEXT("Volts"))) return TEXT("V");
         if (Key == TEXT("Initial") || Key == TEXT("InBag")) return TEXT("count");
+        if (Key == TEXT("Slot")) return TEXT("index1");
+        if (Key==TEXT("People") || Key==TEXT("Spies") || Key==TEXT("TraitCount") || Key==TEXT("RandomCount") || Key==TEXT("Limit")) return TEXT("count");
         if (Key == TEXT("CorrectIndex")) return TEXT("index0");
         if (Key == TEXT("RulesVersion") || Key.EndsWith(TEXT("Seed")) || Key == TEXT("Priority")) return TEXT("integer");
         return TEXT("points");

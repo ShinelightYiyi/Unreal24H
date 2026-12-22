@@ -138,6 +138,7 @@ void AOfficeController::Changed()
     TGuardValue<bool> Guard(bDispatching,true);
     if (Session)
     {
+        RefreshSelection();
         const auto Target = EventStation();
         for (AOfficeFixture* Prop : Props)
         {
@@ -184,6 +185,7 @@ void AOfficeController::Enter(const FShiftResult* Opening)
     bInStudio = false;
     bFullDay = S.bFullDay;
     SelectedLine = 0;
+    SelectedCase = NAME_None;
     SelectedPerson = S.People.IsEmpty() ? NAME_None : S.People[0];
     Screen = S.bEnded ? EStation::Summary : IsRoom() ? EStation::Desk : EventStation();
     Feedback = S.bBagOpen ? TEXT("本班次已恢复，查看笔记确认待办。") :
@@ -420,9 +422,36 @@ void AOfficeController::Back()
     OpenStation((Screen == EStation::Pause || Screen == EStation::Debug) ? Previous : EStation::Desk);
 }
 
+TArray<FName> AOfficeController::CasePeople() const
+{
+    if (!Session) return {};
+    const auto& S = Session->Read();
+    return S.People.FilterByPredicate([&](FName Id){ return S.CaseById.FindRef(Id)==SelectedCase; });
+}
+
+void AOfficeController::RefreshSelection()
+{
+    const auto& S = Session->Read();
+    if (!S.CaseScenes.Contains(SelectedCase)) SelectedCase = NAME_None;
+    if (S.People.Contains(SelectedPerson) && S.CaseById.FindRef(SelectedPerson)==SelectedCase) return;
+    // Newly disclosed people can arrive while an empty case is selected.
+    const auto People = CasePeople();
+    SelectedPerson = People.IsEmpty() ? NAME_None : People[0];
+}
+
+void AOfficeController::SelectCase(FName SceneId)
+{
+    if (!CanInteract() || !bStarted || bConfirm || SelectedCase==SceneId ||
+        (!SceneId.IsNone() && !Session->Read().CaseScenes.Contains(SceneId))) return;
+    SelectedCase = SceneId;
+    RefreshSelection();
+    OnDisplay.Broadcast();
+}
+
 void AOfficeController::SelectPerson(FName Person)
 {
     if (!CanInteract() || !bStarted || bConfirm || !Session->Read().People.Contains(Person)) return;
+    SelectedCase = Session->Read().CaseById.FindRef(Person);
     SelectedPerson = Person;
     OnDisplay.Broadcast();
 }
@@ -466,7 +495,11 @@ void AOfficeController::Commit(FDeskRequest Q)
     TGuardValue<bool> Guard(bDispatching,true);
     const FShiftResult Result = Session->Execute(Q);
     if (!Result.bAccepted) { Feedback = Result.Reason; Changed(); return; }
-    if (Q.Action == "Pin" && Session->Read().Pinned(Q.Subject,Q.Evidence)) SelectedPerson = Q.Subject;
+    if (Q.Action == "Pin" && Session->Read().Pinned(Q.Subject,Q.Evidence))
+    {
+        SelectedPerson = Q.Subject;
+        SelectedCase = Session->Read().CaseById.FindRef(Q.Subject);
+    }
     Feedback = Result.Feedback;
     NewRecords += Result.NewRecords;
     Present(Result);
@@ -501,6 +534,8 @@ void AOfficeController::Present(const FShiftResult& Result)
         case EShiftFact::SuppliesDelivered: Queue(EHook::SuppliesDelivered, Fact.Id); break;
         case EShiftFact::SuppliesCollected: Queue(EHook::SuppliesCollected, Fact.Id); break;
         case EShiftFact::ResourceBandEntered: Queue(EHook::ResourceBandEntered,Fact.Id); break;
+        case EShiftFact::CaseRevealed: Queue(EHook::CaseRevealed,Fact.Id); break;
+        case EShiftFact::PersonRevealed: Queue(EHook::PersonRevealed,Fact.Id); break;
         case EShiftFact::ShiftEnded: Queue(EHook::ShiftEnded,Fact.Id); break;
         }
     }

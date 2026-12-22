@@ -57,9 +57,37 @@
 4. 若回拨成功，04:00 证词和缺页补件分别兑现。会话保存完整结果后广播 `OnCommitted`。一次成功提交只有一份 [FShiftResult](../Source/EmptyProject/Model/ShiftResult.h)，包含 `CommitNo`、按发生顺序排列的 `Facts`、反馈和存档状态。用 `RunId + CommitNo + 数组序号` 区分同小时多条事实。仅推进小时的行动会再通知旧接口 `OnHourResolved`。两处不要重复播放。
 5. 控制器依序将事实交给演绎调度器，队列清空后刷新界面与物件。续局、重绘、重新绑定场景只恢复快照，已提交行动不重演。零点开局结果由新局入口单独交给控制器，提交号从 0 开始。
 
+## 种子案件与公开
+
+```mermaid
+flowchart TD
+    W[工作台草稿] -->|检查与应用| D[DA_GameSettings]
+    C[控制器 · 演播室结束] --> S[本轮种子]
+    S --> P[CasePlan · 全部案件真相]
+    S --> E[EventPlan · 候选排程]
+    D --> P
+    D --> E
+    P --> F[CaseFiles · 人物和证据索引]
+    E --> R[ShiftModel · 行动与事件结算]
+    F --> R
+    R --> G[检查公开条件与密报时间]
+    G --> B[玩家快照 · 已知信息]
+    G -->|首次公开| V[演绎挂点]
+    B --> U[线索板 · 终端 · 电话]
+    U --> A[控制器 · 选案与确认]
+    A -->|带版本的行动请求| R
+    P -->|只供作者| T[案件种子预览]
+    B --> L[逐时玩家回放]
+```
+
+- **Model**　[CasePlan](../Source/EmptyProject/Model/CasePlan.cpp) 在开局按场景 ID 分流，独立抽取全局姓名，校验并枚举合法的要素组合。固定特征与可行的随机特征共同决定间谍集合。先求每个场景同时满足人数、互斥、依赖和限量的分配，再由种子选择，全部地点在首个行动前确定。
+- **规则与存档**　[ShiftCases](../Source/EmptyProject/Model/ShiftCases.cpp) 将 `FShiftRun::CasePlan` 转为只在本轮使用的人员与证据索引。动态 ID 为 `Case.<场景>.<序号>`，密报与调查材料按场景或人物派生。手写人物和材料继续按原 ID 查表。预览、结算、存档验证复用相同索引。只把手写材料带入跨轮档案。加载时校验种子、配置与已存真相，按公开记录重建索引和玩家卡片，不补发奖励。
+- **公开**　在开局与行动结算后检查尚未通过的场景和人物条件，复用任务条件比较。落盘记录首次公开时刻、已知对象和材料。场景解锁后从该时刻按间隔发放密报，需拆袋，终局停止。首次公开发布 `CaseRevealed` 和 `PersonRevealed`，供[演绎](#可配置演绎)使用。头一小时的场景演绎在控制器接收开局结果时调度。
+- **Controller 与 View**　控制器只维护 `SelectedCase` 与 `SelectedPerson`、确认和请求。西门使用 `NAME_None`，其余按场景 ID 筛选。`FOfficeSnapshot` 提供已公开的 `CaseLabels`、`CaseBriefs`、`CaseById`、`CasePeople` 和 `CaseEvidence`。界面通过 `UShiftSession::Person / Clue` 读取，生成档案不含真实身份、正确归属或印证答案。工作台作者预览直接调用生成器，逐时玩家回放只复制已知内容。
+
 ## 事件计划与任务线
 
-1. **Controller** 在演播室结束时按 `EventRules.bRandomSeed` 决定使用新事件种子或 `FixedSeed`。显式试跑使用作者给出的整数。电网在开局独立保留原配置 `Seed` 到 `GridSeed`，本次不更换配电算法、人物和案件。
+1. **Controller** 在演播室结束时按 `EventRules.bRandomSeed` 决定使用本轮种子或 `FixedSeed`。显式试跑使用作者给出的整数。电网在开局独立保留原配置 `Seed` 到 `GridSeed`，配电算法保持独立。
 2. **Model** 在 `Start` 生成 [FEventPlan](../Source/EmptyProject/Model/EventPlan.cpp)。完整 24 项 `Hours` 保存固定候选、随机名额、候选顺序和各风险选项的随机值。任务线按 ID 共享一次入选判定。候选绑定版本化配置的事件 ID，关系由 `Plan`、选项和回访引用决定。跨轮档案不持有计划。快玩和全天使用同一算法。
 3. **整点** 在处理完到期交付后，`Select` 使用此刻真实状态依次检查候选。一个主事件最多出现一次。新例行材料不能用来满足同整点的前置。触发时收取费用，存活才应用事件效果。成功选项在完成时修改变量与排除集合。失败保留选择和失败记录，不发成功奖励或预约回访。回访在预约时保存效果，到期执行。补件不重复执行效果。
 4. **任务变量** 由 [FStoryVariables](../Source/EmptyProject/Model/StoryVariables.cpp) 统一解析、校验、比较和更新。数值用百万分之一精度计算。`StoryValues`、`EventChoices`、`FailedEvents`、`Excluded` 和 `Seen` 随本轮保存。续局检验计划与设置、种子及记录的引用一致性，恢复已保存的结果。修改语义时同步提升 `RulesVersion`。
@@ -71,15 +99,16 @@
 - **生存**　食水用半格步进，`Initial` 兼作满值上限，`FShiftVitals::Add` 统一限幅。`Preview` 包含即时补给和已知小时费用，执行时重验。随机事件的 `TriggerCost` 在触发时才扣。回访的消耗、发放物品、文本和线索随预约保存，到期兑现一次。补件不会再次触发事件。详见[工作台参数](AuthoringManual.md#食水与监测道具)。
 - **读数权限**　模型保留真值，按全局设置和正数随身库存计算两项可见性，重开与续局均重算。被动设备不可消耗。正式 UI、预览和玩家回放按权限显示，日志用定性反馈。蓝图不要直接把 `Vitals`、`FailPercent` 或 `SanityGained` 绑定为公开文字。
 - **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。实物送达门口后需另行领取。
-- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。存档格式仍为 3，默认玩法规则升至 5，旧规则的本轮进度无法恢复。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
+- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。存档格式仍为 3，默认玩法规则升至 6，旧规则的本轮进度无法恢复。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
 - **边界**　`BindScene` 只在没有活动局时初始化。`Start` 新建局 ID，`Resume` 恢复已完成的提交，`LeaveToMenu` 才主动离开。调试局隔离，场景重绑保留隔离状态。
 
 ## 自动化验证
 
-[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 25 个用例与进程退出码，均以 `Survivor.` 开头。
+[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 28 个用例与进程退出码，均以 `Survivor.` 开头。
 
 | 测试 | 覆盖范围 |
 | --- | --- |
+| `Model.CaseGeneration`、`Model.CaseInvestigation`、`Room.CaseView` | 约束求解与种子复现，多场景分步公开、读档、证据和举报，实机线索板与终端电话切换 |
 | `Model.EventPlan`、`Model.EventBranches`、`Model.StoryVariables` | 四段名额、首尾保护、相同种子与不同分支、排除、存档损坏、五种变量类型和数据条件 |
 | `Model.ResourceEconomy`、`Model.PassiveMonitors` | 满格、整点和即时收支、事件与回访额外扣费、库存生效、读档与异常配置 |
 | `Model.ResourceBands`、`Play.ResourceVisibility` | 资源跨档通知、单项显隐、移除设备、半格预览和失败率提示 |

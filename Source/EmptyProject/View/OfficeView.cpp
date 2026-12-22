@@ -8,6 +8,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
@@ -173,15 +174,20 @@ struct FPage
     }
     void Roster()
     {
-        auto People = SNew(SHorizontalBox);
-        for (FName Id : S.People)
+        if (!S.CaseScenes.IsEmpty()) Row(C,BuildCaseTabs(PC));
+        auto People = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(5,5));
+        for (FName Id : PC->CasePeople())
         {
-            if (!D->Person(Id)) continue;
-            People->AddSlot().FillWidth(1).Padding(0,0,5,0)
-                [Button(D->Person(Id)->Label,[P=PC,Id]{ P->SelectPerson(Id); }, PC->SelectedPerson == Id,true,14)];
+            if (const auto* Entry = Session->Person(Id))
+                People->AddSlot()[Button(Entry->Label,[P=PC,Id]{ P->SelectPerson(Id); }, PC->SelectedPerson == Id,true,14)];
         }
         Row(C,People,12);
-        if (const auto* P = D->Person(PC->SelectedPerson)) Line(P->Profile,Muted,15);
+        if (const auto* P = Session->Person(PC->SelectedPerson))
+        {
+            if (!P->Tags.IsEmpty()) Line(FString::Join(P->Tags,TEXT("   /   ")),Cyan,14);
+            Line(P->Profile,Muted,15);
+        }
+        else Line(TEXT("暂未收到此案的人物档案。"),Muted,15);
     }
     void Log(int32 Max)
     {
@@ -220,7 +226,7 @@ struct FPage
         Row(C,Text(TEXT("“11 号，门已经从外面锁上了。”"),20,Cyan),15);
         if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
         if (!D || !D->CheckRules().IsEmpty()) return;
-        Line(TEXT("活到交班，查出谁偷换了西门记录，打电话举报。比对线索能恢复理智，整点后记得检查电箱。"),Bone,15);
+        Line(TEXT("活到交班，在线索板切换案件，比对材料，打电话举报间谍。整点后记得检查电箱。"),Bone,15);
         if (D->EndHour < 24)
         {
             Row(C,SNew(SHorizontalBox)
@@ -229,7 +235,7 @@ struct FPage
                 +SHorizontalBox::Slot().FillWidth(1)[Button(TEXT("24 小时    /    生存"),[P]{P->ChooseDuration(true);},P->bFullDay,true,15)]);
         }
         if (P->bFullDay)
-            Line(TEXT("同一案件，后半程以食水管理和维持供电为主。"),Amber,14);
+            Line(TEXT("随调查解锁更多案件，留意食水和供电。"),Amber,14);
         else Line(FString::Printf(TEXT("00:00 — %02d:00    /    已值班 %d 次    ·    留存 %d 份"),
             D->EndHour,Session->History().Completed,Session->History().Keepsakes.Num()),Muted,14);
         if (Session->CanResume())
@@ -250,7 +256,11 @@ struct FPage
         const auto* R = D->Action(Q.Action);
         Section(TEXT("CONFIRM    /    确认行动"));
         Line(R->Label, Bone,26);
-        if (const auto* Person = D->Person(Q.Subject)) Line(Person->Label,Cyan,20);
+        if (const auto* Person = Session->Person(Q.Subject))
+        {
+            if (const auto* Name = S.CaseLabels.Find(S.CaseById.FindRef(Q.Subject))) Line(*Name,Muted,14);
+            Line(Person->Label,Cyan,20);
+        }
         Line(Hour(S.Hour) + TEXT("    >    ") + Hour(O.FinishHour) + Cost(O.Cost),Amber,18);
         Line(R->Verb == V::Rest ? TEXT("休息后余量  /  已计入每小时消耗与恢复") : TEXT("预计余量  /  仅计确定消耗"),Muted,14);
         Row(C,Meters(S,O.After,D->Initial,true));
@@ -305,7 +315,7 @@ struct FPage
     void Work()
     {
         const FName Id = PC->SelectedPerson;
-        const auto* Person = D->Person(Id);
+        const auto* Person = Session->Person(Id);
         const auto* Event = D->Event(S.ActiveEvent);
         if (Event && Screen == PC->EventStation())
         {
@@ -439,12 +449,14 @@ struct FPage
             else if (Person)
             {
                 Section(TEXT("指控材料    /    ") + Person->Label);
-                for (const auto& Pin : S.Pins) if (Pin.Person == Id) Line(D->Clue(Pin.Clue)->Label);
+                for (const auto& Pin : S.Pins)
+                    if (const auto* Clue=Session->Clue(Pin.Clue); Pin.Person==Id && Clue) Line(Clue->Label);
                 Link(E::Board,TEXT("返回线索板选择材料"));
                 EachAction({V::Report},[&](FName Act,V){ Command(Act,Id); });
-                Line(TEXT("本班次回执"),Muted,14);
+                Line(TEXT("本案回执"),Muted,14);
                 for (const auto& Pair : S.Reports)
-                    Line(D->Person(Pair.Key)->Label + (Pair.Value ? TEXT("    正确") : TEXT("    误报")),Pair.Value ? Cyan : Rust);
+                    if (const auto* Reported=Session->Person(Pair.Key); S.CaseById.FindRef(Pair.Key)==PC->SelectedCase && Reported)
+                        Line(Reported->Label + (Pair.Value ? TEXT("    正确") : TEXT("    误报")),Pair.Value ? Cyan : Rust);
             }
             break;
         case E::Notebook:
@@ -469,7 +481,7 @@ struct FPage
         Pair(TEXT("饱食"),"Food",S.Vitals.Satiety,1); Pair(TEXT("水分"),"Water",S.Vitals.Water,1);
         Pair(TEXT("信任"),"Trust",S.Vitals.Trust,10); Pair(TEXT("理智"),"Sanity",S.Vitals.Sanity,10);
         for (const auto& It : S.Stock) Pair(*D->Item(It.Key)->Label,"Item",It.Value,1,It.Key);
-        Pair(TEXT("重开事件种子"),"Seed",Session->RestartSeed(),1);
+        Pair(TEXT("重开本轮种子"),"Seed",Session->RestartSeed(),1);
         Row(C,Button(FString(TEXT("切换记忆    /    ")) + Memories[int32(S.Memory)],[P]{P->Debug("Memory",0);}));
         Row(C,Button(TEXT("按当前种子和记忆重开测试"),[P]{P->RestartTest();}));
         Row(C,Button(TEXT("校验表格引用与时限"),[P]{P->Debug("Check",0);}));
@@ -497,7 +509,7 @@ struct FPage
             if (!Session->Issue().IsEmpty()) Line(Session->Issue(),Rust);
             if (Session->HasUnsavedChanges()) Row(C,Button(TEXT("重试保存"),[P]{P->RetrySave();},true));
             if (Screen == E::Summary || Screen == E::Pause || Screen == E::Debug)
-                Line(FString::Printf(TEXT("本轮事件种子    /    %d"),Session->Seed()),Muted,14);
+                Line(FString::Printf(TEXT("本轮种子    /    %d"),Session->Seed()),Muted,14);
             if (Screen == E::Summary)
             {
                 Line(S.bDead ? TEXT("遗体未归") : S.CorrectReports() ? TEXT("举报已确认") : TEXT("交班时仍有疑点"),Amber,24);

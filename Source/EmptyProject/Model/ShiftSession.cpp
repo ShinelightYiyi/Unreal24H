@@ -96,6 +96,7 @@ bool UShiftSession::Start(EShiftMemory Memory, int32 InSeed, bool bTest, FShiftR
     bSandbox = bTest || IsRoomRehearsal();
     ConsumedCues.Reset();
     auto Initial = Model.Start(Memory, InSeed, Options);
+    if (!Initial.bAccepted) { Problem=Initial.Reason; return false; }
     NextTestSeed.Reset();
     Initial.SaveStatus = Save();
     if (Opening) *Opening = MoveTemp(Initial);
@@ -111,6 +112,7 @@ bool UShiftSession::Resume()
     bSandbox = false;
     SaveSerial = Old->SaveSerial;
     Model.Run = Old->Run;
+    Model.RestoreCases();
     Model.RefreshPower();
     Model.Archive = Old->Archive;
     ConsumedCues = Old->ConsumedCues;
@@ -215,5 +217,7 @@ void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
     // A new seed takes effect on restart only. Never rewrite the active plan in place.
     if (Field == "Seed") NextTestSeed = int32(FMath::Clamp<int64>(int64(RestartSeed())+Amount,MIN_int32,MAX_int32));
     Model.RefreshPower();
+    FShiftResult Ignored;
+    Model.RevealCases(Ignored);
 #endif
 }

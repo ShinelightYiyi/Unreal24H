@@ -73,7 +73,7 @@ void FShiftModel::Note(const FString& Text, FShiftResult& Out)
 
 void FShiftModel::Give(FName Id, FShiftResult& Out)
 {
-    const auto* C = Data->Clue(Id);
+    const auto* C = Cases.Clue(*Data,Id);
     if (C && !View().Evidence.Contains(Id))
     {
         Run.State.Evidence.Add(Id);
@@ -93,8 +93,18 @@ void FShiftModel::Roster(FShiftResult& Out)
 FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening Options)
 {
     if (!Data || Memory > EShiftMemory::Operator) return {};
+    FCasePlan Plan;
+    TArray<FString> Errors;
+    if (!FCasePlan::Build(Data->CaseRules,Seed,Plan,Errors))
+    {
+        FShiftResult Denied;
+        Denied.Reason=FString::Join(Errors,TEXT(" / "));
+        return Denied;
+    }
     const int32 Next = View().Revision + 1;
     Run = FShiftRun();
+    Run.CasePlan=MoveTemp(Plan);
+    Cases.Build(Run.CasePlan,Data->CaseRules);
     Run.Seed = Seed;
     Run.GridSeed = Data->Seed;
     Run.EventPlan = FEventPlan::Build(*Data,Seed);
@@ -112,7 +122,7 @@ FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening O
     S.Memory = Memory;
     for (FName Id : Data->Items->GetRowNames()) S.Stock.Add(Id, Data->Item(Id)->Initial);
     for (FName Id : Data->Characters->GetRowNames())
-        if (Data->Person(Id)->bOnFirstCard) S.People.Add(Id);
+        if (Cases.Person(*Data,Id)->bOnFirstCard) S.People.Add(Id);
     Note(TEXT("门被反锁了。11 号，撑到交班，查出谁偷换了西门记录并打电话举报。"), Out);
     const auto& Quiz = Data->Quiz;
     if (Quiz.Seconds && Quiz.Answers.IsValidIndex(Options.Answer))
@@ -126,6 +136,7 @@ FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening O
     }
     Arrive(Out);
     RefreshPower();
+    RevealCases(Out);
     return Out;
 }
 
@@ -135,7 +146,7 @@ int32 FShiftModel::Sources(FName P, bool bOnlySupporting) const
     for (const auto& Pin : View().Pins)
     {
         if (Pin.Person != P) continue;
-        const auto* C = Data->Clue(Pin.Clue);
+        const auto* C = Cases.Clue(*Data,Pin.Clue);
         if (C && C->bCanPin && (!bOnlySupporting || C->Supports.Contains(P))) Unique.Add(C->SourceId);
     }
     return Unique.Num();
@@ -198,7 +209,7 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
     if (UsesTerminal(V) || V == EDeskVerb::Pin || V == EDeskVerb::Report)
     {
         if (!S.bBagOpen) return Deny(TEXT("先拆开密封纸袋"));
-        const auto* P = Data->Person(Q.Subject);
+        const auto* P = Cases.Person(*Data,Q.Subject);
         if (!P || !S.People.Contains(Q.Subject)) return Deny(TEXT("人物未解锁"));
         const int32 Depth = S.Depth.FindRef(Q.Subject);
         if (V == EDeskVerb::Verify || V == EDeskVerb::Hypothesis || V == EDeskVerb::Consult)
@@ -213,7 +224,7 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         }
         if (V == EDeskVerb::Pin)
         {
-            const auto* C = Data->Clue(Q.Evidence);
+            const auto* C = Cases.Clue(*Data,Q.Evidence);
             if (!C || !C->bCanPin || !S.Evidence.Contains(Q.Evidence)) return Deny(TEXT("无法作为证据"));
             if (S.Pins.ContainsByPredicate([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence && Pin.Person != Q.Subject; }))
                 return Deny(TEXT("请先从原人物卡撤下这份线索"));
@@ -277,6 +288,7 @@ FShiftResult FShiftModel::Execute(const FDeskRequest& Q)
     if (Offer.Hours) Step(Offer,Out);
     else Resolve(Out);
     RefreshPower();
+    RevealCases(Out);
     // Notify only committed changes. Repainting, loading a save and passive display changes are silent.
     if (!S.bEnded)
     {
@@ -299,7 +311,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     D.Subject = Q.Subject;
     D.Due = O.FinishHour;
     const FName Id = Q.Subject;
-    const auto* P = Data->Person(Id);
+    const auto* P = Cases.Person(*Data,Id);
     switch (A.Verb)
     {
     case EDeskVerb::OpenBag:
@@ -323,7 +335,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         break;
     case EDeskVerb::Pin:
     {
-        const auto& Clue = *Data->Clue(Q.Evidence);
+        const auto& Clue = *Cases.Clue(*Data,Q.Evidence);
         if (S.Pinned(Id,Q.Evidence))
         {
             S.Pins.RemoveAll([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence; });
@@ -380,7 +392,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         if (A.Verb == EDeskVerb::Verify)
         {
             Run.Verified.Add(Id);
-            D.bRoster = true;
+            D.bRoster = !Cases.People.Contains(Id);
             D.Clue = P->VerifyClue;
             D.Text = TEXT("纸联核验已回，去线索板比对原件。");
         }
@@ -494,7 +506,9 @@ void FShiftModel::End(bool bDied, FShiftResult& Out)
     Run.Queue.Reset();
     RefreshPromises();
     ++Archive.Completed;
-    for (FName Id : S.Evidence) if (Data->Clue(Id)->bCanPin) Archive.Keepsakes.AddUnique(Id);
+    // Procedural IDs identify slots in one run only. Never carry their evidence into a different cast.
+    for (FName Id : S.Evidence)
+        if (const auto* Paper=Data->Clue(Id); Paper && Paper->bCanPin) Archive.Keepsakes.AddUnique(Id);
     Out.Add(EShiftFact::ShiftEnded, S.Hour, bDied ? FName("Death") : FName("EndHour"));
     Note(bDied ? TEXT("饱食归零。你没有等到下一次铃响。") : TEXT("本次值班结束。回执已归档。"), Out);
 }

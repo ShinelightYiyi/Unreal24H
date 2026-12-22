@@ -11,6 +11,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSplitter.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Framework/Application/SlateApplication.h"
 
@@ -184,15 +185,14 @@ void SAuthoringWorkbench::Refresh()
     }
     using PageId=EWorkbenchPage;
     const TPair<PageId,const TCHAR*> Pages[] = {
-        {PageId::Flow,TEXT("事件流程")},{PageId::Seeds,TEXT("种子调度")},{PageId::Library,TEXT("内容库")},
+        {PageId::Flow,TEXT("事件流程")},{PageId::Seeds,TEXT("种子调度")},{PageId::CaseSeeds,TEXT("案件种子")},{PageId::Library,TEXT("内容库")},
         {PageId::Case,TEXT("案件关系")},{PageId::Space,TEXT("空间交互")},{PageId::Camera,TEXT("镜头与灯光")},
         {PageId::Cues,TEXT("演绎")},{PageId::Simulate,TEXT("隔离试跑")},{PageId::Review,TEXT("检查与应用")}
     };
+    auto Navigation=SNew(SWrapBox).UseAllottedSize(true).PreferredSize(1100).InnerSlotPadding(FVector2D(4,3));
     for (const auto& Entry: Pages)
-    {
-        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(Entry.Value,[this,Page=Entry.Key]{Show(Page);},Entry.Key==C.Page)];
-    }
-    Bar->AddSlot().FillWidth(1)[SNullWidget::NullWidget];
+        Navigation->AddSlot()[Button(Entry.Value,[this,Page=Entry.Key]{Show(Page);},Entry.Key==C.Page)];
+    Bar->AddSlot().FillWidth(1).Padding(2,0)[Navigation];
     if (bCasePage && C.Case.bPlayer)
     {
         Bar->AddSlot().AutoWidth()[Button(TEXT("返回作者视图"),[this]{C.Case.bPlayer=false; bResetScroll=true;},true)];
@@ -202,7 +202,7 @@ void SAuthoringWorkbench::Refresh()
     }
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("撤销"),[this]{C.History(false);},false,C.Draft.CanUndo())];
     Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("重做"),[this]{C.History(true);},false,C.Draft.CanRedo())];
-    if (C.Page==EWorkbenchPage::Seeds)
+    if (C.Page==EWorkbenchPage::Seeds || C.Page==EWorkbenchPage::CaseSeeds)
     {
         const auto* Event=C.Data()->Event(C.EventId);
         Bar->AddSlot().AutoWidth()[Button(TEXT("全天试跑   →"),[this]{
@@ -224,6 +224,7 @@ void SAuthoringWorkbench::Refresh()
     {
     case EWorkbenchPage::Flow: RenderFlow(); break;
     case EWorkbenchPage::Seeds: RenderSeeds(); break;
+    case EWorkbenchPage::CaseSeeds: RenderCaseSeeds(); break;
     case EWorkbenchPage::Library: RenderLibrary(); break;
     case EWorkbenchPage::Case: RenderCase(); break;
     case EWorkbenchPage::Space: RenderSpace(); break;

@@ -162,6 +162,16 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
         case Hook::PowerLost: bKnown=false; break;
         case Hook::PowerRestored: bKnown=Id=="Line1" || Id=="Line2" || Id=="Line3"; break;
         case Hook::ShiftEnded: bKnown=Id=="Death" || Id=="EndHour"; break;
+        case Hook::CaseRevealed:
+            bKnown=Rules.CaseRules.Scenes.ContainsByPredicate([&](const auto& Scene){return Id==Scene.Id;});
+            break;
+        case Hook::PersonRevealed:
+            bKnown=Rules.CaseRules.Scenes.ContainsByPredicate([&](const auto& Scene){
+                for (int32 Slot=1;Slot<=FMath::Min(Scene.People,12);++Slot)
+                    if (FCasePlan::PersonId(Scene.Id,Slot)==Id) return true;
+                return false;
+            });
+            break;
         case Hook::ResourceBandEntered:
             bKnown=Id=="SanityNormal" || Id=="SanityLow" || Id=="SanityCritical" || Id=="TrustNormal" || Id=="TrustLow";
             break;

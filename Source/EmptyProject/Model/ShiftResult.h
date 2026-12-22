@@ -8,7 +8,7 @@ UENUM(BlueprintType, meta=(ScriptName="ShiftFactKind"))
 enum class EShiftFact : uint8
 {
     ActionCommitted, HourAdvanced, DeliveryArrived, ClueReceived, EventTriggered, ShiftEnded, ClueMatched, PowerLost, PowerRestored,
-    ChoiceFailed, SuppliesDelivered, SuppliesCollected, ResourceBandEntered
+    ChoiceFailed, SuppliesDelivered, SuppliesCollected, ResourceBandEntered, CaseRevealed, PersonRevealed
 };
 
 UENUM(BlueprintType)

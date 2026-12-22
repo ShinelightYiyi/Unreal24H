@@ -18,8 +18,10 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         (S.bEnded && (!S.ActiveEvent.IsNone() || !R.Queue.IsEmpty()))) return false;
     if (S.Memory > EShiftMemory::Operator) return false;
     if (!S.Vitals.IsValid() || S.Vitals.Satiety>Data->Initial.Satiety || S.Vitals.Water>Data->Initial.Water) return false;
-    for (FName Id : S.People) if (!Data->Person(Id)) return false;
-    for (FName Id : S.Evidence) if (!Data->Clue(Id)) return false;
+    if (!R.CasePlan.Compatible(Data->CaseRules,R.Seed)) return false;
+    FCaseFiles Files;
+    Files.Build(R.CasePlan,Data->CaseRules);
+    if (!Files.ValidDisclosure(*Data,R)) return false;
     if (!R.EventPlan.Compatible(*Data,R.Seed) || !FStoryVariables::Compatible(*Data,R.StoryValues)) return false;
     TSet<FName> Seen;
     for (FName Id : R.Seen)
@@ -54,13 +56,13 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     TSet<FName> Matched, Pinned;
     for (FName Id : S.MatchedClues)
     {
-        if (!S.Evidence.Contains(Id) || !Data->Clue(Id)->bCanPin || Matched.Contains(Id)) return false;
+        if (!S.Evidence.Contains(Id) || !Files.Clue(*Data,Id)->bCanPin || Matched.Contains(Id)) return false;
         Matched.Add(Id);
     }
     for (const auto& Pin : S.Pins)
     {
         if (!S.People.Contains(Pin.Person) || !Matched.Contains(Pin.Clue) || Pinned.Contains(Pin.Clue) ||
-            !Data->Clue(Pin.Clue)->MatchPersonIds.Contains(Pin.Person)) return false;
+            !Files.Clue(*Data,Pin.Clue)->MatchPersonIds.Contains(Pin.Person)) return false;
         Pinned.Add(Pin.Clue);
     }
 
@@ -71,7 +73,7 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     {
         if (D.DeliveryId <= PreviousId || D.DeliveryId >= R.NextDeliveryId ||
             D.Due <= S.Hour || D.Due > S.EndHour || D.OriginId.IsNone() ||
-            (!D.Clue.IsNone() && !Data->Clue(D.Clue)) || !D.Reward.IsNone()) return false;
+            (!D.Clue.IsNone() && !Files.Clue(*Data,D.Clue)) || !D.Reward.IsNone()) return false;
         if (D.Kind==EDeliveryKind::FollowUp)
         {
             if (!D.TriggerCost.IsEventCost() || (!D.GrantItem.IsNone() && !Data->Item(D.GrantItem)) ||
@@ -89,12 +91,16 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
             if (!A || (A->Verb != EDeskVerb::Verify && A->Verb != EDeskVerb::Consult && A->Verb != EDeskVerb::Hypothesis) ||
                 !S.People.Contains(D.Subject) || D.Due != S.Hour + 1 || !Consultation.IsEmpty() || D.Promise.IsEmpty())
                 return false;
+            const auto* Person=Files.Person(*Data,D.Subject);
+            if (!Person || (A->Verb==EDeskVerb::Verify && D.Clue!=Person->VerifyClue) ||
+                (A->Verb==EDeskVerb::Consult && D.Clue!=Person->LockerClue) ||
+                (A->Verb==EDeskVerb::Hypothesis && !D.Clue.IsNone())) return false;
             Consultation = D.Promise;
         }
         else if (D.Kind == EDeliveryKind::FollowUp || D.Kind == EDeliveryKind::Supplement)
         {
             const auto* E = Data->Event(D.OriginId);
-            if (!E || (D.Kind == EDeliveryKind::FollowUp) != E->IsCallback()) return false;
+            if (!E || Files.Clues.Contains(D.Clue) || (D.Kind == EDeliveryKind::FollowUp) != E->IsCallback()) return false;
         }
         else return false;
         if (!D.Promise.IsEmpty()) Promises.Add(D.Promise);

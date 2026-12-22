@@ -5,6 +5,7 @@
 #include "Engine/DataTable.h"
 #include "Model/ShiftPower.h"
 #include "Model/EventPlan.h"
+#include "Model/CasePlan.h"
 #include "Model/StoryVariables.h"
 #include "ShiftData.generated.h"
 
@@ -162,6 +163,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FStudioQuestion Quiz;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=1, ClampMax=24)) int32 EndHour = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 Seed = 240011;
+    UPROPERTY(EditAnywhere, Category="Case") FCaseRules CaseRules;
     UPROPERTY(EditAnywhere, Category="Events") FEventScheduleRules EventRules;
     UPROPERTY(EditAnywhere, Category="Events") TArray<FStoryVariable> StoryVariables;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 1;
@@ -204,4 +206,5 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Survivor") bool IsDehydrated(float Water) const { return Water < DryBelow; }
     UFUNCTION(BlueprintPure, Category="Survivor") TArray<FString> CheckRules() const;
+    void CheckCaseRules(TArray<FString>& Errors) const;
 };

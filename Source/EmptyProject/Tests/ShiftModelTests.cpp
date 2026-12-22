@@ -42,6 +42,7 @@ struct FCase
         auto* Result = Cast<UOfficeSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
         if (!Result || !M.Compatible(Result->Run)) return false;
         M.Run = Result->Run;
+        M.RestoreCases();
         M.RefreshPower();
         M.Archive = Result->Archive;
         return true;
@@ -132,7 +133,7 @@ bool FOfficeInvestigation::RunTest(const FString&)
     TestFalse(TEXT("one consultation per hour"),M.Execute(C.Q("Verify","Aaron")).bAccepted);
     TestTrue(TEXT("resume pending"),C.Reload() && S.Hour==0);
     C.Do("Wait");
-    TestTrue(TEXT("four people"),S.People.Num()==4 && S.PendingConsult.IsEmpty());
+    TestTrue(TEXT("four authored gatehouse people"),S.People.Num()-S.CasePeople.Num()==4 && S.PendingConsult.IsEmpty());
     const auto BeforeHear=S.Vitals;
     if (!TestTrue(TEXT("Both resonance actions configured"),M.Data->Action("Hear") && M.Data->Action("Deep"))) return false;
     const auto& Hear=M.Data->Action("Hear")->Cost;
