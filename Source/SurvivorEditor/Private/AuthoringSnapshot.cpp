@@ -86,7 +86,7 @@ namespace
 
     // SourceId names an independent source of evidence. It is not a clue row reference.
     const TMap<FString, FString> Targets = {
-        {TEXT("Prize"), TEXT("Items")}, {TEXT("RewardItem"), TEXT("Items")},
+        {TEXT("Prize"), TEXT("Items")}, {TEXT("RewardItem"), TEXT("Items")}, {TEXT("GrantItem"), TEXT("Items")},
         {TEXT("BagClue"), TEXT("Clues")}, {TEXT("HourlyClues"), TEXT("Clues")},
         {TEXT("VerifyClue"), TEXT("Clues")}, {TEXT("SearchClue"), TEXT("Clues")},
         {TEXT("LockerClue"), TEXT("Clues")}, {TEXT("RequireClue"), TEXT("Clues")},
@@ -134,7 +134,7 @@ namespace
         if (bVerb) Field->SetObjectField(TEXT("allowedHours"), Durations);
     }
 
-    FObject Schema(const UStruct* Type)
+    FObject Schema(const UStruct* Type, const FString& Group=FString())
     {
         const FObject Result = MakeShared<FJsonObject>();
         for (TFieldIterator<FProperty> It(Type, EFieldIterationFlags::None); It; ++It)
@@ -151,16 +151,25 @@ namespace
             if (const FStructProperty* Struct = CastField<FStructProperty>(P))
             {
                 Field->SetStringField(TEXT("type"), TEXT("object"));
-                Field->SetObjectField(TEXT("fields"), Schema(Struct->Struct));
+                Field->SetObjectField(TEXT("fields"), Schema(Struct->Struct,Key));
             }
             else if (const FEnumProperty* Enum = CastField<FEnumProperty>(P))
             {
                 Field->SetStringField(TEXT("type"), TEXT("enum"));
                 DescribeEnum(*Enum->GetEnum(), Field);
             }
+            else if (P->IsA<FFloatProperty>())
+            {
+                Field->SetStringField(TEXT("type"), TEXT("number"));
+                Field->SetStringField(TEXT("unit"), Unit(Key));
+                Field->SetNumberField(TEXT("step"), P->GetFloatMetaData(TEXT("Delta")));
+                Field->SetNumberField(TEXT("min"), Group==TEXT("Initial") ? .5 : 0);
+                Field->SetNumberField(TEXT("max"), P->GetFloatMetaData(TEXT("ClampMax")));
+            }
             else if (P->IsA<FIntProperty>())
             {
                 Field->SetStringField(TEXT("type"), TEXT("integer"));
+                if (Group==TEXT("TriggerCost")) Field->SetBoolField(TEXT("editable"),false);
                 Field->SetStringField(TEXT("unit"), Unit(Key));
                 if (P->HasMetaData(TEXT("ClampMin"))) Field->SetNumberField(TEXT("min"), P->GetIntMetaData(TEXT("ClampMin")));
                 if (P->HasMetaData(TEXT("ClampMax"))) Field->SetNumberField(TEXT("max"), P->GetIntMetaData(TEXT("ClampMax")));
@@ -217,6 +226,7 @@ namespace
         {
             if (const auto* Text = CastField<FStrProperty>(P)) return MakeShared<FJsonValueString>(Text->GetPropertyValue(Address));
             if (const auto* Number = CastField<FIntProperty>(P)) return MakeShared<FJsonValueNumber>(Number->GetPropertyValue(Address));
+            if (const auto* Amount = CastField<FFloatProperty>(P)) return MakeShared<FJsonValueNumber>(Amount->GetPropertyValue(Address));
             if (const auto* Flag = CastField<FBoolProperty>(P)) return MakeShared<FJsonValueBoolean>(Flag->GetPropertyValue(Address));
             if (const auto* Enum = CastField<FEnumProperty>(P))
             {

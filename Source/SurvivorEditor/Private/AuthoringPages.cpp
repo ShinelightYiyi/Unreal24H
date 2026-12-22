@@ -24,6 +24,24 @@ void SAuthoringWorkbench::RenderLibrary()
     {
         Title(1,TEXT("DA_GameSettings"));
         RenderForm(1,"Settings",NAME_None);
+        Title(2,TEXT("生存资源    /    满值开局"));
+        Add(2,Label(FString::Printf(TEXT("饱食  %.1f    /    每小时 −%.1f\n水分  %.1f    /    每小时 −%.1f"),
+            D->Initial.Satiety,D->HourlyCost.Satiety,D->Initial.Water,D->HourlyCost.Water),11,true));
+        Add(2,Label(TEXT("食水以半格为单位，开局值同时限制补给后的最高值。即时操作不扣整点消耗。额外损耗可在事件或行动中配置。")));
+        Title(2,TEXT("持有即显示    /    点击编辑物资"));
+        Add(2,Label(TEXT("未勾选的读数默认隐藏。对应道具进入随身库存后显示，尚未拆袋或领取的物资不生效。")));
+        for (FName Id : D->Items->GetRowNames())
+        {
+            const auto* Item=D->Item(Id);
+            if (!Item || !Item->IsPassive()) continue;
+            FString Target=Item->bRevealSanity ? TEXT("理智") : TEXT("");
+            if (Item->bRevealTrust) Target+=Target.IsEmpty() ? TEXT("政府信任") : TEXT("、政府信任");
+            Add(2,Button(Item->Label+TEXT("    →    ")+Target,[this,Id]{
+                C.SelectTable("Items",Id);
+                bResetScroll=true;
+            }));
+        }
+        Add(2,Label(TEXT("物资可通过开局、纸袋、抢答、举报或事件与选项的 GrantItem 发放。在「演绎」选择「资源进入区间」可绑定间接反馈。")));
         Title(2,TEXT("配置说明"));
         Add(2,Label(TEXT("每一项即时写入草稿。多行文字按 Shift + Enter 换行，按 Enter 或移开焦点确认。")));
         Add(2,Label(TEXT("修改时长前检查整点事件与回访。移除例行材料会让后续时刻前移，保留空位请选 None。")));
@@ -57,6 +75,8 @@ void SAuthoringWorkbench::RenderLibrary()
     if (C.TableId=="Events")
         Add(0,Button(TEXT("编辑分支关系"),[this]{C.SelectEvent(C.RowId); bRoot=true; Show(EWorkbenchPage::Flow);}));
     Title(2,C.RowId.ToString());
+    if (C.TableId=="Items")
+        Add(2,Label(TEXT("勾选任意持有效果后，该物资不能主动使用。请将恢复值全部设为 0。初始值和袋中数量填整数。")));
     RenderForm(2,C.TableId,C.RowId);
     References(2,C.TableId,C.RowId);
 }
@@ -102,7 +122,8 @@ void SAuthoringWorkbench::RenderSimulation()
     Add(1,Button(TEXT("运行草稿   →"),[this]{C.Simulate(); Columns[2]->SetScrollOffset(0);},true));
     Add(1,Button(TEXT("逐时查看玩家所见"),[this]{if(C.PlayerPreview()) bResetScroll=true;},false,!C.Playback.Frames.IsEmpty()));
     Add(1,Label(TEXT("从 00:00 开始，跳过抢答，自动开袋和补给。断电路线在目标时刻前不调压。受阻时自动走免费出口。")));
-    Title(2,TEXT("独立模型   /   执行记录"));
+    Title(2,TEXT("执行记录    /    作者真值"));
+    Add(2,Label(TEXT("括号标记玩家能否看到该读数。用「逐时查看玩家所见」检查实际披露内容。"),9));
     Add(2,Label(C.Trace.IsEmpty() ? TEXT("选择事件与分支，点击运行草稿。结果仅保存在当前工作台。") : C.Trace));
 }
 

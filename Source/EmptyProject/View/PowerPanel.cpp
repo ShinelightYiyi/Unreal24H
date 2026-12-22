@@ -157,7 +157,8 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
         [Label(PC->Feedback.IsEmpty() ? FString(TEXT("选中线路，升降电压，让三根指针回到绿区。")) : PC->Feedback, 15, Paper)];
     if (Power.bDistorted)
         Footer->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,0,0)
-            [Label(TEXT("理智极低，读数可能失真"), 15, Alert, true)];
+            [Label(PC->Session->Read().bShowSanity ? TEXT("理智极低，读数可能失真") :
+                TEXT("仪表看起来不太对劲"), 15, Alert, true)];
 
     auto Panel = SNew(SVerticalBox);
     Panel->AddSlot().AutoHeight().Padding(0,0,0,16)[SNew(SBox).HeightOverride(64)[Header]];

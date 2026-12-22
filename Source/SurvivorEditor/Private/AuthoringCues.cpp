@@ -15,6 +15,7 @@ const TPair<ECueHook,FName> CueHooks[]={
     {ECueHook::ClueMatched,TEXT("线索关联成功")},{ECueHook::DeliveryArrived,TEXT("收到回执")},
     {ECueHook::SuppliesDelivered,TEXT("物资送达")},{ECueHook::SuppliesCollected,TEXT("领取物资")},
     {ECueHook::PowerLost,TEXT("停电")},{ECueHook::PowerRestored,TEXT("恢复供电")},
+    {ECueHook::ResourceBandEntered,TEXT("资源进入区间")},
     {ECueHook::ShiftEnded,TEXT("本轮结束")}
 };
 
@@ -49,6 +50,7 @@ TArray<FName> CueTargets(ECueHook Hook,const URoomProfile& Profile,const UShiftS
     case ECueHook::ClueReceived: case ECueHook::ClueMatched: Append(Data.Clues); break;
     case ECueHook::SuppliesDelivered: case ECueHook::SuppliesCollected: Append(Data.Items); break;
     case ECueHook::PowerRestored: Ids={"Line1","Line2","Line3"}; break;
+    case ECueHook::ResourceBandEntered: Ids={"SanityLow","SanityCritical","SanityNormal","TrustLow","TrustNormal"}; break;
     case ECueHook::ShiftEnded: Ids={"Death","EndHour"}; break;
     case ECueHook::PowerLost: break;
     }
@@ -127,6 +129,8 @@ void SAuthoringWorkbench::RenderCues()
         });
     }));
     auto Targets=CueTargets(Row->Hook,*Room,*C.Data());
+    if (Row->Hook==ECueHook::ResourceBandEntered)
+        Add(1,Label(TEXT("SanityLow 理智偏低，SanityCritical 极低，SanityNormal 恢复正常。TrustLow 信任偏低，TrustNormal 恢复正常。区间阈值见「内容库 → 全局配置与抢答」。")));
     if (Targets.Num()>1 || !Row->MatchId.IsNone())
         Add(1,Pick(Row->MatchId.IsNone() ? TEXT("匹配对象    /    全部") : TEXT("匹配对象    /    ")+Row->MatchId.ToString(),
             Targets,[Write](FName V){Write(&FCue::MatchId,V);}));

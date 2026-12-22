@@ -15,22 +15,24 @@
 		},
 		"EndHour": 6,
 		"Seed": 240011,
-		"RulesVersion": 3,
+		"RulesVersion": 4,
 		"Initial":
 		{
-			"Satiety": 40,
-			"Water": 48,
+			"Satiety": 5,
+			"Water": 5,
 			"Trust": 50,
 			"Sanity": 32
 		},
 		"HourlyCost":
 		{
-			"Satiety": 4,
-			"Water": 3,
+			"Satiety": 0.5,
+			"Water": 0.5,
 			"Trust": 0,
 			"Sanity": 0
 		},
-		"DryBelow": 24,
+		"DryBelow": 2,
+		"bShowSanityByDefault": false,
+		"bShowTrustByDefault": false,
 		"RestSanity": 6,
 		"Power":
 		{
@@ -71,6 +73,14 @@
 					"Title": "第三联    /    03:00",
 					"Message": "打印机吐出半张日志，旧纸仍卡在里面。电话响了。值班员只在四点前接听。例行情报将在下一整点补发。",
 					"GrantClue": "Jam",
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
 					"bHoldBrief": true,
 					"Choices": [
 						"CallDuty",
@@ -91,6 +101,14 @@
 					"Title": "旧同事来电",
 					"Message": "“别交出原件。看看背面的时间，你比节目更早出现在这里。”",
 					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
 					"bHoldBrief": false,
 					"Choices": []
 				}
@@ -106,6 +124,14 @@
 					"Title": "信息部来电",
 					"Message": "“请把 11 号登记目录留下，连同你查过它的证明。”",
 					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
 					"bHoldBrief": false,
 					"Choices": []
 				}
@@ -119,8 +145,16 @@
 					"Chance": 35,
 					"RequireClue": "Ticket",
 					"Title": "异常信号",
-					"Message": "电话线里传来演播室的掌声。",
+					"Message": "电话线里传来演播室的掌声。你猛地转身，碰翻了水杯。",
 					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0.5,
+						"Trust": 0,
+						"Sanity": 0
+					},
 					"bHoldBrief": false,
 					"Choices": []
 				}
@@ -136,6 +170,14 @@
 					"Title": "班次开始",
 					"Message": "电台反复报时。门已封闭。核对工卡和西门记录。",
 					"GrantClue": null,
+					"GrantItem": null,
+					"TriggerCost":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
 					"bHoldBrief": false,
 					"Choices": []
 				}
@@ -153,6 +195,7 @@
 					"FailureText": "你报错了接线暗号。电话被挂断，没拿到证词。",
 					"Result": "值班员挂断了。纸角留着 K7。",
 					"GrantClue": "Roster",
+					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0
 				}
@@ -168,6 +211,7 @@
 					"FailureText": "手指一抖，第三联在滚轴里碎了。",
 					"Result": "你取出了第三联。听筒里只有忙音。",
 					"GrantClue": "Third",
+					"GrantItem": "MindGauge",
 					"FollowUp": "Union",
 					"FollowHour": 6
 				}
@@ -183,6 +227,7 @@
 					"FailureText": "输错了工号。队列已清空。",
 					"Result": "旧目录还在。信息部已记录本次访问。",
 					"GrantClue": "Index",
+					"GrantItem": "GovReceiver",
 					"FollowUp": "Audit",
 					"FollowHour": 6
 				}
@@ -198,6 +243,7 @@
 					"FailureText": "",
 					"Result": "机器继续运转。半页日志已收好。",
 					"GrantClue": null,
+					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0
 				}
@@ -367,8 +413,8 @@
 					"MinTrust": 0,
 					"Cost":
 					{
-						"Satiety": 8,
-						"Water": 6,
+						"Satiety": 1,
+						"Water": 1,
 						"Trust": 0,
 						"Sanity": 10
 					},
@@ -386,8 +432,8 @@
 					"MinTrust": 0,
 					"Cost":
 					{
-						"Satiety": 12,
-						"Water": 9,
+						"Satiety": 1.5,
+						"Water": 1.5,
 						"Trust": 0,
 						"Sanity": 10
 					},
@@ -893,11 +939,13 @@
 					"InBag": 1,
 					"Restore":
 					{
-						"Satiety": 24,
+						"Satiety": 3,
 						"Water": 0,
 						"Trust": 0,
 						"Sanity": 0
-					}
+					},
+					"bRevealSanity": false,
+					"bRevealTrust": false
 				}
 			},
 			{
@@ -910,10 +958,48 @@
 					"Restore":
 					{
 						"Satiety": 0,
-						"Water": 24,
+						"Water": 4,
 						"Trust": 0,
 						"Sanity": 0
-					}
+					},
+					"bRevealSanity": false,
+					"bRevealTrust": false
+				}
+			},
+			{
+				"id": "MindGauge",
+				"fields":
+				{
+					"Label": "精神监测仪",
+					"Initial": 0,
+					"InBag": 0,
+					"Restore":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bRevealSanity": true,
+					"bRevealTrust": false
+				}
+			},
+			{
+				"id": "GovReceiver",
+				"fields":
+				{
+					"Label": "政府联络接收器",
+					"Initial": 0,
+					"InBag": 0,
+					"Restore":
+					{
+						"Satiety": 0,
+						"Water": 0,
+						"Trust": 0,
+						"Sanity": 0
+					},
+					"bRevealSanity": false,
+					"bRevealTrust": true
 				}
 			}
 		]
@@ -966,6 +1052,50 @@
 				"type": "id",
 				"targetTable": "Clues"
 			},
+			"GrantItem":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Items"
+			},
+			"TriggerCost":
+			{
+				"editable": true,
+				"type": "object",
+				"fields":
+				{
+					"Satiety":
+					{
+						"editable": true,
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
+					},
+					"Water":
+					{
+						"editable": true,
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
+					},
+					"Trust":
+					{
+						"editable": false,
+						"type": "integer",
+						"unit": "points"
+					},
+					"Sanity":
+					{
+						"editable": false,
+						"type": "integer",
+						"unit": "points"
+					}
+				}
+			},
 			"bHoldBrief":
 			{
 				"editable": true,
@@ -1017,6 +1147,12 @@
 				"editable": true,
 				"type": "id",
 				"targetTable": "Clues"
+			},
+			"GrantItem":
+			{
+				"editable": true,
+				"type": "id",
+				"targetTable": "Items"
 			},
 			"FollowUp":
 			{
@@ -1141,14 +1277,20 @@
 					"Satiety":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Water":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Trust":
 					{
@@ -1299,14 +1441,20 @@
 					"Satiety":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Water":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Trust":
 					{
@@ -1321,6 +1469,16 @@
 						"unit": "points"
 					}
 				}
+			},
+			"bRevealSanity":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"bRevealTrust":
+			{
+				"editable": true,
+				"type": "boolean"
 			}
 		},
 		"Settings":
@@ -1394,14 +1552,20 @@
 					"Satiety":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0.5,
+						"max": 5
 					},
 					"Water":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0.5,
+						"max": 5
 					},
 					"Trust":
 					{
@@ -1426,14 +1590,20 @@
 					"Satiety":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Water":
 					{
 						"editable": true,
-						"type": "integer",
-						"unit": "points"
+						"type": "number",
+						"unit": "points",
+						"step": 0.5,
+						"min": 0,
+						"max": 5
 					},
 					"Trust":
 					{
@@ -1452,8 +1622,21 @@
 			"DryBelow":
 			{
 				"editable": true,
-				"type": "integer",
-				"unit": "points"
+				"type": "number",
+				"unit": "points",
+				"step": 0.5,
+				"min": 0,
+				"max": 5
+			},
+			"bShowSanityByDefault":
+			{
+				"editable": true,
+				"type": "boolean"
+			},
+			"bShowTrustByDefault":
+			{
+				"editable": true,
+				"type": "boolean"
 			},
 			"RestSanity":
 			{
@@ -1935,11 +2118,11 @@
 			}
 		}
 	},
-	"revision": "20dcd02e8c0779b06b8e9464a80dd7ad",
+	"revision": "c0a91dc5dea68c9099335ed6972af502",
 	"formatVersion": 2,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
-	"rulesVersion": 3,
+	"rulesVersion": 4,
 	"readOnly": true,
 	"modes":
 	{
@@ -2076,6 +2259,13 @@
 		{
 			"sourceTable": "Options",
 			"sourceId": "TakeSheet",
+			"field": "GrantItem",
+			"targetTable": "Items",
+			"targetId": "MindGauge"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "TakeSheet",
 			"field": "FollowUp",
 			"targetTable": "Events",
 			"targetId": "Union"
@@ -2093,6 +2283,13 @@
 			"field": "GrantClue",
 			"targetTable": "Clues",
 			"targetId": "Index"
+		},
+		{
+			"sourceTable": "Options",
+			"sourceId": "ReadQueue",
+			"field": "GrantItem",
+			"targetTable": "Items",
+			"targetId": "GovReceiver"
 		},
 		{
 			"sourceTable": "Options",

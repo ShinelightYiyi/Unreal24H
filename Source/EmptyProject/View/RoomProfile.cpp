@@ -162,6 +162,9 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
         case Hook::PowerLost: bKnown=false; break;
         case Hook::PowerRestored: bKnown=Id=="Line1" || Id=="Line2" || Id=="Line3"; break;
         case Hook::ShiftEnded: bKnown=Id=="Death" || Id=="EndHour"; break;
+        case Hook::ResourceBandEntered:
+            bKnown=Id=="SanityNormal" || Id=="SanityLow" || Id=="SanityCritical" || Id=="TrustNormal" || Id=="TrustLow";
+            break;
         case Hook::DeliveryArrived: bKnown=Rules.Action(Id) || Rules.Event(Id); break;
         case Hook::ClueReceived: case Hook::ClueMatched: bKnown=Rules.Clue(Id)!=nullptr; break;
         case Hook::ActionCommitted: bKnown=Rules.Action(Id)!=nullptr; break;

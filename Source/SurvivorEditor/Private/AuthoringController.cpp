@@ -276,13 +276,6 @@ TArray<FString> FAuthoringController::Problems() const
     if (D.BackupRosterHour < 0 || D.BackupRosterHour > 24)
         Errors.Add(TEXT("BackupRosterHour  名单时刻应在 0 至 24 之间"));
     if (D.RulesVersion < 1) Errors.Add(TEXT("RulesVersion  规则版本应为正整数"));
-    for (FName Id : D.Items->GetRowNames())
-    {
-        const auto* Item=D.Item(Id);
-        const int64 Possible=int64(Item->Initial)+Item->InBag+(D.Quiz.Prize==Id ? 1 : 0)
-            +(D.RewardItem==Id ? D.Characters->GetRowMap().Num() : 0);
-        if (Possible>MAX_int32) Errors.Add(Id.ToString()+TEXT("  物资合计超过库存上限"));
-    }
     if (D.CorrectTrust>MAX_int32-100 || D.WrongTrust>MAX_int32-100)
         Errors.Add(TEXT("举报后信任值会溢出，请降低信任奖励。"));
     for (FName Id : Data()->Events->GetRowNames())

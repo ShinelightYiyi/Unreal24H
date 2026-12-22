@@ -25,6 +25,9 @@ bool FAuthoringSimulationTest::RunTest(const FString&)
     };
     using M = EShiftMemory;
     const FString Paper = Simulate(M::Worker, "TakeSheet");
+    TestTrue(TEXT("Trace keeps half points and flags which readings are disclosed"),
+        Paper.Contains(TEXT("01:00 饱食 4.5")) && Paper.Contains(TEXT("理智 80（隐藏）")) &&
+        Paper.Contains(TEXT("物资入库 MindGauge")) && Paper.Contains(TEXT("理智 80（可见）")));
     TestTrue(TEXT("Print event delays the missing brief"), Paper.Contains(TEXT("03:00 事件 EVT_PRINT_03")) &&
         Paper.Contains(TEXT("04:00 补件 EVT_PRINT_03")) && Paper.Contains(TEXT("04:00 线索 Boots")));
     TestTrue(TEXT("Worker gets paper and callback before closing"), Paper.Contains(TEXT("04:00 线索 Third")) &&
@@ -43,8 +46,9 @@ bool FAuthoringSimulationTest::RunTest(const FString&)
         Dark.Contains(TEXT("02:00 停电")) && Dark.Contains(TEXT("停电，先去配电箱")) &&
         Dark.Contains(TEXT("03:00 选择 Leave")) && Dark.Contains(TEXT("03:00 复电")) &&
         !Dark.Contains(TEXT("人工")) && !Dark.Contains(TEXT("04:00 线索 Index")));
-    TestTrue(TEXT("Survival route reaches midnight"),
-        Simulate(M::Worker, "TakeSheet", 80, false, true).Contains(TEXT("24:00 交班")));
+    const FString FullDay = Simulate(M::Worker, "TakeSheet", 80, false, true);
+    TestTrue(TEXT("Survival route reaches midnight with water left"),
+        FullDay.Contains(TEXT("24:00 交班")) && !FullDay.Contains(TEXT("水分 0.0")));
 
     Choice->FollowHour = 5;
     const FString Revised = Simulate(M::Worker, "TakeSheet");
@@ -61,8 +65,7 @@ bool FAuthoringSimulationTest::RunTest(const FString&)
         Failure.Contains(Choice->FailureText) && Failure.Contains(TEXT("04:00 补件")) &&
         !Failure.Contains(TEXT("04:00 线索 Third")) && !Failure.Contains(TEXT("回访 Union")));
     TestEqual(TEXT("Replay reproduces the entire trace"), Simulate(M::Worker, "TakeSheet", 0), Failure);
-    Draft->Initial.Satiety = 1;
-    Draft->HourlyCost.Satiety = 100;
+    Draft->HourlyCost.Satiety = Draft->Initial.Satiety;
     TestTrue(TEXT("Death stops simulation before the chosen event"),
         Simulate(M::Worker, "TakeSheet").Contains(TEXT("01:00 死亡")));
     Draft->Events = DuplicateObject<UDataTable>(Source->Events, Draft);

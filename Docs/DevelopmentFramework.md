@@ -34,12 +34,13 @@
 | `ActionCommitted` | `OpenBag` | 行动成功受理并已完成整笔结算。拒绝、预览和取消不触发 |
 | `HourAdvanced` | `03` | 进入指定整点，使用两位数字 |
 | `DeliveryArrived` | `Verify`、`Union` | 来源为行动行名或回访、补发对应的事件行名 |
-| `SuppliesDelivered`、`SuppliesCollected` | `Bread` | 正确举报获配给、门口实际领取。可按物品 ID 分别配置敲门声和取件演绎 |
+| `SuppliesDelivered`、`SuppliesCollected` | `Bread` | 正确举报获配给、门口实际领取。事件和选项直接入库也发出 `SuppliesCollected`，可按物品 ID 过滤 |
 | `ClueReceived` | `Ticket` | 本轮第一次取得材料。后续拖到正确人物才回理智，收件本身无奖励 |
 | `ClueMatched` | `Ticket` | 每份线索每局首次正确匹配。事实中 `Subject` 是人物，`SanityGained` 是实际恢复量，包含满值时的 0 |
 | `PowerLost`、`PowerRestored` | 留空、`Line3` | 进入停电、最后一路调回安全区。恢复时可按最后调节的线路过滤 |
 | `ChoiceFailed` | `TakeSheet` | 风险选项提交后判定失败，相关奖励和回访取消 |
 | `EventTriggered`、`BeforeOptions` | `EVT_PRINT_03` | 事件触发后，若有待选项再进入第二个时机。新局 00 点事件也走此流程 |
+| `ResourceBandEntered` | `SanityNormal`、`SanityLow`、`SanityCritical`、`TrustNormal`、`TrustLow` | 比较一次提交前和结算后的区间，跨档只发最终区间。开局、读档、预览、同档、死亡和交班不发出 |
 | `ShiftEnded` | `Death`、`EndHour` | 结算完成，显示总结前 |
 
 **密室机位。** [白盒地图](../Content/Survivor/Maps/L_RoomBlockout.umap)中的 `OfficeZone.Hall` 启用密室导航。中央位置用 `TurnRoom(-1/1)` 切换三种朝向，转身过渡期间禁用物件点击。`FocusZone` 在中央和四区之间切换。控制器只开启 `FromZone == ActiveZone` 的交互盒。`OpenStation` 根据面板同步近景，右键依次返回当前近景、对应朝向的中央机位。进入区域和开面板可分别插入演绎。转向、移动和开面板均不改变玩法版本。相机标签及摆放见[改表现](Prototype.md#改表现)。
@@ -51,7 +52,7 @@
 ## 从一次点击到下一整点
 
 1. 在 03:00 点击回拨。通过 `Session.MakeRequest(CallDuty, CallDuty, None)` 构造请求，自动携带当前 `RunId` 与 `Revision`。自制控件在显示可用操作时生成请求，确认时提交同一份。不要在确认时重新补上最新版本号。
-2. `PreviewAction` 返回 `FDeskOffer`，用 `Reason`、`Hours`、`FinishHour`、`Cost`、`After`、`FailPercent` 和 `Warning` 显示条件与成本。预览不抽签。`Submit` 决定是否确认，`Confirm` 提交，`Back` 撤销。
+2. `PreviewAction` 返回 `FDeskOffer`，用 `Reason`、`Hours`、`FinishHour`、`Cost`、`After`、`FailPercent` 和 `Warning` 显示条件与成本。玩家界面按当前快照的 `bShowSanity` 和 `bShowTrust` 控制数字与概率显示。预览不抽签。`Submit` 决定是否确认，`Confirm` 提交，`Back` 撤销。
 3. `UShiftSession::Execute` 调用 `FShiftModel::Execute` 复核请求。即时行动结算当前结果。耗时行动只推进一小时，先扣生存消耗，饱食归零先判死。存活后先兑现承诺，到终点只归档，普通整点继续投递材料并抽取事件。
 4. 若回拨成功，04:00 证词和缺页补件分别兑现。会话保存完整结果后广播 `OnCommitted`。一次成功提交只有一份 [FShiftResult](../Source/EmptyProject/Model/ShiftResult.h)，包含 `CommitNo`、按发生顺序排列的 `Facts`、反馈和存档状态。用 `RunId + CommitNo + 数组序号` 区分同小时多条事实。仅推进小时的行动会再通知旧接口 `OnHourResolved`。两处不要重复播放。
 5. 控制器依序将事实交给演绎调度器，队列清空后刷新界面与物件。续局、重绘、重新绑定场景只恢复快照，已提交行动不重演。零点开局结果由新局入口单独交给控制器，提交号从 0 开始。
@@ -59,16 +60,20 @@
 ## 状态与数据
 
 - **配置**　[DA_GameSettings](../Content/Survivor/Data/DA_GameSettings.uasset) 持有基础数值、版本、随机种子和六张玩法表。[DA_RoomProfile](../Content/Survivor/Data/DA_RoomProfile.uasset) 维护密室交互、镜头、灯光和演绎。几何与相机姿态留在地图。模式可另引旧演绎表。编辑器里回菜单后重新加载规则，切机位或重绑关卡不会清空本轮。
+- **生存**　食水用半格步进，`Initial` 兼作满值上限，`FShiftVitals::Add` 统一限幅。`Preview` 包含即时补给和已知小时费用，执行时重验。随机事件的 `TriggerCost` 在触发时才扣。回访的消耗、发放物品、文本和线索随预约保存，到期兑现一次。补件不会再次触发事件。详见[工作台参数](AuthoringManual.md#食水与监测道具)。
+- **读数权限**　模型保留真值，按全局设置和正数随身库存计算两项可见性，重开与续局均重算。被动设备不可消耗。正式 UI、预览和玩家回放按权限显示，日志用定性反馈。蓝图不要直接把 `Vitals`、`FailPercent` 或 `SanityGained` 绑定为公开文字。
 - **交付**　`FShiftRun.Queue` 以本轮单调递增的 `DeliveryId` 区分任务，以 `Kind / OriginId / Subject / Due` 区分来源、对象和时刻。待办文字用于显示。停电期间无法使用终端或要求通电的选项。已受理的回信按时记入笔记。实物送达门口后需另行领取。
-- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。新结构为版本 3。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
+- **存档**　`UOfficeSave` 分开保存本轮、跨轮和已触发的每轮一次演绎。存档格式仍为 3，默认玩法规则升至 4，旧规则的本轮进度无法恢复。`Survivor_Office_03` 和 `Survivor_Office_03_B` 交替写入，最新一次写入失败可调用 `RetrySave`，不会重复扣费。规则变更阻止不兼容的本轮续局，仍保留校验通过的跨轮资料。旧版 01、02 保留原文件，不自动导入。
 - **边界**　`BindScene` 只在没有活动局时初始化。`Start` 新建局 ID，`Resume` 恢复已完成的提交，`LeaveToMenu` 才主动离开。调试局隔离，场景重绑保留隔离状态。
 
 ## 自动化验证
 
-[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 18 个用例与进程退出码，均以 `Survivor.` 开头。
+[自动化脚本](../Tools/Test-Prototype.ps1) 在两张地图上逐项检查以下 22 个用例与进程退出码，均以 `Survivor.` 开头。
 
 | 测试 | 覆盖范围 |
 | --- | --- |
+| `Model.ResourceEconomy`、`Model.PassiveMonitors` | 满格、整点和即时收支、事件与回访额外扣费、库存生效、读档与异常配置 |
+| `Model.ResourceBands`、`Play.ResourceVisibility` | 资源跨档通知、单项显隐、移除设备、半格预览和失败率提示 |
 | `Model.PrinterBranches`、`Model.Investigation` | 三种记忆、低水分 04 点取纸、06 点回访、共鸣与来源去重 |
 | `Model.TimeAndSave`、`Model.RandomSignals` | 0/1 小时约束、午夜死亡优先、整点抽取及种子复现 |
 | `Model.DiskRoundTrip`、`Model.SessionLifecycle` | 隔离双槽、场景重绑、过期确认、重复续局、模拟写入失败与回退、规则变化和跨轮记录 |
@@ -95,7 +100,7 @@
 
 - **开局。** 控制器 `ChooseDuration` 选择班次，`BeginShift` 启动一道限时题，`AnswerQuiz` 提交从 0 开始的答案。超时或跳过传 `INDEX_NONE`。模型按 `FShiftOpening` 结算一次，奖品直接进库存。进入密室才开始计时与存档。快玩取 `EndHour`，全天为 24，续局恢复存档中的模式。
 - **线索板。** [ClueBoard](../Source/EmptyProject/View/ClueBoard.cpp) 只显示已知人物、标签和线索。拖动开始记录版本，释放时提交 `Pin / 人物 ID / 线索 ID`，也可依次点选。模型只在提交时检查 `MatchPersonIds`。同一线索同时只能挂给一个人，重复提交同一对可撤下。可撤下的 `Pins` 和本轮已奖励的 `MatchedClues` 分开保存。`Supports` 用于印证，`bTarget` 用于举报。
-- **事件。** `DT_Events.Chance` 控制出现率。`DT_EventOptions.bSanityRisk` 启用选项失败率。预览按当前理智显示概率，确认前可返回整理线索。正式提交按种子、小时和选项行名独立判定。失败仍消耗时间和成本，已承诺的补件照常送达。免费退出不能有风险或依赖供电。
+- **事件。** `DT_Events.Chance` 控制出现率。`DT_EventOptions.bSanityRisk` 启用选项失败率。预览按当前理智计算概率，只有能读理智时才显示百分比，确认前可返回整理线索。正式提交按种子、小时和选项行名独立判定。失败仍消耗时间和成本，已承诺的补件照常送达。免费退出不能有风险或依赖供电。
 - **调压。** 控制器 `SelectLine(0..2)` 和 `AdjustVoltage(bRaise)` 提交 `AdjustVoltage / Line1..Line3 / Raise 或 Lower`。[ShiftPower](../Source/EmptyProject/Model/ShiftPower.cpp) 持有真实偏移，跨时先按刚度过的一小时扣黑暗损耗，再判断旧失衡是否跳闸，最后生成新波动。首次跨时至少一路失衡。三路调好即复电。
 - **读数。** [PowerPanel](../Source/EmptyProject/View/PowerPanel.cpp) 只读快照 `Power`。极低理智时固定一路偏一格，总警报始终可信。真值随局保存，读数在结算、调试与续局后重建。演绎和重绘无权修改它们。
 

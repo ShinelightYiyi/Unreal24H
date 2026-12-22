@@ -232,6 +232,30 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render cues"),SaveShot(Workbench,Dir/TEXT("RoomCues.png")));
+            Workbench->C.SelectTable("Settings");
+            Workbench->Show(EWorkbenchPage::Library);
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render resource settings"),SaveShot(Workbench,Dir/TEXT("Resources.png")));
+            const auto Field=FindInput(Workbench,"HourlyCost.Water");
+            if (TestTrue(TEXT("Water step input"),Field.IsValid()))
+            {
+                auto& Editor=Workbench->C;
+                auto Fill=[&](const TCHAR* Text){
+                    FSlateApplication::Get().SetKeyboardFocus(Field,EFocusCause::SetDirectly);
+                    Field->SetText(FText::FromString(Text));
+                    FSlateApplication::Get().ClearKeyboardFocus();
+                };
+                const float OriginalValue=Editor.Data()->HourlyCost.Water;
+                Fill(TEXT("0.25"));
+                TestTrue(TEXT("Quarter units are rejected"),Editor.bError && !Editor.Draft.IsDirty());
+                const float Next=OriginalValue==1.5f ? .5f : 1.5f;
+                Fill(Next==1.5f ? TEXT("1.5") : TEXT("0.5"));
+                TestEqual(TEXT("Half units round-trip through the input"),Editor.Data()->HourlyCost.Water,Next);
+                Editor.History(false);
+                TestFalse(TEXT("Undo water cost"),Editor.Draft.IsDirty());
+            }
             Window->RequestDestroyWindow();
         },.6f));
     }

@@ -36,6 +36,12 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
         Baseline->GetNumberField(TEXT("rulesVersion")) == Source->RulesVersion);
     const auto Schema = Baseline->GetObjectField(TEXT("schema"));
     const auto Actions = Schema->GetObjectField(TEXT("Actions"));
+    const auto Food = Actions->GetObjectField(TEXT("Cost"))->GetObjectField(TEXT("fields"))->GetObjectField(TEXT("Satiety"));
+    TestTrue(TEXT("Half-point values exported as numbers with a step"),
+        Food->GetStringField(TEXT("type"))==TEXT("number") && Food->GetNumberField(TEXT("step"))==.5 &&
+        Baseline->GetObjectField(TEXT("settings"))->GetObjectField(TEXT("HourlyCost"))->GetNumberField(TEXT("Water"))==Source->HourlyCost.Water);
+    TestEqual(TEXT("Item grants use the inventory table"),
+        Schema->GetObjectField(TEXT("Events"))->GetObjectField(TEXT("GrantItem"))->GetStringField(TEXT("targetTable")), FString(TEXT("Items")));
     TestFalse(TEXT("Retired compatibility field"), Actions->GetObjectField(TEXT("bStrenuous"))->GetBoolField(TEXT("editable")));
     const auto Hours = Actions->GetObjectField(TEXT("Verb"))->GetObjectField(TEXT("allowedHours"));
     TestTrue(TEXT("Duration capabilities come from the model"), Hours->GetArrayField(TEXT("Rest")).Num() == 1 &&
@@ -121,6 +127,8 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     Third->Supports.Reset();
     Third->SourceId = TEXT("K7");
     Paper->Message = TEXT("纸联\n“第二页”");
+    Paper->GrantItem = "Bottle";
+    Paper->TriggerCost.Water = .5f;
     Paper->Choices = {TEXT("TakeSheet"), TEXT("CallDuty")};
     Draft->HourlyClues = {NAME_None, TEXT("Boots")};
     TSharedPtr<FJsonObject> Edited;
@@ -145,6 +153,9 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Printer row retained"), Events.IsValidIndex(Index))) return false;
     const auto Fields = Events[Index]->AsObject()->GetObjectField(TEXT("fields"));
     TestEqual(TEXT("Multiline author text"), Fields->GetStringField(TEXT("Message")), Paper->Message);
+    TestTrue(TEXT("Half costs and event item grants survive export"),
+        Fields->GetObjectField(TEXT("TriggerCost"))->GetNumberField(TEXT("Water"))==.5 &&
+        Fields->GetStringField(TEXT("GrantItem"))==TEXT("Bottle"));
     const auto& Choices = Fields->GetArrayField(TEXT("Choices"));
     TestTrue(TEXT("Original choice order"), Choices.Num() == 2 && Choices[0]->AsString() == TEXT("TakeSheet") &&
         Choices[1]->AsString() == TEXT("CallDuty"));
@@ -158,6 +169,9 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     TestTrue(TEXT("Option links to action"), HasReference("Actions", "TakeSheet", TEXT("TakeSheet · Action")));
     TestFalse(TEXT("Same ID in different tables is not the same row"), HasReference("Actions", "TakeSheet", TEXT("Choices")));
     TestTrue(TEXT("Nested prize"), HasReference("Items", Draft->Quiz.Prize, TEXT("Quiz.Prize")));
+    TestTrue(TEXT("Item usage includes passive devices and trigger awards"),
+        HasReference("Items","MindGauge",TEXT("TakeSheet · GrantItem")) &&
+        HasReference("Items","Bottle",TEXT("EVT_PRINT_03 · GrantItem")));
     TestTrue(TEXT("Indexed briefing"), HasReference("Clues", "Boots", TEXT("HourlyClues[1]")));
     TestTrue(TEXT("References are included in the document"), Edited->GetArrayField(TEXT("references")).ContainsByPredicate(
         [](const TSharedPtr<FJsonValue>& Value)

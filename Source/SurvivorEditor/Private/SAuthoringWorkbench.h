@@ -57,7 +57,7 @@ private:
     void Timeline(int32 Column,const TArray<TPair<FString,float>>& Parts);
     void RenderEventList();
     void RenderForm(int32 Column, FName Table, FName Row);
-    void RenderFields(int32 Column, const UStruct* Type, const FLookup& Resolve);
+    void RenderFields(int32 Column, const UStruct* Type, const FLookup& Resolve, FName Group=NAME_None);
     void References(int32 Column, FName Table, FName Row);
     void CopyControls(int32 Column, const FString& Caption, TFunction<void(FName)> OnCreate);
 };

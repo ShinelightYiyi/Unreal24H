@@ -40,7 +40,7 @@ $passed = @(
 )
 $expected = @(
     'Survivor.Authoring.Workbench', 'Survivor.Authoring.Draft', 'Survivor.Authoring.IsolatedSave',
-    'Survivor.Authoring.Simulation', 'Survivor.Authoring.Snapshot',
+    'Survivor.Authoring.Simulation', 'Survivor.Authoring.Snapshot', 'Survivor.Authoring.ResourceDefaults',
     'Survivor.Authoring.CaseGraph', 'Survivor.Authoring.CasePlayback',
     'Survivor.Authoring.CaseInvestigation', 'Survivor.Authoring.CaseLinks', 'Survivor.Authoring.RoomDefaults'
 )

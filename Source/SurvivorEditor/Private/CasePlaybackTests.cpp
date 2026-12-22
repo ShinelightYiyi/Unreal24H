@@ -45,6 +45,8 @@ bool FAuthoringCasePlaybackTest::RunTest(const FString&)
         TestEqual(TEXT("Jam visible when printer triggers"), Frame.Evidence.Contains("Jam"), Hour >= 3);
         TestEqual(TEXT("Delayed brief delivered on time"), Frame.Evidence.Contains("Boots"), Hour >= 4);
         TestEqual(TEXT("Paid branch material delivered on completion"), Frame.Evidence.Contains("Third"), Hour >= 4);
+        TestEqual(TEXT("Player sees sanity only after receiving the gauge"), Frame.Sanity.IsSet(), Hour>=4);
+        TestFalse(TEXT("Sanity gauge never discloses trust"), Frame.Trust.IsSet());
         TestEqual(TEXT("Scheduled callback hidden until delivered"), Frame.Events.Contains("Union"), Hour >= 6);
         TestFalse(TEXT("Other routes are hidden"), Frame.Events.Contains("Audit") ||
             Frame.Evidence.Contains("Index") || Frame.Evidence.Contains("Roster"));
@@ -55,6 +57,8 @@ bool FAuthoringCasePlaybackTest::RunTest(const FString&)
     TestTrue(TEXT("Rescheduled callback uses draft time"), Frames.Num() == 7 &&
         !Frames[4].Events.Contains("Union") && Frames[5].Events.Contains("Union"));
     Run(M::Operator, "ReadQueue", true);
+    TestTrue(TEXT("Receiver reveals only trust on the other path"), Frames.IsValidIndex(4) &&
+        !Frames[3].Trust.IsSet() && Frames[4].Trust.IsSet() && !Frames[4].Sanity.IsSet());
     TestTrue(TEXT("Different route replaces the previous one and reaches 24:00"), Frames.Num() == 25 &&
         Frames[4].Evidence.Contains("Index") && !Frames[5].Events.Contains("Audit") &&
         Frames[6].Events.Contains("Audit") && !Frames.Last().Events.Contains("Union") &&
@@ -69,8 +73,7 @@ bool FAuthoringCasePlaybackTest::RunTest(const FString&)
     TestTrue(TEXT("Missed event grants no event materials and does not hold the brief"), Frames.Num() == 7 &&
         Frames[3].Evidence.Contains("Boots") && !Frames.Last().Events.Contains("EVT_PRINT_03") &&
         !Frames.Last().Evidence.Contains("Jam") && !Frames.Last().Evidence.Contains("Third"));
-    Draft->Initial.Satiety = 1;
-    Draft->HourlyCost.Satiety = 100;
+    Draft->HourlyCost.Satiety = Draft->Initial.Satiety;
     Run(M::Worker, "TakeSheet");
     TestTrue(TEXT("Death stops before new arrivals"), Frames.Num() == 2 &&
         Frames.Last().bEnded && Frames.Last().Hour == 1 && !Frames.Last().Evidence.Contains("Gate"));

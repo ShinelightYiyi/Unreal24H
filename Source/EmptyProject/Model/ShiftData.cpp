@@ -1,9 +1,20 @@
 #include "Model/ShiftData.h"
 
-void FShiftVitals::Add(const FShiftVitals& D, int32 Sign)
+bool FShiftVitals::ValidMeter(float Value, float Limit)
 {
-    Satiety = FMath::Clamp(Satiety + Sign * D.Satiety, 0, 100);
-    Water = FMath::Clamp(Water + Sign * D.Water, 0, 100);
+    return FMath::IsFinite(Value) && Value>=0.f && Value<=Limit && FMath::Frac(Value*2.f)==0.f;
+}
+
+bool FShiftVitals::IsValid() const
+{
+    return ValidMeter(Satiety) && ValidMeter(Water) &&
+        FMath::IsWithinInclusive(Trust,0,100) && FMath::IsWithinInclusive(Sanity,0,100);
+}
+
+void FShiftVitals::Add(const FShiftVitals& D, int32 Sign, const FShiftVitals& Limits)
+{
+    Satiety = FMath::Clamp(Satiety + Sign * D.Satiety, 0.f, Limits.Satiety);
+    Water = FMath::Clamp(Water + Sign * D.Water, 0.f, Limits.Water);
     Trust = FMath::Clamp(Trust + Sign * D.Trust, 0, 100);
     Sanity = FMath::Clamp(Sanity + Sign * D.Sanity, 0, 100);
 }
@@ -45,15 +56,9 @@ TArray<FString> UShiftSettings::CheckRules() const
     CheckTable(Options, FDeskChoiceRow::StaticStruct());
     if (!Errors.IsEmpty()) return Errors;
 
-    auto Valid = [](const FShiftVitals& V)
-    {
-        for (int32 Value : {V.Satiety,V.Water,V.Trust,V.Sanity})
-            if (Value < 0 || Value > 100) return false;
-        return true;
-    };
-    if (EndHour < 1 || EndHour > 24 || !Valid(Initial) || !Initial.Satiety || !Valid(HourlyCost)
-        || !FMath::IsWithinInclusive(LowTrust,0,100) || !FMath::IsWithinInclusive(DryBelow,0,100))
-        Errors.Add(TEXT("请检查终点、资源初值、每小时消耗与阈值"));
+    if (EndHour < 1 || EndHour > 24 || !Initial.IsValid() || !Initial.Satiety || !Initial.Water || !HourlyCost.IsValid()
+        || !FMath::IsWithinInclusive(LowTrust,0,100) || !FShiftVitals::ValidMeter(DryBelow,Initial.Water))
+        Errors.Add(TEXT("检查班次及资源。食水满值 0.5–5，每小时消耗 0–5，按半格填写。缺水阈值不可超过水分满值。"));
     if (!Power.IsValid() || !FMath::IsWithinInclusive(MatchSanity,0,100) || !FMath::IsWithinInclusive(RestSanity,0,100) ||
         !FMath::IsWithinInclusive(LowSanity,Power.CriticalSanity,100) ||
         !FMath::IsWithinInclusive(LowFailPercent,0,100) || !FMath::IsWithinInclusive(CriticalFailPercent,LowFailPercent,100))
@@ -68,7 +73,13 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Items->GetRowNames())
     {
         const auto& R = *Item(Id);
-        if (R.Initial < 0 || R.InBag < 0 || !Valid(R.Restore)) Errors.Add(TEXT("物资数值无效  ") + Id.ToString());
+        if (R.Initial < 0 || R.InBag < 0 || !R.Restore.IsValid()) Errors.Add(TEXT("物资数值无效  ") + Id.ToString());
+        if (R.IsPassive() && !R.Restore.IsZero())
+            Errors.Add(TEXT("监测道具持有即生效，使用恢复值须全部为零  ")+Id.ToString());
+        // One hourly event, its choice and one follow-up can each grant a supply.
+        const int64 Possible=int64(R.Initial)+R.InBag+(Quiz.Prize==Id ? 1 : 0)+
+            (RewardItem==Id ? Characters->GetRowMap().Num() : 0);
+        if (Possible>MAX_int32-3*24) Errors.Add(TEXT("物资库存可能溢出  ")+Id.ToString());
     }
     int32 TargetCount = 0, FirstCount = 0;
     for (FName Id : Characters->GetRowNames())
@@ -97,7 +108,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             Errors.Add(TEXT("线索板需保留免费 Pin 行动"));
         if (!R.HasValidDuration())
             Errors.Add(TEXT("DT_Actions 行动时长无效，等待、休息、搜查和举报固定 1 小时，事件选项可选 0 或 1，其他行动即时  ") + Id.ToString());
-        if (!Valid(R.Cost) || R.MinTrust < 0 || R.MinTrust > 100)
+        if (!R.Cost.IsValid() || R.MinTrust < 0 || R.MinTrust > 100)
             Errors.Add(TEXT("DT_Actions 行动成本或信任要求无效  ") + Id.ToString());
         Verbs.Add(R.Verb);
         if (R.Verb == EDeskVerb::Wait && R.HasValidDuration() && R.Unrestricted())
@@ -118,6 +129,8 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Options->GetRowNames())
     {
         const auto& R = *Choice(Id);
+        if (!R.GrantItem.IsNone() && !Item(R.GrantItem))
+            Errors.Add(TEXT("选项发放物资不存在  ")+Id.ToString());
         if (R.bSanityRisk && R.FailureText.IsEmpty()) Errors.Add(TEXT("风险选项缺少失败反馈  ") + Id.ToString());
         if (!Action(R.Action) || Action(R.Action)->Verb != EDeskVerb::Option ||
             (!R.GrantClue.IsNone() && !Clue(R.GrantClue)) ||
@@ -128,6 +141,10 @@ TArray<FString> UShiftSettings::CheckRules() const
     for (FName Id : Events->GetRowNames())
     {
         const auto& R = *Event(Id);
+        if (!R.GrantItem.IsNone() && !Item(R.GrantItem))
+            Errors.Add(TEXT("事件发放物资不存在  ")+Id.ToString());
+        if (!R.TriggerCost.IsEventCost())
+            Errors.Add(TEXT("触发额外消耗仅可填写食水，范围 0–5，按半格填写  ")+Id.ToString());
         if (R.Hour < -1 || R.Hour >= EndHour || (R.Hour == -1 && !R.Choices.IsEmpty()))
             Errors.Add(TEXT("DT_Events 普通事件必须在终点前，-1 只用于无选项回访  ") + Id.ToString());
         if (R.Chance < 0 || R.Chance > 100 ||

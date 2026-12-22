@@ -41,10 +41,6 @@ const TCHAR* RoomName(FName Zone)
 const TCHAR* Memories[] = { TEXT("首次值班"), TEXT("工人回忆"), TEXT("终端熟练工") };
 
 FString Hour(int32 H) { return FString::Printf(TEXT("%02d:00"),H); }
-FString Meters(const FShiftVitals& M)
-{
-    return FString::Printf(TEXT("饱食  %02d      水分  %02d      信任  %02d      理智  %02d"),M.Satiety,M.Water,M.Trust,M.Sanity);
-}
 
 Widget Text(const FString& S, int32 Size = 16, FLinearColor Color = Bone, bool bBold = false)
 {
@@ -78,12 +74,41 @@ Widget Button(const FString& S, TFunction<void()> Fn, bool bActive = false, bool
         [Text(S,Size,bActive && bEnabled ? Ink : bEnabled ? Bone : Muted,bActive)];
 }
 
-FString Cost(const FShiftVitals& D)
+// Both the HUD and the confirmation page use the same disclosure flags. Keep
+// exact numbers next to the gauge so an empty half-cell remains unambiguous.
+Widget Meters(const FOfficeSnapshot& S, const FShiftVitals& M, const FShiftVitals& Full, bool bCompact=false)
 {
-    FString S;
-    auto Add = [&](const TCHAR* Name,int32 N){ if (N) S += FString::Printf(TEXT("   %s -%d"),Name,N); };
-    Add(TEXT("饱食"),D.Satiety); Add(TEXT("水分"),D.Water); Add(TEXT("信任"),D.Trust); Add(TEXT("理智"),D.Sanity);
-    return S;
+    auto Strip = SNew(SHorizontalBox);
+    auto Reading = [&](const TCHAR* Name, float Value, FLinearColor Color)
+    {
+        Strip->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)
+            [Text(FString::Printf(TEXT("%s  %g"),Name,Value),bCompact ? 14 : 16,Color,true)];
+    };
+    auto Gauge = [&](const TCHAR* Name, float Value, float Limit, FLinearColor Color)
+    {
+        Reading(Name,Value,Color);
+        if (!bCompact)
+        {
+            auto Cells = SNew(SHorizontalBox);
+            for (int32 I=0; I<FMath::CeilToInt(Limit); ++I)
+            {
+                const float Capacity = FMath::Min(1.f,Limit-I);
+                const float Fill = FMath::Clamp(Value-I,0.f,Capacity);
+                Cells->AddSlot().AutoWidth().Padding(0,0,3,0)
+                    [SNew(SBox).HeightOverride(10).WidthOverride(16*Capacity)
+                        [SNew(SOverlay)
+                            +SOverlay::Slot()[Tile(SNullWidget::NullWidget,FLinearColor(.095f,.15f,.155f),FMargin(0))]
+                            +SOverlay::Slot().HAlign(HAlign_Left)
+                                [SNew(SBox).WidthOverride(16*Fill)[Tile(SNullWidget::NullWidget,Color,FMargin(0))]]]];
+            }
+            Strip->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,18,0)[Cells];
+        }
+    };
+    Gauge(TEXT("饱食"),M.Satiety,Full.Satiety,Bone);
+    Gauge(TEXT("水分"),M.Water,Full.Water,Cyan);
+    if (S.bShowTrust) Reading(TEXT("政府信任"),M.Trust,Amber);
+    if (S.bShowSanity) Reading(TEXT("理智"),M.Sanity,Cyan);
+    return Strip;
 }
 
 struct FPage
@@ -98,6 +123,21 @@ struct FPage
     explicit FPage(AOfficeController* Owner)
         : PC(Owner),Session(PC->Session),S(Session->Read()),D(Session->Settings()),Screen(PC->Screen) {}
 
+    FString Cost(const FShiftVitals& Delta, bool bGain=false) const
+    {
+        FString Detail;
+        auto Add = [&](const TCHAR* Name, float Quantity, bool bVisible=true)
+        {
+            if (!Quantity) return;
+            if (bVisible) Detail += FString::Printf(TEXT("   %s %s%g"),Name,bGain ? TEXT("+") : TEXT("-"),Quantity);
+            else Detail += FString::Printf(TEXT("   %s%s"),Name,bGain ? TEXT("上升") : TEXT("下降"));
+        };
+        Add(TEXT("饱食"),Delta.Satiety);
+        Add(TEXT("水分"),Delta.Water);
+        Add(TEXT("信任"),Delta.Trust,S.bShowTrust);
+        Add(TEXT("理智"),Delta.Sanity,S.bShowSanity);
+        return Detail;
+    }
     void Line(const FString& Str, FLinearColor Clr = Bone, int32 Size = 16) { Row(C,Text(Str,Size,Clr)); }
     void Section(const FString& Str) { Row(C,Text(Str,14,Amber,true),10); }
     void Link(E Station, const FString& Label) { Row(C,Button(Label,[P=PC,Station]{P->OpenStation(Station);})); }
@@ -113,7 +153,7 @@ struct FPage
         {
             Label += Offer.Hours ? FString::Printf(TEXT("      %dh  >  %02d:00"),Offer.Hours,Offer.FinishHour) : FString(TEXT("    ·    即时"));
             Label += Cost(Offer.Cost);
-            if (Offer.FailPercent) Label += FString::Printf(TEXT("   失败率 %d%%"),Offer.FailPercent);
+            if (S.bShowSanity && Offer.FailPercent) Label += FString::Printf(TEXT("   失败率 %d%%"),Offer.FailPercent);
         }
         Row(C,Button(Label,[P=PC,Q]{P->Submit(Q);},bLit,Offer.Allowed(),15));
     }
@@ -213,7 +253,7 @@ struct FPage
         if (const auto* Person = D->Person(Q.Subject)) Line(Person->Label,Cyan,20);
         Line(Hour(S.Hour) + TEXT("    >    ") + Hour(O.FinishHour) + Cost(O.Cost),Amber,18);
         Line(R->Verb == V::Rest ? TEXT("休息后余量  /  已计入每小时消耗与恢复") : TEXT("预计余量  /  仅计确定消耗"),Muted,14);
-        Line(Meters(O.After),Bone,15);
+        Row(C,Meters(S,O.After,D->Initial,true));
         if (!O.Warning.IsEmpty()) Line(O.Warning,Rust);
         for (auto& T : S.Promises) Line(T,Muted,14);
         Row(C,Button(TEXT("确认执行"),[P]{ P->Confirm(); },true));
@@ -245,8 +285,20 @@ struct FPage
         for (FName Key : D->Items->GetRowNames())
         {
             const auto& Item = *D->Item(Key);
-            FString Info = FString::Printf(TEXT("%s   × %d    "),*Item.Label,S.Stock.FindRef(Key));
-            Info += Cost(Item.Restore).Replace(TEXT("-"),TEXT("+"));
+            const int32 Count = S.Stock.FindRef(Key);
+            FString Info = FString::Printf(TEXT("%s   × %d    "),*Item.Label,Count);
+            if (Item.IsPassive())
+            {
+                if (Count>0)
+                {
+                    Info += TEXT("持有生效");
+                    if (Item.bRevealSanity) Info += TEXT("   /   理智");
+                    if (Item.bRevealTrust) Info += TEXT("   /   政府信任");
+                    Line(Info,Cyan,15);
+                }
+                continue;
+            }
+            Info += Cost(Item.Restore,true);
             Command(Act,Key,NAME_None,Info);
         }
     }
@@ -259,9 +311,10 @@ struct FPage
         {
             Section(Event->Title);
             Line(Event->Message);
-            if (S.Vitals.Sanity < D->LowSanity)
+            if (!S.bShowSanity || S.Vitals.Sanity < D->LowSanity)
             {
-                Line(TEXT("理智偏低。先匹配线索，可以降低失败率。"),Amber,15);
+                Line(S.bShowSanity ? TEXT("理智偏低。先匹配线索，可以降低失败率。") :
+                    TEXT("先整理线索，或许能让你冷静下来。"),Amber,15);
                 Link(E::Board,TEXT("去整理线索    /    保留本次事件"));
             }
             for (FName Key : Event->Choices)
@@ -322,9 +375,11 @@ struct FPage
                 else if (Screen==E::Rest && Verb==V::Rest)
                 {
                     Section(TEXT("休息    /    一小时"));
-                    Line(FString::Printf(TEXT("理智 +%d。休息期间照常消耗食水。"),D->RestSanity),Cyan);
+                    Line(S.bShowSanity ? FString::Printf(TEXT("理智 +%d。休息期间照常消耗食水。"),D->RestSanity) :
+                        FString(TEXT("休息可以缓解压力，期间照常消耗食水。")),Cyan);
                     if (S.Power.bBlackout)
-                        Line(FString::Printf(TEXT("停电中，黑暗会额外消耗 %d 点理智。"),D->Power.DarkSanityCost),Rust,15);
+                        Line(S.bShowSanity ? FString::Printf(TEXT("停电中，黑暗会额外消耗 %d 点理智。"),D->Power.DarkSanityCost) :
+                            FString(TEXT("黑暗让人难以安心入睡，建议先恢复供电。")),Rust,15);
                     Command(Act);
                 }
             });
@@ -398,15 +453,15 @@ struct FPage
     {
         auto* P = PC;
         Line(TEXT("修改后自动隔离，不覆盖正常存档。跳时会清空在途行动与待办。"),Amber,14);
-        auto Pair = [&](const TCHAR* Title, FName Key, int32 N, int32 Step, FName Item = NAME_None)
+        auto Pair = [&](const TCHAR* Title, FName Key, double N, int32 Step, FName Item = NAME_None)
         {
             Row(C,SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("%s    %d"),Title,N))]
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("%s    %.10g"),Title,N))]
                 +SHorizontalBox::Slot().AutoWidth()[Button(TEXT(" − "),[=]{ P->Debug(Key,-Step,Item); })]
                 +SHorizontalBox::Slot().AutoWidth().Padding(5,0)[Button(TEXT(" + "),[=]{ P->Debug(Key,Step,Item); })]);
         };
         Pair(TEXT("小时"),"Hour",S.Hour,1);
-        Pair(TEXT("饱食"),"Food",S.Vitals.Satiety,10); Pair(TEXT("水分"),"Water",S.Vitals.Water,10);
+        Pair(TEXT("饱食"),"Food",S.Vitals.Satiety,1); Pair(TEXT("水分"),"Water",S.Vitals.Water,1);
         Pair(TEXT("信任"),"Trust",S.Vitals.Trust,10); Pair(TEXT("理智"),"Sanity",S.Vitals.Sanity,10);
         for (const auto& It : S.Stock) Pair(*D->Item(It.Key)->Label,"Item",It.Value,1,It.Key);
         Pair(TEXT("种子"),"Seed",Session->Seed(),1);
@@ -537,7 +592,9 @@ struct FPage
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(32,0,0,0)[Text(
                     S.Power.bBlackout ? TEXT("停电  /  终端离线") : S.Power.bWarning ? TEXT("电压失衡  /  下个整点停电") : TEXT("供电正常"),
                     17,S.Power.bBlackout ? Rust : S.Power.bWarning ? Amber : Cyan,true)]
-                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).HAlign(HAlign_Right)[Text(Meters(S.Vitals),17,S.Vitals.Sanity < D->LowSanity ? Amber : Cyan)];
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).HAlign(HAlign_Right)
+                    [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                        [Meters(S,S.Vitals,D->Initial)]];
             if (PC->IsRoom())
             {
                 if (Screen != E::Summary && Screen != E::Pause && Screen != E::Debug)
@@ -580,7 +637,9 @@ struct FPage
                     if (S.Vitals.Satiety <= D->HourlyCost.Satiety * 2)
                         Row(Notice,Text(TEXT("饱食即将耗尽，先去 6 补给架吃东西。"),15,Rust),0);
                     else if (S.Power.bBlackout)
-                        Row(Notice,Text(FString::Printf(TEXT("每小时理智 -%d。打开 8 配电箱调压即可复电。"),D->Power.DarkSanityCost),15,Rust),0);
+                        Row(Notice,Text(S.bShowSanity ?
+                            FString::Printf(TEXT("每小时理智 -%d。打开 8 配电箱调压即可复电。"),D->Power.DarkSanityCost) :
+                            FString(TEXT("黑暗令人不安。打开 8 配电箱调压即可复电。")),15,Rust),0);
                     else if (!S.ActiveEvent.IsNone())
                         Row(Notice,Text(TEXT("待处理    /    ") + D->Event(S.ActiveEvent)->Title,15,Cyan),0);
                     else if (S.bBagOpen && !S.CorrectReports())

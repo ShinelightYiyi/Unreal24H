@@ -16,6 +16,7 @@ void AppendResult(FString& Log, const FOfficeSnapshot& State, const FShiftResult
         case EShiftFact::EventTriggered: Label = TEXT("事件"); break;
         case EShiftFact::ChoiceFailed: Label = TEXT("判定失败"); break;
         case EShiftFact::ClueReceived: Label = TEXT("线索"); break;
+        case EShiftFact::SuppliesCollected: Label = TEXT("物资入库"); break;
         case EShiftFact::PowerLost: Label = TEXT("停电"); break;
         case EShiftFact::PowerRestored: Label = TEXT("复电"); break;
         case EShiftFact::DeliveryArrived:
@@ -39,8 +40,9 @@ void AppendVitals(FString& Log, const FOfficeSnapshot& S, const FPowerReadout& A
 {
     const auto& V = S.Vitals;
     const auto& Volts = S.Power.Volts;
-    Log.Appendf(TEXT("%02d:00 饱食 %d  水分 %d  信任 %d  理智 %d  %s  表显 %d/%d/%d V"),
-        S.Hour, V.Satiety, V.Water, V.Trust, V.Sanity,
+    Log.Appendf(TEXT("%02d:00 饱食 %.1f  水分 %.1f  信任 %d（%s）  理智 %d（%s）  %s  表显 %d/%d/%d V"),
+        S.Hour, V.Satiety, V.Water, V.Trust, S.bShowTrust ? TEXT("可见") : TEXT("隐藏"),
+        V.Sanity, S.bShowSanity ? TEXT("可见") : TEXT("隐藏"),
         S.Power.bBlackout ? TEXT("停电") : S.Power.bWarning ? TEXT("失衡") : TEXT("正常"),
         Volts[0], Volts[1], Volts[2]);
     if (S.Power.bDistorted)
@@ -94,6 +96,10 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         if (Frames.IsEmpty() || Frames.Last().Hour != S.Hour) Frames.AddDefaulted();
         auto& Frame = Frames.Last();
         Frame.Hour = S.Hour;
+        Frame.Satiety = S.Vitals.Satiety;
+        Frame.Water = S.Vitals.Water;
+        Frame.Sanity = S.bShowSanity ? TOptional<int32>(S.Vitals.Sanity) : TOptional<int32>();
+        Frame.Trust = S.bShowTrust ? TOptional<int32>(S.Vitals.Trust) : TOptional<int32>();
         Frame.People = S.People;
         Frame.Evidence = S.Evidence;
         // The model adds callbacks to Seen on delivery, not on scheduling.
@@ -176,9 +182,14 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         if (!(bBlackout && Hour <= Target->Hour) && !Repair()) return Log;
         for (FName Id : Items)
         {
-            const auto& Gain = Settings->Item(Id)->Restore;
+            const auto* Item = Settings->Item(Id);
+            if (Item->IsPassive()) continue;
+            const auto& Gain = Item->Restore;
+            // Avoid wasting half a bottle whenever the warning threshold exceeds available capacity.
+            const float DrinkAt = FMath::Max(Settings->HourlyCost.Water,
+                FMath::Min(Settings->DryBelow, Settings->Initial.Water - Gain.Water));
             if (S.Stock.FindRef(Id) > 0 && ((Gain.Satiety && S.Vitals.Satiety <= Settings->HourlyCost.Satiety) ||
-                (Gain.Water && S.Vitals.Water <= Settings->DryBelow)))
+                (Gain.Water && S.Vitals.Water <= DrinkAt)))
                 Commit(Request(Use, Id));
         }
         if (const auto* Event = Settings->Event(S.ActiveEvent))
@@ -200,7 +211,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
                     Log.Appendf(TEXT("%d 小时  失败率 %d%%"), Offer.Hours, Offer.FailPercent);
                     const auto& Cost = Offer.Cost;
                     if (!Cost.IsZero())
-                        Log.Appendf(TEXT("  额外消耗 饱食 %d 水分 %d 信任 %d 理智 %d"),
+                        Log.Appendf(TEXT("  额外消耗 饱食 %.1f 水分 %.1f 信任 %d 理智 %d"),
                             Cost.Satiety, Cost.Water, Cost.Trust, Cost.Sanity);
                     Log += TEXT("  ") + Offer.Warning + TEXT("\n");
                 }

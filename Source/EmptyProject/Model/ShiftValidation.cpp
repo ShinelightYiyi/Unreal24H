@@ -17,8 +17,7 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         S.bEnded != (S.bDead || S.Hour == S.EndHour) || S.bDead != (S.Vitals.Satiety == 0) ||
         (S.bEnded && (!S.ActiveEvent.IsNone() || !R.Queue.IsEmpty()))) return false;
     if (S.Memory > EShiftMemory::Operator) return false;
-    for (int32 Value : {S.Vitals.Satiety,S.Vitals.Water,S.Vitals.Trust,S.Vitals.Sanity})
-        if (Value < 0 || Value > 100) return false;
+    if (!S.Vitals.IsValid() || S.Vitals.Satiety>Data->Initial.Satiety || S.Vitals.Water>Data->Initial.Water) return false;
     for (FName Id : S.People) if (!Data->Person(Id)) return false;
     for (FName Id : S.Evidence) if (!Data->Clue(Id)) return false;
     for (FName Id : R.Seen) if (!Data->Event(Id)) return false;
@@ -56,6 +55,11 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
         if (D.DeliveryId <= PreviousId || D.DeliveryId >= R.NextDeliveryId ||
             D.Due <= S.Hour || D.Due > S.EndHour || D.OriginId.IsNone() ||
             (!D.Clue.IsNone() && !Data->Clue(D.Clue)) || !D.Reward.IsNone()) return false;
+        if (D.Kind==EDeliveryKind::FollowUp)
+        {
+            if (!D.TriggerCost.IsEventCost() || (!D.GrantItem.IsNone() && !Data->Item(D.GrantItem))) return false;
+        }
+        else if (!D.GrantItem.IsNone() || !D.TriggerCost.IsZero()) return false;
         PreviousId = D.DeliveryId;
         // A completed command can leave only future consultation, callback or supplement deliveries.
         if (D.Kind == EDeliveryKind::Consultation)

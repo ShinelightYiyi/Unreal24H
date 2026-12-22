@@ -86,12 +86,23 @@ bool FOfficeRoutes::RunTest(const FString&)
         TestFalse(TEXT("no time skip during jam"),M.Execute(C.Q("Wait")).bAccepted);
         TestEqual(TEXT("memory gate"),M.Preview(C.Q("TakeSheet","TakeSheet")).Allowed(),Memo==EShiftMemory::Worker);
         const FName Route = Memo==EShiftMemory::Worker ? "TakeSheet" : Memo==EShiftMemory::Operator ? "ReadQueue" : "CallDuty";
-        if (Memo==EShiftMemory::Worker) M.Run.State.Vitals.Water=20;
+        if (Memo==EShiftMemory::Worker) M.Run.State.Vitals.Water=.5f;
         const auto Request=C.Q(Route,Route);
+        const auto* Choice=M.Data->Choice(Route);
+        if (!TestNotNull(TEXT("Printer branch"),Choice)) return false;
+        const FName Gift=Choice->GrantItem;
+        const int32 Before=S.Stock.FindRef(Gift);
         TestEqual(TEXT("route takes exactly one hour"),M.Preview(Request).Hours,1);
         TestTrue(TEXT("accept route"), M.Execute(Request).bAccepted);
         TestFalse(TEXT("stale double click"),M.Execute(Request).bAccepted);
         TestTrue(TEXT("restore after commitment"),C.Reload());
+        if (!Gift.IsNone())
+        {
+            const auto* Reward=M.Data->Item(Gift);
+            TestTrue(TEXT("branch reward retained once across reload"),S.Stock.FindRef(Gift)==Before+1);
+            TestTrue(TEXT("restored equipment reveals its readings"),
+                Reward && (!Reward->bRevealSanity || S.bShowSanity) && (!Reward->bRevealTrust || S.bShowTrust));
+        }
         TestTrue(TEXT("04:00 supplement and routine"),S.Hour==4 && S.Evidence.Contains("Boots") && S.Evidence.Contains("Bus"));
         if (Memo==EShiftMemory::Worker)
             TestTrue(TEXT("low water still returns paper at 04"),S.Hour==4 && S.Evidence.Contains("Third"));
@@ -122,11 +133,17 @@ bool FOfficeInvestigation::RunTest(const FString&)
     TestTrue(TEXT("resume pending"),C.Reload() && S.Hour==0);
     C.Do("Wait");
     TestTrue(TEXT("four people"),S.People.Num()==4 && S.PendingConsult.IsEmpty());
+    const auto BeforeHear=S.Vitals;
+    if (!TestTrue(TEXT("Both resonance actions configured"),M.Data->Action("Hear") && M.Data->Action("Deep"))) return false;
+    const auto& Hear=M.Data->Action("Hear")->Cost;
+    const auto& Deep=M.Data->Action("Deep")->Cost;
     C.Do("Hear","Elena");
     TestFalse(TEXT("one voice"),M.Execute(C.Q("Hear","Aaron")).bAccepted);
     C.Do("Deep","Elena");
-    TestTrue(TEXT("resonance cost only"),S.Hour==1 && S.Vitals.Satiety==16 && S.Vitals.Water==30 &&
-        S.Vitals.Sanity==M.Data->Initial.Sanity-20);
+    TestTrue(TEXT("resonance cost only"),S.Hour==1 &&
+        S.Vitals.Satiety==BeforeHear.Satiety-Hear.Satiety-Deep.Satiety &&
+        S.Vitals.Water==BeforeHear.Water-Hear.Water-Deep.Water &&
+        S.Vitals.Sanity==BeforeHear.Sanity-Hear.Sanity-Deep.Sanity);
     TestFalse(TEXT("subjective note is not proof"),M.Execute(C.Q("Pin","Elena","Voice")).bAccepted);
     C.Do("Fetch","Elena");
     TestTrue(TEXT("resume after payout"),C.Reload());
@@ -230,7 +247,7 @@ bool FOfficeBoundary::RunTest(const FString&)
     C.Do("OpenBag");
     C.Do("Wait"); C.Do("Wait");
     C.RestorePower();
-    S.Vitals.Water=12;
+    S.Vitals.Water=1.f;
     TestEqual(TEXT("low water search preview"),M.Preview(C.Q("Search","Elena")).Hours,1);
     C.Do("Search","Elena");
     TestTrue(TEXT("search resolved before jam"),S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" && S.Evidence.Contains("Ink"));
@@ -243,7 +260,7 @@ bool FOfficeBoundary::RunTest(const FString&)
     M.Start(EShiftMemory::None,7);
     C.Do("OpenBag");
     S.Hour=23;
-    S.Vitals.Water=10;
+    S.Vitals.Water=.5f;
     C.Do("Search","Elena");
     TestTrue(TEXT("last hour search delivered before end"),S.Hour==24 && S.bEnded && S.Evidence.Contains("Ink"));
     for (bool Death : {false,true})
@@ -252,8 +269,8 @@ bool FOfficeBoundary::RunTest(const FString&)
         C.Do("OpenBag");
         C.Do("Pin","Elena","Ticket");
         S.Hour=23;
-        S.Vitals.Water=10;
-        S.Vitals.Satiety=Death ? 4 : 5;
+        S.Vitals.Water=.5f;
+        S.Vitals.Satiety=M.Data->HourlyCost.Satiety+(Death ? 0.f : .5f);
         C.Do("Verify","Elena");
         C.Do("Report","Elena");
         TestTrue(TEXT("midnight"),S.Hour==24 && S.bEnded && S.bDead==Death);
@@ -266,7 +283,11 @@ bool FOfficeBoundary::RunTest(const FString&)
     }
     M.Start(EShiftMemory::None,7);
     C.Do("OpenBag");
-    C.Do("Use","Bottle"); C.Do("Use","Bottle");
+    for (int32 Left=S.Stock.FindRef("Bottle");Left>0;--Left)
+    {
+        S.Vitals.Water=0;
+        C.Do("Use","Bottle");
+    }
     TestFalse(TEXT("inventory cannot go negative"),M.Execute(C.Q("Use","Bottle")).bAccepted);
     C.Do("Verify","Aaron");
     C.Do("Wait");
@@ -276,8 +297,8 @@ bool FOfficeBoundary::RunTest(const FString&)
     TestTrue(TEXT("no parcel for incorrect reports"),S.DoorStock.IsEmpty());
     C.RestorePower();
     S.Vitals.Trust=M.Data->Initial.Trust;
-    TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear","Elena")).Allowed());
-    S.Vitals.Satiety=8;
+    if (!TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear","Elena")).Allowed())) return false;
+    S.Vitals.Satiety=M.Data->Action("Hear")->Cost.Satiety;
     TestFalse(TEXT("resonance cannot pay last point"),M.Execute(C.Q("Hear","Elena")).bAccepted);
     ++LongCase->RulesVersion;
     TestFalse(TEXT("mismatched save version"),M.Compatible(M.Run));
@@ -337,7 +358,7 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     TestTrue(TEXT("miss leaves ticket available"),S.Pins.IsEmpty() && S.MatchedClues.IsEmpty() && S.Vitals.Sanity==Start);
     TestFalse(TEXT("reject drag from stale board"),M.Execute(Stale).bAccepted);
     auto Match = M.Execute(C.Q("Pin","Elena","Ticket"));
-    TestTrue(TEXT("first match fact"),Match.Facts.Num()==2 && Match.Facts[1].Type==EShiftFact::ClueMatched &&
+    TestTrue(TEXT("first match fact precedes any threshold notification"),Match.Facts.Num()>=2 && Match.Facts[1].Type==EShiftFact::ClueMatched &&
         Match.Facts[1].Id=="Ticket" && Match.Facts[1].Subject=="Elena" && Match.Facts[1].SanityGained==M.Data->MatchSanity);
     C.Do("Pin","Elena","Ticket");
     TestTrue(TEXT("detached reward persists"),C.Reload() && S.Pins.IsEmpty() && S.MatchedClues.Contains("Ticket"));
@@ -363,6 +384,8 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     TestTrue(TEXT("free exit has no risk"),M.Preview(C.Q("Leave","Leave")).FailPercent==0);
     auto Risk = [&](){return M.Preview(C.Q("TakeSheet","TakeSheet")).FailPercent;};
     TestTrue(TEXT("critical risk stable on preview"),Risk()==M.Data->CriticalFailPercent && Risk()==M.Data->CriticalFailPercent);
+    TestFalse(TEXT("hidden sanity cannot reveal the numeric chance in the warning"),
+        M.Preview(C.Q("TakeSheet","TakeSheet")).Warning.Contains(FString::Printf(TEXT("%d%%"),Risk())));
     const auto Before = M.Run;
     C.Do("Pin","Elena","Ticket");
     TestTrue(TEXT("recover clear gauges while power still out"),!S.Power.bDistorted && S.Power.bBlackout && Risk()==M.Data->LowFailPercent);
@@ -377,11 +400,14 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     M.Data=Forced;
     M.Run=Before;
     const auto Request = C.Q("TakeSheet","TakeSheet");
+    const auto FailedItem=Forced->Choice("TakeSheet")->GrantItem;
+    const int32 BeforeFailure=S.Stock.FindRef(FailedItem);
     const auto Failure = M.Execute(Request);
     TestTrue(TEXT("failure spends hour without reward or callback"),Failure.bAccepted && S.Hour==4 &&
         S.ActiveEvent.IsNone() && !S.Evidence.Contains("Third") && S.Evidence.Contains("Boots") && S.Promises.IsEmpty() &&
         Failure.Facts.ContainsByPredicate([](const FShiftFact& F){return F.Type==EShiftFact::ChoiceFailed && F.Id=="TakeSheet";}));
     TestTrue(TEXT("failure is final"),!M.Execute(Request).bAccepted && C.Reload() && !S.Evidence.Contains("Third"));
+    TestEqual(TEXT("failure never grants a successful choice's equipment"),S.Stock.FindRef(FailedItem),BeforeFailure);
     return true;
 }
 

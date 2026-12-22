@@ -301,8 +301,6 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                         SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).ColorAndOpacity(Cream)
                         .AutoWrapText(true).Text_Lambda([Board]{return Board->Choice.Evidence.IsNone() ? Board->Hint : Board->SelectionHint;})
                     ]
-                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,24,0)
-                    [Label(FString::Printf(TEXT("理智    %d"),S.Vitals.Sanity),17,Mint,true)]
                     + SHorizontalBox::Slot().AutoWidth()[Button(PC->IsRoom() ? TEXT("返回工作桌") : TEXT("返回房间"),[PC]{PC->Back();})]
                 ]
             ]
@@ -315,7 +313,9 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                     + SHorizontalBox::Slot().AutoWidth().Padding(0,0,25,0)
                     [Label(FString::Printf(TEXT("线索   /   %02d"),Count),17,Amber,true)]
                     + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-                    [Label(FString::Printf(TEXT("每份线索首次匹配正确，理智 +%d。整理不耗时，线索也可能证明此人清白。"),Data->MatchSanity),14,Cream)]
+                    [Label(S.bShowSanity ?
+                        FString::Printf(TEXT("每份线索首次匹配正确，理智 +%d。整理不耗时，线索也可能证明此人清白。"),Data->MatchSanity) :
+                        FString(TEXT("首次匹配正确能帮你冷静下来。整理不耗时，线索也可能证明此人清白。")),14,Cream)]
                 ]
             ]
             + SVerticalBox::Slot().FillHeight(1).Padding(14,0,14,8)[Shelf]

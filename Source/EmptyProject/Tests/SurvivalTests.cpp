@@ -76,15 +76,15 @@ bool FSurvivalDayTest::RunTest(const FString&)
                     bAdjusted = true;
                 }
             }
-            if (bEat && S.Vitals.Satiety <= 12 && S.Stock.FindRef("Bread") > 0)
+            if (bEat && S.Vitals.Satiety <= M.Data->HourlyCost.Satiety && S.Stock.FindRef("Bread") > 0)
             {
-                const int32 Before = S.Vitals.Satiety;
+                const float Before = S.Vitals.Satiety;
                 if (!Do("Use","Bread")) return false;
                 bFed = TestTrue(TEXT("bread restores satiety"), S.Vitals.Satiety > Before);
             }
-            if (S.Vitals.Water <= M.Data->DryBelow && S.Stock.FindRef("Bottle") > 0)
+            if (S.Vitals.Water <= M.Data->HourlyCost.Water && S.Stock.FindRef("Bottle") > 0)
             {
-                const int32 Before = S.Vitals.Water;
+                const float Before = S.Vitals.Water;
                 if (!Do("Use","Bottle")) return false;
                 bDrank = TestTrue(TEXT("water restores hydration"), S.Vitals.Water > Before);
             }

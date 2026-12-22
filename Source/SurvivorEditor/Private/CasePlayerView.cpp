@@ -3,7 +3,7 @@
 
 void SAuthoringWorkbench::RenderPlayerCase()
 {
-    // Use only IDs disclosed by the selected frame. Do not render the graph,
+    // Use only data disclosed by the selected frame. Do not render the graph,
     // validation, author log, selected route or future appointments here.
     const auto& Frames=C.Playback.Frames;
     const int32 Index=C.Case.Frame;
@@ -23,6 +23,11 @@ void SAuthoringWorkbench::RenderPlayerCase()
     }
     Title(1,FString::Printf(TEXT("%02d:00    /    已获得 %d 份材料%s"),Frame.Hour,Frame.Evidence.Num(),
         Frame.bEnded ? TEXT("    ·    本轮结束") : TEXT("")));
+    FString Readings=FString::Printf(TEXT("饱食 %.1f / %.1f    水分 %.1f / %.1f"),
+        Frame.Satiety,D.Initial.Satiety,Frame.Water,D.Initial.Water);
+    if (Frame.Sanity.IsSet()) Readings.Appendf(TEXT("    理智 %d"),Frame.Sanity.GetValue());
+    if (Frame.Trust.IsSet()) Readings.Appendf(TEXT("    政府信任 %d"),Frame.Trust.GetValue());
+    Add(1,Label(Readings,11));
     Add(1,SNew(SHorizontalBox)
         +SHorizontalBox::Slot().Padding(1)[Button(TEXT("← 上一小时"),[Select,Index]{Select(Index-1);},false,Index>0)]
         +SHorizontalBox::Slot().Padding(1)[Button(TEXT("下一小时 →"),[Select,Index]{Select(Index+1);},false,Frames.IsValidIndex(Index+1))]);

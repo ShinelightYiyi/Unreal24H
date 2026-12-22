@@ -13,7 +13,8 @@ UENUM(BlueprintType)
 enum class EPresentationHook : uint8
 {
     ZoneEntered, ActionCommitted, ClueReceived, HourAdvanced, BeforeOptions, ShiftEnded,
-    DeliveryArrived, StationOpened, EventTriggered, ClueMatched, PowerLost, PowerRestored, ChoiceFailed, SuppliesDelivered, SuppliesCollected
+    DeliveryArrived, StationOpened, EventTriggered, ClueMatched, PowerLost, PowerRestored, ChoiceFailed, SuppliesDelivered, SuppliesCollected,
+    ResourceBandEntered
 };
 
 // Row name is the stable cue ID. MatchId = None matches any target of this hook.

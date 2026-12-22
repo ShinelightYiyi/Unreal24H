@@ -20,12 +20,16 @@ USTRUCT(BlueprintType)
 struct EMPTYPROJECT_API FShiftVitals
 {
     GENERATED_BODY()
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Satiety = 0;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Water = 0;
+    // Half points are exact in binary. Only multiples of 0.5 are accepted by the rules.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0",ClampMax="5",Delta="0.5")) float Satiety = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0",ClampMax="5",Delta="0.5")) float Water = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Trust = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Sanity = 0;
 
-    void Add(const FShiftVitals& Delta, int32 Sign = 1);
+    void Add(const FShiftVitals& Delta, int32 Sign, const FShiftVitals& Limits);
+    static bool ValidMeter(float Value, float Limit = 5.f);
+    bool IsValid() const;
+    bool IsEventCost() const { return IsValid() && !Trust && !Sanity; }
     bool CanPay(const FShiftVitals& Cost) const;
     bool IsZero() const { return !Satiety && !Water && !Trust && !Sanity; }
 };
@@ -38,6 +42,9 @@ struct EMPTYPROJECT_API FSupplyRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0)) int32 Initial = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0)) int32 InBag = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FShiftVitals Restore;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bRevealSanity = false;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bRevealTrust = false;
+    bool IsPassive() const {return bRevealSanity || bRevealTrust;}
 };
 
 USTRUCT(BlueprintType)
@@ -97,6 +104,7 @@ struct EMPTYPROJECT_API FDeskChoiceRow : public FTableRowBase
     UPROPERTY(EditAnywhere) FString FailureText;
     UPROPERTY(EditAnywhere) FString Result;
     UPROPERTY(EditAnywhere) FName GrantClue;
+    UPROPERTY(EditAnywhere) FName GrantItem;
     UPROPERTY(EditAnywhere) FName FollowUp;
     UPROPERTY(EditAnywhere) int32 FollowHour = 0;
 };
@@ -113,6 +121,8 @@ struct EMPTYPROJECT_API FDeskEventRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Title;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine=true)) FString Message;
     UPROPERTY(EditAnywhere) FName GrantClue;
+    UPROPERTY(EditAnywhere) FName GrantItem;
+    UPROPERTY(EditAnywhere) FShiftVitals TriggerCost;
     UPROPERTY(EditAnywhere) bool bHoldBrief = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> Choices;
 };
@@ -139,9 +149,12 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=1, ClampMax=24)) int32 EndHour = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 Seed = 240011;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 1;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {40, 48, 50, 80};
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals HourlyCost = {4, 3, 0, 0};
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 DryBelow = 24;
+    // Food and water start full. Their initial values also define the refill caps.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {5.f, 5.f, 50, 80};
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals HourlyCost = {.5f, .5f, 0, 0};
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift",meta=(ClampMin="0",ClampMax="5",Delta="0.5")) float DryBelow = 2.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") bool bShowSanityByDefault = false;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") bool bShowTrustByDefault = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift", meta=(ClampMin=0, ClampMax=100)) int32 RestSanity = 6;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FPowerRules Power;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 MatchSanity = 15;
@@ -173,6 +186,6 @@ public:
     const FDeskChoiceRow* Choice(FName Id) const { return Row<FDeskChoiceRow>(Options, Id); }
     const FSupplyRow* Item(FName Id) const { return Row<FSupplyRow>(Items, Id); }
 
-    UFUNCTION(BlueprintPure, Category="Survivor") bool IsDehydrated(int32 Water) const { return Water < DryBelow; }
+    UFUNCTION(BlueprintPure, Category="Survivor") bool IsDehydrated(float Water) const { return Water < DryBelow; }
     UFUNCTION(BlueprintPure, Category="Survivor") TArray<FString> CheckRules() const;
 };

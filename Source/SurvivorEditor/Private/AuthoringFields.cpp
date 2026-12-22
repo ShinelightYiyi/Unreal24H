@@ -11,6 +11,7 @@ namespace
             {"Label",TEXT("显示名称")},{"Title",TEXT("标题")},{"Message",TEXT("事件正文")},
             {"Hour",TEXT("触发时刻 · 回访填 -1")},{"Priority",TEXT("优先级")},{"Chance",TEXT("概率 %")},
             {"RequireClue",TEXT("需要线索")},{"GrantClue",TEXT("发放线索")},{"bHoldBrief",TEXT("延后例行材料")},
+            {"GrantItem",TEXT("发放物资 ×1")},{"TriggerCost",TEXT("触发时额外扣除")},
             {"Action",TEXT("使用行动")},{"Warning",TEXT("选择前提示")},{"bSanityRisk",TEXT("理智风险")},
             {"bNeedsPower",TEXT("需要供电")},{"FailureText",TEXT("失败反馈")},{"Result",TEXT("成功反馈")},
             {"FollowUp",TEXT("回访事件")},{"FollowHour",TEXT("回访时刻")},{"Verb",TEXT("机制 · 只读")},
@@ -21,6 +22,8 @@ namespace
             {"bTarget",TEXT("间谍 · 作者可见")},{"VerifyClue",TEXT("核验材料")},{"SearchClue",TEXT("搜查材料")},
             {"LockerClue",TEXT("储物柜材料")},{"Voice",TEXT("声音")},{"Initial",TEXT("初始值")},
             {"InBag",TEXT("袋中数量")},{"Restore",TEXT("使用后恢复")},{"Satiety",TEXT("饱食")},
+            {"bRevealSanity",TEXT("持有时显示理智")},{"bRevealTrust",TEXT("持有时显示政府信任")},
+            {"bShowSanityByDefault",TEXT("无需道具显示理智")},{"bShowTrustByDefault",TEXT("无需道具显示政府信任")},
             {"Water",TEXT("水分")},{"Sanity",TEXT("理智")},{"Trust",TEXT("政府信任")},
             {"Quiz",TEXT("演播室抢答")},{"Seconds",TEXT("倒计时 · 秒")},{"Prompt",TEXT("题面")},
             {"Answers",TEXT("答案列表")},{"CorrectIndex",TEXT("正确序号 · 从 0 起")},{"Prize",TEXT("奖品")},
@@ -54,13 +57,29 @@ void SAuthoringWorkbench::RenderForm(int32 Column,FName Table,FName Row)
 }
 
 // Resolve the same path in the new draft on commit. Never capture a row address.
-void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FLookup& Resolve)
+void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FLookup& Resolve,FName Group)
 {
+    TArray<const FProperty*> Fields;
     for (TFieldIterator<FProperty> It(Type,EFieldIterationFlags::None); It; ++It)
     {
         const FProperty* P=*It;
+        if (P->HasAnyPropertyFlags(CPF_Edit) && !P->IsA<FObjectPropertyBase>() && P->GetFName()!="Choices")
+            Fields.Add(P);
+    }
+    if (Type==UShiftSettings::StaticClass())
+    {
+        // Keep related fields together regardless of the serialized property order.
+        static const TArray<FName> Top={"Initial","HourlyCost","DryBelow","bShowSanityByDefault","bShowTrustByDefault"};
+        auto Rank=[](const FProperty& P){
+            const int32 Index=Top.IndexOfByKey(P.GetFName());
+            return Index==INDEX_NONE ? Top.Num() : Index;
+        };
+        Fields.StableSort([&](const FProperty& A,const FProperty& B){return Rank(A)<Rank(B);});
+    }
+    for (const FProperty* P : Fields)
+    {
         const FName Key=P->GetFName();
-        if (!P->HasAnyPropertyFlags(CPF_Edit) || P->IsA<FObjectPropertyBase>() || Key=="Choices") continue;
+        if (Group=="TriggerCost" && (Key=="Trust" || Key=="Sanity")) continue;
         FLookup Get = [P,Resolve](UShiftSettings& Data)->void*{
             auto* Ptr=Resolve(Data);
             return Ptr ? P->ContainerPtrToValuePtr<void>(Ptr) : nullptr;
@@ -69,12 +88,13 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         if (!Address) continue;
         if (const auto* Struct=CastField<FStructProperty>(P))
         {
-            Title(Column,Caption(P));
-            RenderFields(Column,Struct->Struct,Get);
+            Title(Column,Key=="Initial" ? TEXT("开局值    /    食水同时为上限") : Caption(P));
+            RenderFields(Column,Struct->Struct,Get,Key);
             continue;
         }
         if (auto* Flag=CastField<FBoolProperty>(P))
         {
+            if (Key=="bShowSanityByDefault") Title(Column,TEXT("玩家读数    /    未勾选时需要道具"));
             Add(Column,SNew(SCheckBox).IsChecked(Flag->GetPropertyValue(Address)?ECheckBoxState::Checked:ECheckBoxState::Unchecked)
                 .OnCheckStateChanged_Lambda([this,Flag,Get](ECheckBoxState State){
                     C.Edit([&](UShiftSettings& Data){if(auto* V=Get(Data)) Flag->SetPropertyValue(V,State==ECheckBoxState::Checked);});
@@ -82,7 +102,35 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                 })[Label(Caption(P))]);
             continue;
         }
+        if (const auto* Number=CastField<FFloatProperty>(P))
+        {
+            const float Amount=Number->GetPropertyValue(Address);
+            const float Minimum=Group=="Initial" ? .5f : 0.f;
+            auto Write=[this,Get,Number](float NewValue){
+                C.Edit([&](UShiftSettings& Data){if (auto* Ptr=Get(Data)) Number->SetPropertyValue(Ptr,NewValue);});
+            };
+            auto Field=TextInput(FString::SanitizeFloat(Amount),[this,Write,Minimum](FString Text){
+                Text.TrimStartAndEndInline();
+                float Value=0;
+                if (!Text.IsNumeric() || !LexTryParseString(Value,*Text) || Value<Minimum || !FShiftVitals::ValidMeter(Value))
+                {
+                    C.Message(FString::Printf(TEXT("请输入 %.1f 至 5 的数值，按 0.5 递增。已保留原值。"),Minimum),true);
+                    return;
+                }
+                Write(Value);
+            });
+            Field->SetTag(Group.IsNone() ? Key : FName(*(Group.ToString()+TEXT(".")+Key.ToString())));
+            Add(Column,SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().FillWidth(1.5f).VAlign(VAlign_Center)[Label(Caption(P),9,true)]
+                +SHorizontalBox::Slot().AutoWidth()[Button(TEXT("− 0.5"),[Write,Amount]{Write(Amount-.5f);},false,Amount>Minimum)]
+                +SHorizontalBox::Slot().FillWidth(1).Padding(4,0).VAlign(VAlign_Center)[Field]
+                +SHorizontalBox::Slot().AutoWidth()[Button(TEXT("+ 0.5"),[Write,Amount]{Write(Amount+.5f);},false,Amount<5)]);
+            continue;
+        }
         Add(Column,Label(Caption(P),9,true));
+        if (Key=="GrantItem")
+            Add(Column,Label(Type==FDeskChoiceRow::StaticStruct() ?
+                TEXT("选项成功结算时入库，失败不发放。") : TEXT("事件触发或回访到达时入库，None 不发放。"),9));
         auto NameList = [this,Key](FName Id,FLookup Path)->FWidget{
             FName Target=AuthoringSnapshot::TargetTable(Key);
             if (Target.IsNone())

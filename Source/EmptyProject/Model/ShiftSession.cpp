@@ -191,8 +191,8 @@ void UShiftSession::DebugEdit(FName Field, int32 Amount, FName Key)
     auto& S = Run.State;
     ++S.Revision;
     auto Change = [Amount](int32& V){ V = FMath::Clamp(V+Amount,0,100); };
-    if (Field == "Food") S.Vitals.Satiety = FMath::Clamp(S.Vitals.Satiety+Amount,1,100);
-    if (Field == "Water") Change(S.Vitals.Water);
+    if (Field == "Food") S.Vitals.Satiety = FMath::Clamp(S.Vitals.Satiety+Amount*.5f,.5f,Rules->Initial.Satiety);
+    if (Field == "Water") S.Vitals.Water = FMath::Clamp(S.Vitals.Water+Amount*.5f,0.f,Rules->Initial.Water);
     if (Field == "Trust") Change(S.Vitals.Trust);
     if (Field == "Sanity") Change(S.Vitals.Sanity);
     if (Field == "Item" && Rules->Item(Key)) Change(S.Stock.FindOrAdd(Key));

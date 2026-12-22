@@ -280,6 +280,18 @@ void SAuthoringWorkbench::RenderFlow()
     Add(1,Label(E->Message,11));
     if (!E->RequireClue.IsNone()) Add(1,Label(TEXT("需要线索   ")+E->RequireClue.ToString()));
     if (!E->GrantClue.IsNone()) Add(1,Label(TEXT("发放线索   ")+E->GrantClue.ToString()));
+    if (!E->TriggerCost.IsZero()) Add(1,Label(FString::Printf(TEXT("触发扣除    饱食 %.1f    水分 %.1f"),
+        E->TriggerCost.Satiety,E->TriggerCost.Water),10,true));
+    auto ItemLink=[this,D](FName Id,const TCHAR* When){
+        if (Id.IsNone()) return;
+        const auto* Item=D->Item(Id);
+        Add(1,Button(FString::Printf(TEXT("%s   +  %s   /   %s   →"),When,
+            Item ? *Item->Label : TEXT("缺失物资"),*Id.ToString()),[this,Id]{
+            C.SelectTable("Items",Id);
+            Show(EWorkbenchPage::Library);
+        }));
+    };
+    ItemLink(E->GrantItem,TEXT("触发入库"));
     if (E->bHoldBrief && E->Hour > 0 && E->Hour <= D->HourlyClues.Num())
     {
         const auto Brief = D->HourlyClues[E->Hour-1];
@@ -301,10 +313,11 @@ void SAuthoringWorkbench::RenderFlow()
         if (A->Memory != EShiftMemory::None) Detail += A->Memory==EShiftMemory::Worker ? TEXT("工人记忆   ") : TEXT("终端熟练工   ");
         if (O->bNeedsPower) Detail+=TEXT("需要供电   ");
         if (A->MinTrust) Detail+=FString::Printf(TEXT("信任 ≥ %d   "),A->MinTrust);
-        if (!A->Cost.IsZero()) Detail+=FString::Printf(TEXT("消耗  食 %d / 水 %d / 信 %d / 智 %d"),A->Cost.Satiety,A->Cost.Water,A->Cost.Trust,A->Cost.Sanity);
+        if (!A->Cost.IsZero()) Detail+=FString::Printf(TEXT("消耗  食 %.1f / 水 %.1f / 信 %d / 智 %d"),A->Cost.Satiety,A->Cost.Water,A->Cost.Trust,A->Cost.Sanity);
         if (!Detail.IsEmpty()) Add(1,Label(Detail,9,true));
         if (!O->Result.IsEmpty() || !O->GrantClue.IsNone())
             Add(1,Label(TEXT("→  ")+O->Result+(O->GrantClue.IsNone() ? FString() : TEXT("   + ")+O->GrantClue.ToString())));
+        ItemLink(O->GrantItem,TEXT("成功入库"));
         if (O->bSanityRisk) Add(1,Label(TEXT("失败    ")+O->FailureText));
         if (auto* Follow=D->Event(O->FollowUp))
             Add(1,Button(TEXT("↳    ")+TimeLabel(O->FollowHour)+TEXT("    ")+Follow->Title+TEXT("  /  ")+O->FollowUp.ToString(),

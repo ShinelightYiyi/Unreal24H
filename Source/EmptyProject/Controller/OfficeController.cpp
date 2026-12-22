@@ -497,6 +497,7 @@ void AOfficeController::Present(const FShiftResult& Result)
         case EShiftFact::ChoiceFailed: Queue(EHook::ChoiceFailed, Fact.Id); break;
         case EShiftFact::SuppliesDelivered: Queue(EHook::SuppliesDelivered, Fact.Id); break;
         case EShiftFact::SuppliesCollected: Queue(EHook::SuppliesCollected, Fact.Id); break;
+        case EShiftFact::ResourceBandEntered: Queue(EHook::ResourceBandEntered,Fact.Id); break;
         case EShiftFact::ShiftEnded: Queue(EHook::ShiftEnded,Fact.Id); break;
         }
     }

@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | 开局 | 六小时快玩、24 小时生存、三种记忆、限时一题 | 班次设置、答题时间、答案、奖品、初值 | 答题使用现实秒，结算奖品一次，进密室才开始班次。多题赛与对手留待扩展 |
 | 空间 | 中央三个朝向，四个近景，区域内再点物件 | 位置、热点、面板、返回、转场 | 查看与移动不推进小时，切位置不绕过待办或断电条件 |
-| 饱食与水分 | 茶几即时吃喝，跨时和共鸣消耗 | 物品、初始量、袋内量、恢复量、小时成本、低水阈值 | 饱食归零死亡。低水分没有额外耗时，新的惩罚需另设规则 |
+| 饱食与水分 | 茶几即时吃喝，满值 5，每小时扣 0.5，事件与共鸣可额外消耗 | 物品、初始量、袋内量、恢复量、小时成本、低水阈值 | 饱食归零死亡。低水分没有额外耗时，新的惩罚需另设规则 |
 | 理智 | 首次正确关联恢复，沙发休息，黑暗损耗，低理智影响风险与仪表 | 首次奖励、休息收益、黑暗损耗、低与极低两级阈值、选项是否有风险 | 上限、首次去重、稳定读数、提交时判定。仅风险选项受失败率影响 |
 | 电力 | 三路电压、总警报、停复电和终端可用性 | 供电设置、设备用电需求、真实与感知读数预览 | 真实电网独立于显示。电力是供电状态，目前没有另一个电量储备值 |
 | 接收信息 | 例行情报、整点主事件、补件、咨询、来电、待选项 | 班次时间轴、事件图、回执、处理面板 | 同时可到多份承诺，只抽一个主事件。玩家离开面板后仍须能处理 |
@@ -39,13 +39,13 @@
 
 | 现有资产 | 主要字段 | 作者要解决的问题 |
 | --- | --- | --- |
-| `DA_GameSettings` | `Quiz`、`Initial`、`HourlyCost`、`Power`、`RestSanity`、`MatchSanity`、`LowTrust`、`HourlyClues` 等 | 一局从什么状态开始，资源如何消耗，何时触发异常。分组显示单位和影响对象 |
-| `DT_Items` | `Label`、`Initial`、`InBag`、`Restore` | 物品从哪来、库存有多少、使用后改变什么。保留开局自带、纸袋、抢答奖品和门口待领的区别 |
+| `DA_GameSettings` | `Quiz`、`Initial`、`HourlyCost`、`bShowSanityByDefault`、`bShowTrustByDefault`、`Power`、`RestSanity`、`MatchSanity`、`LowTrust`、`HourlyClues` 等 | 一局从什么状态开始，资源如何消耗，何时触发异常。分组显示单位和影响对象 |
+| `DT_Items` | `Label`、`Initial`、`InBag`、`Restore`、`bRevealSanity`、`bRevealTrust` | 消耗品恢复数值，监测设备持有即显示读数。保留开局自带、纸袋、抢答奖品和门口待领的区别 |
 | `DT_Actions` | `Verb`、`Hours`、`Cost`、`MinTrust`、`Memory` | 行动调用哪种机制、需要什么、花多少时间。选择机制后限制时长选项 |
 | `DT_Characters` | `Tags`、`bOnFirstCard`、`bTarget`、`VerifyClue`、`SearchClue`、`LockerClue`、`Voice`、`Memory` | 已知信息、隐藏真相、调查产出与共鸣内容 |
 | `DT_Clues` | `Body`、`SourceId`、`bCanPin`、`MatchPersonIds`、`Supports` | 文本、独立来源、物证归属与指控作用 |
-| `DT_Events` | `Hour`、`Priority`、`Chance`、`RequireClue`、`Message`、`GrantClue`、`bHoldBrief`、`Choices` | 什么时候发生，显示什么，入场发什么，拦截哪份例行情报 |
-| `DT_EventOptions` | `Action`、`Warning`、`bSanityRisk`、`bNeedsPower`、`FailureText`、`Result`、`GrantClue`、`FollowUp`、`FollowHour` | 玩家选了什么，成功、失败和之后各发生什么 |
+| `DT_Events` | `Hour`、`Priority`、`Chance`、`RequireClue`、`Message`、`GrantClue`、`TriggerCost`、`GrantItem`、`bHoldBrief`、`Choices` | 什么时候发生，显示什么，入场发什么，拦截哪份例行情报 |
+| `DT_EventOptions` | `Action`、`Warning`、`bSanityRisk`、`bNeedsPower`、`FailureText`、`Result`、`GrantClue`、`GrantItem`、`FollowUp`、`FollowHour` | 玩家选了什么，成功、失败和之后各发生什么 |
 
 **文本工作流**　按「玩家看到的位置」组织。选到一句台词能看到前一句、触发条件、出现面板、说话人或来源及变量示例。文字可在表格中批量修订，预览长中文、换行、姓名和极端数值。占位符缺失、类型不符或换行溢出要定位到字段。首版直接编辑原字段。
 
@@ -74,8 +74,8 @@
 | 选项连线 | 门槛 | 成本与完成时刻 | 成功出口 | 后续 |
 | --- | --- | --- | --- | --- |
 | 回拨 `CallDuty` | 默认无记忆要求 | 1 小时 → 04:00 | `Roster` | 按选项配置 |
-| 取纸 `TakeSheet` | 工人回忆 | 1 小时 → 04:00 | `Third` | `Union`，默认 06:00 |
-| 查队列 `ReadQueue` | 终端熟练工、供电 | 1 小时 → 04:00 | `Index` | `Audit` |
+| 取纸 `TakeSheet` | 工人回忆 | 1 小时 → 04:00 | `Third`、`MindGauge` | `Union`，默认 06:00 |
+| 查队列 `ReadQueue` | 终端熟练工、供电 | 1 小时 → 04:00 | `Index`、`GovReceiver` | `Audit` |
 | 放弃 `Leave` | 无条件、无供电要求 | 即时 → 03:00 | 清除待办 | 已承诺的补件照常到期 |
 
 **取纸失败**　03:00 受理操作时就判定风险。若失败，先记录 `ChoiceFailed`，再推进一小时。存活到 04:00 才收到失败反馈与独立补件，拿不到第三联，也没有该选项的回访。**门槛不满足**时则显示拒绝原因，保留待办，不结算。
@@ -138,7 +138,7 @@
 | 剧情片段 | 15 个挂点、匹配对象、所需待办、队列、时间轴、内置镜头、闪屏、声音、蓝图片段。默认演绎见[打印机样例](AuthoringManual.md#演绎) | 复杂动画在 Sequencer 制作，后续可增加专门的后处理或灯光轨 |
 | 预览恢复 | 独立窗口排练房间或单条演绎，按结束、跳过、超时和重置清理内置资源。蓝图自行清理附加效果 | 同屏前后对照、从任意玩法状态恢复排练 |
 
-**原有 15 个挂点分组**　导航有 `ZoneEntered`、`StationOpened`。行动有 `ActionCommitted`、`HourAdvanced`、`ShiftEnded`。玩法事件有 `EventTriggered`、`BeforeOptions`、`ChoiceFailed`。调查与物资有 `DeliveryArrived`、`ClueReceived`、`ClueMatched`、`SuppliesDelivered`、`SuppliesCollected`。电力有 `PowerLost`、`PowerRestored`。
+**当前 16 个挂点分组**　导航有 `ZoneEntered`、`StationOpened`。行动有 `ActionCommitted`、`HourAdvanced`、`ShiftEnded`。玩法事件有 `EventTriggered`、`BeforeOptions`、`ChoiceFailed`。调查与物资有 `DeliveryArrived`、`ClueReceived`、`ClueMatched`、`SuppliesDelivered`、`SuppliesCollected`。电力有 `PowerLost`、`PowerRestored`。理智或信任跨档时发出 `ResourceBandEntered`，区间 ID 见[演绎](AuthoringManual.md#演绎)。
 
 **示例时序**　玩家在沙发休息到 03:00，听到远处卡纸声。直到玩家点开打印机，才切特写、短促闪屏、恢复工作桌，再交还输入。第一段绑定事件触发。第二段需要「打印机面板打开且当前待办为卡纸」的条件。现有 `BeforeOptions` 在事件生成时入队，无法单独表示稍后第一次查看。第 4 批补 `StationOpened` 与当前待办的联合条件。选中「每轮一次」后重复开面板不再播放，仍需验证跳过和恢复。
 

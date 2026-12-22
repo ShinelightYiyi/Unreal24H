@@ -4,10 +4,14 @@
 
 namespace AuthoringSimulation
 {
-// Only observed IDs are available to the player view. No future deliveries or author-only links.
+// Keep only disclosed values. Hidden readings do not enter the player view's data.
 struct FPlayerFrame
 {
     int32 Hour = 0;
+    float Satiety = 0;
+    float Water = 0;
+    TOptional<int32> Sanity;
+    TOptional<int32> Trust;
     TArray<FName> People;
     TArray<FName> Evidence;
     TArray<FName> Events;

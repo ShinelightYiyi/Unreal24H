@@ -57,6 +57,8 @@ struct EMPTYPROJECT_API FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) bool bFullDay = false;
     UPROPERTY(BlueprintReadOnly) EShiftMemory Memory = EShiftMemory::None;
     UPROPERTY(BlueprintReadOnly) FShiftVitals Vitals;
+    UPROPERTY(Transient, BlueprintReadOnly) bool bShowSanity = false;
+    UPROPERTY(Transient, BlueprintReadOnly) bool bShowTrust = false;
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> Stock;
     // Only uncollected parcels. An existing save with an empty map never replays a receipt.
     UPROPERTY(BlueprintReadOnly) TMap<FName, int32> DoorStock;
@@ -94,6 +96,8 @@ struct FShiftDelivery
     UPROPERTY() bool bCorrect = false;
     UPROPERTY() int32 TrustChange = 0;
     UPROPERTY() FName Reward;
+    UPROPERTY() FName GrantItem;
+    UPROPERTY() FShiftVitals TriggerCost;
     UPROPERTY() bool bRoster = false;
     UPROPERTY() FString Promise;
 };
@@ -146,6 +150,7 @@ public:
     FDeskOffer Preview(const FDeskRequest& Request) const;
     FShiftResult Execute(const FDeskRequest& Request);
     void RefreshPower();
+    void RefreshVisibility();
     bool Compatible(const FShiftRun& Candidate) const;
     bool Compatible(const FShiftArchive& Candidate) const;
 #if !UE_BUILD_SHIPPING
@@ -155,6 +160,8 @@ private:
     void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
     void Step(const FDeskOffer& Offer, FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);
+    void GrantSupply(FName Item, FString& Receipt, FShiftResult& Out);
+    bool ApplyEventCost(const FShiftVitals& Cost, FString& Receipt, FShiftResult& Out);
     void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);
     FString Resolve(FShiftResult& Out);
