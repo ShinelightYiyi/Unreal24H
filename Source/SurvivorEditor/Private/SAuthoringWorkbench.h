@@ -65,6 +65,9 @@ private:
     void OpenCase();
     void RenderReview();
     void RenderSpace();
+    bool bArrowPage=true;
+    void RenderArrow(const FRoomTransition& View,const FRoomEntry& Entry);
+    void ColorField(int32 Column,const TCHAR* Caption,FLinearColor Color,TFunction<void(FLinearColor)> Commit);
     void RenderCamera();
     void RenderCues();
     void RoomDiagram(int32 Column,bool bCamera);

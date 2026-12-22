@@ -297,10 +297,16 @@ FString AOfficeController::SceneHint() const
     return TEXT("点击物件调查、进食或休息");
 }
 
+bool AOfficeController::IsRoomTurnVisible() const
+{
+    return IsRoom() && bStarted && !bInStudio && Screen==EStation::Desk &&
+        !bConfirm && !Turning() && !IsPresenting();
+}
+
 void AOfficeController::TurnRoom(int32 Direction)
 {
     // Existing Blueprint callers can turn either way. Both lead to the other fixed view.
-    if (!IsRoom() || Screen!=EStation::Desk || (Direction!=1 && Direction!=-1)) return;
+    if (!IsRoomTurnVisible() || (Direction!=1 && Direction!=-1)) return;
     const auto* View = RoomProfile ? RoomProfile->FindView(ActiveZone) : nullptr;
     FocusZone(View ? View->ReturnView : FName(ActiveZone=="Desk" ? TEXT("Door") : TEXT("Desk")));
 }

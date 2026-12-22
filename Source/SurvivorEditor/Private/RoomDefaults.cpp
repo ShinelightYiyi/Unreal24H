@@ -97,6 +97,19 @@ bool FRoomDefaultsTest::RunTest(const FString&)
         FJsonObjectConverter::JsonObjectStringToUStruct(Actual->Snapshot(false),Preview,CPF_Edit,CPF_Transient))) return false;
     TestTrue(TEXT("Preview retains bindings, colors, camera settings and clips"),
         Preview->Check(*Rules).IsEmpty() && Actual->Snapshot(false)==Preview->Snapshot(false));
+    if (!TestTrue(TEXT("One turn arrow on each view"),Preview->Transitions.Num()==2)) return false;
+    auto& ChangedArrow=Preview->Transitions[0].Arrow;
+    ChangedArrow.Side=ERoomArrowSide::Left;
+    ChangedArrow.HitWidth=7.25f;
+    ChangedArrow.CenterY=54.f;
+    ChangedArrow.HoverTint=FLinearColor(.1f,.3f,.5f);
+    ChangedArrow.HoverSeconds=0.f;
+    auto* Restored=NewObject<URoomProfile>();
+    const FString Custom=Preview->Snapshot(false);
+    TestTrue(TEXT("Custom side, size, position, color and hover time survive rehearsal export"),
+        Custom!=Actual->Snapshot(false) &&
+        FJsonObjectConverter::JsonObjectStringToUStruct(Custom,Restored,CPF_Edit,CPF_Transient) &&
+        Restored->Check(*Rules).IsEmpty() && Restored->Snapshot(false)==Custom);
     auto Bad=[&](const TCHAR* What, TFunctionRef<void(URoomProfile&)> Mutate)
     {
         auto* Profile=DuplicateObject<URoomProfile>(Actual,GetTransientPackage());
@@ -108,8 +121,13 @@ bool FRoomDefaultsTest::RunTest(const FString&)
     Bad(TEXT("Physical panel entrance required"),[](auto& P){
         for(auto& H:P.Hotspots) if(H.Station==EDeskStation::Power) H.bEnabled=false;});
     Bad(TEXT("Shortcut conflict"),[](auto& P){for(auto& Panel:P.Panels) Panel.Shortcut=1;});
-    Bad(TEXT("The turn button cannot point to its own view"),[](auto& P){
+    Bad(TEXT("The arrow cannot point to its own view"),[](auto& P){
         for(auto& V:P.Transitions) if(V.CameraId=="Desk") V.ReturnView="Desk";});
+    Bad(TEXT("Arrow cannot have an empty target"),[](auto& P){P.Transitions[0].Arrow.HitWidth=0;});
+    Bad(TEXT("Arrow center must stay within the play area"),[](auto& P){P.Transitions[1].Arrow.CenterY=90;});
+    Bad(TEXT("A fully transparent arrow is invalid"),[](auto& P){P.Transitions[0].Arrow.Opacity=0;});
+    Bad(TEXT("Reject invalid hover colors"),[](auto& P){P.Transitions[1].Arrow.HoverTint.G=2;});
+    Bad(TEXT("Reject invalid hover duration"),[](auto& P){P.Transitions[0].Arrow.HoverSeconds=-.1f;});
     Bad(TEXT("A panel is not a camera target"),[](auto& P){
         auto& Cue=P.Cues.Add("Invalid"); Cue.bEnabled=true; Cue.bBuiltIn=true;
         Cue.Hook=EPresentationHook::ZoneEntered; Cue.MatchId="Power";});

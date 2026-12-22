@@ -28,6 +28,8 @@ public:
         }
         using K = EDeskStation;
         const auto& S = P->Session->Read();
+        auto Arrows = [&]{ return VisibleTurnArrows(View.Get()); };
+        const FVector2D DeskArrow(.0425,.48);
         // Match the label before the changing clock, inventory count or voltage suffix.
         auto Tap = [&](const FString& Caption)
         {
@@ -63,37 +65,71 @@ public:
             Test.TestEqual(Action.ToString() + TEXT(" commits once"), S.CommitNo, Before+1);
             if (S.Hour != Hour) Next += .35; // Let the hour fade end before clicking or taking a shot.
         };
-        auto Turn = [&](FName Destination)
+        auto Turn = [&](FName Destination, double Y)
         {
             const int32 Revision = S.Revision;
-            return Test.TestTrue(TEXT("One button switches directly between desk and door for free"),
-                P->ActiveZone!=Destination && Tap(Destination=="Door" ? TEXT("转向门口") : TEXT("返回主桌面")) &&
-                P->ActiveZone==Destination && P->Screen==K::Desk && S.Revision==Revision);
+            const FVector2D Point(Destination=="Door" ? DeskArrow.X : 1.-DeskArrow.X,Y);
+            if (!Test.TestTrue(TEXT("Exactly one edge arrow, no footer turn button"),Arrows()==1 &&
+                !FindCaseText(View->GetCachedWidget().ToSharedRef(),TEXT("转向门口")) &&
+                !FindCaseText(View->GetCachedWidget().ToSharedRef(),TEXT("返回主桌面")))) return false;
+            if (!Test.TestTrue(TEXT("Click the current edge arrow"),P->ActiveZone!=Destination && Click(P,Point))) return false;
+            bool bOk=Test.TestEqual(TEXT("Arrow switches the view"),P->ActiveZone,Destination);
+            bOk &= Test.TestTrue(TEXT("Turn keeps the room open"),P->Screen==K::Desk);
+            bOk &= Test.TestEqual(TEXT("Turn does not change gameplay"),S.Revision,Revision);
+            bOk &= Test.TestEqual(TEXT("Hide arrow during travel"),Arrows(),0);
+            return bOk;
         };
         switch (Step++)
         {
         case 0:
             P->BeginShift(EShiftMemory::None);
-            Test.TestTrue(TEXT("studio before entering the room"), P->bInStudio && !P->Session->HasRun());
+            Test.TestTrue(TEXT("No room arrow in the studio"), P->bInStudio && !P->Session->HasRun() && Arrows()==0);
             P->AnswerQuiz(INDEX_NONE);
+            P->OpenStation(K::Pause);
+            Test.TestTrue(TEXT("No room arrow while paused"), P->Screen==K::Pause && Arrows()==0);
+            P->Back();
             break;
         case 1:
             Test.TestTrue(TEXT("Start at the main desk"),P->ActiveZone=="Desk" && S.Hour==0 && S.CommitNo==0 &&
                 P->GetViewTarget() && P->GetViewTarget()->ActorHasTag("OfficeSeat"));
             Shot(TEXT("RoomDesk.png")); break;
-        case 2: if (!Turn("Door")) return true; break;
+        case 2:
+            if (ArrowProbe++==0)
+            {
+                Test.TestTrue(TEXT("Desk has no right-hand shortcut"),Click(P,{.9575,.48}) &&
+                    P->ActiveZone=="Desk" && P->Screen==K::Desk);
+                Test.TestTrue(TEXT("Hover reaches the left arrow"),HoverTurnArrow(P,DeskArrow));
+                --Step;
+                break;
+            }
+            if (ArrowProbe==2)
+            {
+                Test.TestTrue(TEXT("Dwelling on a turn arrow is inert"), P->ActiveZone=="Desk" &&
+                    S.Hour==0 && S.CommitNo==0 && Arrows()==1);
+                Shot(TEXT("RoomArrowHover.png"));
+                --Step;
+                break;
+            }
+            Test.TestTrue(TEXT("Releasing outside cancels the turn"),Click(P,DeskArrow,FVector2D(.15,.48)) &&
+                P->ActiveZone=="Desk" && P->Screen==K::Desk && S.CommitNo==0);
+            Test.TestTrue(TEXT("Pointer can re-enter the arrow after cancelling"),HoverTurnArrow(P,DeskArrow));
+            // Exercise the tall click area above and below the much smaller visible icon.
+            if (!Turn("Door",.36)) return true;
+            break;
         case 3:
             Test.TestTrue(TEXT("Facing the door"),P->GetViewTarget() && P->GetViewTarget()->ActorHasTag("OfficeZone.Door"));
             Shot(TEXT("RoomDoor.png")); break;
         case 4: if (!Hit(K::Door)) return true; break;
-        case 5: Shot(TEXT("RoomDoorPanel.png")); break;
+        case 5:
+            Test.TestEqual(TEXT("No arrow over the door panel"),Arrows(),0);
+            Shot(TEXT("RoomDoorPanel.png")); break;
         case 6:
             Test.TestTrue(TEXT("unseal via door panel"), Tap(TEXT("拆开密封纸袋")) && S.CommitNo == 1);
             RightClick();
             Test.TestTrue(TEXT("one back closes panel at door"), P->ActiveZone=="Door" && P->Screen==K::Desk &&
                 S.bBagOpen && S.Evidence.Contains(Lead) && S.Hour==0);
             break;
-        case 7: if (!Turn("Desk")) return true; break;
+        case 7: if (!Turn("Desk",.60)) return true; break;
         case 8:
             RightClick();
             Test.TestTrue(TEXT("Right click stays on the main desk"),P->ActiveZone=="Desk" && S.Hour==0 && S.CommitNo==1);
@@ -120,6 +156,7 @@ public:
                 P->bConfirm && P->Pending.Action=="Wait" && S.Hour==0)) return true;
             break;
         case 15:
+            Test.TestEqual(TEXT("No arrow during confirmation"),Arrows(),0);
             if (!Tap(TEXT("确认执行"))) return true;
             Next+=.35;
             break;
@@ -133,7 +170,7 @@ public:
         case 17:
             Test.TestTrue(TEXT("blackout at desk"), S.Hour==2 && S.Power.bBlackout && P->ActiveZone=="Desk");
             Shot(TEXT("RoomDeskBlackout.png")); break;
-        case 18: if (!Turn("Door")) return true; break;
+        case 18: if (!Turn("Door",DeskArrow.Y)) return true; break;
         case 19: Shot(TEXT("RoomDoorBlackout.png")); break;
         case 20: if (!Hit(K::Power)) return true; break;
         case 21: Shot(TEXT("RoomPowerDark.png")); break;
@@ -204,7 +241,7 @@ public:
             break;
         case 36:
             Test.TestTrue(TEXT("Rest advances one hour with printer pending at desk"),S.Hour==3 &&
-                S.ActiveEvent=="EVT_PRINT_03" && P->Screen==K::Desk && P->ActiveZone=="Desk");
+                S.ActiveEvent=="EVT_PRINT_03" && P->Screen==K::Desk && P->ActiveZone=="Desk" && Arrows()==1);
             Shot(TEXT("RoomPending.png")); break;
         case 37:
             Test.TestTrue(TEXT("Follow printer event button without leaving desk"), Tap(TEXT("处理待办")) &&
@@ -311,6 +348,7 @@ private:
     TWeakObjectPtr<AOfficeController> Owner;
     TWeakObjectPtr<UUserWidget> View;
     int32 Step = 0;
+    int32 ArrowProbe = 0;
     double Next = 0;
 };
 }

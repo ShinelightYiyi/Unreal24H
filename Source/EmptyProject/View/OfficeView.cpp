@@ -2,6 +2,7 @@
 #include "View/ClueBoard.h"
 #include "View/PowerPanel.h"
 #include "View/RoomProfile.h"
+#include "View/RoomTurnArrow.h"
 #include "Controller/OfficeController.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Widgets/Layout/SBorder.h"
@@ -593,10 +594,6 @@ struct FPage
             Footer->AddSlot().AutoWidth().Padding(8,0,0,0)
                 [Button(FString(TEXT("处理待办   /   ")) + StationName(Station,true),[P=PC,Station]{P->OpenStation(Station);},true,true,15)];
         }
-        if (bInScene)
-            Footer->AddSlot().AutoWidth().Padding(8,0,0,0)
-                [SNew(SBox).WidthOverride(152)
-                    [Button(bAtDesk ? TEXT("转向门口") : TEXT("返回主桌面"),[P=PC]{P->TurnRoom(1);},!bPending)]];
         Stack->AddSlot().VAlign(VAlign_Bottom).Padding(32,0,32,24)[SNew(SBox).HeightOverride(66)[Footer]];
     }
     Widget Layout()
@@ -695,8 +692,13 @@ struct FPage
 
 TSharedRef<SWidget> UOfficeView::RebuildWidget()
 {
-    return SNew(SScaleBox).Visibility(EVisibility::SelfHitTestInvisible).Stretch(EStretch::ScaleToFit)
-        [SAssignNew(Root,SBox).WidthOverride(1600).HeightOverride(900)];
+    // Keep the turn target at the viewport edge, even when the HUD is letterboxed.
+    return SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
+        +SOverlay::Slot()
+            [SNew(SScaleBox).Visibility(EVisibility::SelfHitTestInvisible).Stretch(EStretch::ScaleToFit)
+                [SAssignNew(Root,SBox).WidthOverride(1600).HeightOverride(900)]]
+        +SOverlay::Slot()
+            [SAssignNew(TurnLayer,SBox).Visibility(EVisibility::SelfHitTestInvisible)];
 }
 
 void UOfficeView::NativeConstruct()
@@ -721,11 +723,26 @@ void UOfficeView::NativeDestruct()
 void UOfficeView::Refresh()
 {
     auto* PC = Cast<AOfficeController>(GetOwningPlayer());
-    if (Root && PC && PC->Session) Root->SetContent(DeskUI::FPage(PC).Layout());
+    if (!Root || !TurnLayer || !PC || !PC->Session) return;
+    Root->SetContent(DeskUI::FPage(PC).Layout());
+    if (!PC->IsRoomTurnVisible())
+    {
+        TurnLayer->SetContent(SNullWidget::NullWidget);
+        return;
+    }
+    const FName ViewId=PC->ActiveZone;
+    const auto* View=PC->RoomProfile ? PC->RoomProfile->FindView(ViewId) : nullptr;
+    const auto Arrow=View ? View->Arrow : FRoomTurnArrow{};
+    const int32 Direction=Arrow.IsRight(ViewId) ? 1 : -1;
+    TurnLayer->SetContent(MakeRoomTurnArrow(Arrow,ViewId,
+        FSimpleDelegate::CreateWeakLambda(PC,[PC,ViewId,Direction]{
+            if (PC->ActiveZone==ViewId) PC->TurnRoom(Direction);
+        })));
 }
 
 void UOfficeView::ReleaseSlateResources(bool bReleaseChildren)
 {
     Super::ReleaseSlateResources(bReleaseChildren);
     Root.Reset();
+    TurnLayer.Reset();
 }

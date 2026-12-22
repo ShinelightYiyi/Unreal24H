@@ -19,6 +19,18 @@ TArray<FName> URoomProfile::Views()
     return {"Desk","Door"};
 }
 
+bool FRoomTurnArrow::IsValid() const
+{
+    auto InRange=[](float V,float Min,float Max){return FMath::IsFinite(V) && V>=Min && V<=Max;};
+    auto RGB=[&](const FLinearColor& C){
+        return InRange(C.R,0,1) && InRange(C.G,0,1) && InRange(C.B,0,1) && InRange(C.A,0,1);
+    };
+    return Side<=ERoomArrowSide::Right && InRange(EdgeInset,0,15) && InRange(CenterY,25,75) &&
+        InRange(HitWidth,3,12) && InRange(HitHeight,16,48) && InRange(IconHeight,4,18) &&
+        InRange(Opacity,.1f,1) && InRange(HoverOpacity,.1f,1) && InRange(HoverScale,1,1.5f) &&
+        InRange(HoverSeconds,0,1) && RGB(Tint) && RGB(HoverTint);
+}
+
 FName URoomProfile::StationName(KPanel Id)
 {
     return StaticEnum<EDeskStation>()->GetNameByValue(int64(Id)).IsNone() ? FName() :
@@ -86,6 +98,8 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
     Seen.Reset();
     for (const auto& V : Transitions)
     {
+        if (!V.Arrow.IsValid())
+            Errors.Add(V.CameraId.ToString()+TEXT("  请检查边缘箭头的方向、位置、范围、颜色与悬停参数"));
         if (Seen.Contains(V.CameraId) || !Areas.Contains(V.CameraId) ||
             !Areas.Contains(V.ReturnView) || V.ReturnView==V.CameraId ||
             !Valid(V.BlendSeconds,3) || !Valid(V.FadeSeconds,3) || !Valid(V.HoldSeconds,3) || !Valid(V.FadeOpacity,1) ||

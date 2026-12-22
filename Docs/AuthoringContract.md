@@ -113,7 +113,7 @@
 
 ## 6　Web 的第一条对接路径
 
-**密室视角与物件**　`room.Transitions` 含 `Desk` 和 `Door` 各一行，`ReturnView` 指向另一视角。`room.Hotspots` 的 `FromZone` 表示物件生效的视角，`TargetZone` 留空（`None`），`Station` 指向面板。默认主桌面有 8 个入口，门口有 2 个入口。`Power`、`Rest` 和 `Supplies` 只能作为面板使用。修改表现无需变更玩法规则版本。
+**密室视角与物件**　`room.Transitions` 含 `Desk` 和 `Door` 各一行，`ReturnView` 指向另一视角。每行的 `Arrow` 配置当前视角的[边缘箭头](AuthoringManual.md#边缘箭头)，`Side` 只改变方向与位置。点击区以完整窗口的宽高百分比表示。镜头转场参数按进入的视角读取。`room.Hotspots` 的 `FromZone` 表示物件生效的视角，`TargetZone` 留空（`None`），`Station` 指向面板。默认主桌面有 8 个入口，门口有 2 个入口。`Power`、`Rest` 和 `Supplies` 只能作为面板使用。修改表现无需变更玩法规则版本。
 
 **已交付的只读快照**　[默认 JSON](Defaults/SurvivorDefaults.json) 使用 `formatVersion=3`、`readOnly=true`。`revision` 根据 `settings`、`tables` 和可选 `room` 计算。案件只编辑 `settings.CaseRules`，导出的 `caseGraph` 是派生预览，不参与版本摘要，也不能回写。后续导入与 Web 编辑仍属规划。
 

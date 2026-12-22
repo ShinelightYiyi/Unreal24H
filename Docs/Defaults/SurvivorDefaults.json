@@ -3544,6 +3544,33 @@
 			{
 				"CameraId": "Desk",
 				"ReturnView": "Door",
+				"Arrow":
+				{
+					"Side": "Auto",
+					"EdgeInset": 1.5,
+					"CenterY": 48,
+					"HitWidth": 5.5,
+					"HitHeight": 32,
+					"IconHeight": 11,
+					"Tint":
+					{
+						"R": 0.98000001907348633,
+						"G": 0.9100000262260437,
+						"B": 0.74000000953674316,
+						"A": 1
+					},
+					"HoverTint":
+					{
+						"R": 1,
+						"G": 0.50999999046325684,
+						"B": 0.11999999731779099,
+						"A": 1
+					},
+					"Opacity": 0.68000000715255737,
+					"HoverOpacity": 1,
+					"HoverScale": 1.1200000047683716,
+					"HoverSeconds": 0.11999999731779099
+				},
 				"FieldOfView": 0,
 				"BlendSeconds": 0,
 				"FadeSeconds": 0.15999999642372131,
@@ -3554,6 +3581,33 @@
 			{
 				"CameraId": "Door",
 				"ReturnView": "Desk",
+				"Arrow":
+				{
+					"Side": "Auto",
+					"EdgeInset": 1.5,
+					"CenterY": 48,
+					"HitWidth": 5.5,
+					"HitHeight": 32,
+					"IconHeight": 11,
+					"Tint":
+					{
+						"R": 0.98000001907348633,
+						"G": 0.9100000262260437,
+						"B": 0.74000000953674316,
+						"A": 1
+					},
+					"HoverTint":
+					{
+						"R": 1,
+						"G": 0.50999999046325684,
+						"B": 0.11999999731779099,
+						"A": 1
+					},
+					"Opacity": 0.68000000715255737,
+					"HoverOpacity": 1,
+					"HoverScale": 1.1200000047683716,
+					"HoverSeconds": 0.11999999731779099
+				},
 				"FieldOfView": 0,
 				"BlendSeconds": 0,
 				"FadeSeconds": 0.15999999642372131,
@@ -3615,7 +3669,7 @@
 			}
 		}
 	},
-	"revision": "184862a8092c34f2f12740a21cab03c6",
+	"revision": "dfbda0efffc0a6c9eefade6d8b211c24",
 	"formatVersion": 3,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",

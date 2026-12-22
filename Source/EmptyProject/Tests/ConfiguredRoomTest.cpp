@@ -65,6 +65,14 @@ bool FConfiguredRoomTest::RunTest(const FString&)
         Draft->EventStations.Add("EVT_PRINT_03",Station::Clock);
         for (auto& View : Draft->Transitions)
         {
+            if (View.CameraId=="Desk")
+            {
+                View.Arrow.Side=ERoomArrowSide::Right;
+                View.Arrow.CenterY=65;
+                View.Arrow.EdgeInset=9;
+                View.Arrow.HitWidth=8;
+                View.Arrow.HitHeight=20;
+            }
             if (View.CameraId!="Door") continue;
             View.BlendSeconds=.22f;
             View.FadeSeconds=.1f;
@@ -147,6 +155,32 @@ bool FConfiguredRoomTest::RunTest(const FString&)
             {
                 TestTrue(TEXT("Back returns directly from door to desk"),Controller->ActiveZone=="Desk" &&
                     Controller->GetViewTarget() && Controller->GetViewTarget()->ActorHasTag("OfficeSeat"));
+                return false; // Let Slate paint the new view and rebuild its hit-test grid.
+            }
+            else if (Stage==3)
+            {
+                TestFalse(TEXT("A retargeted desk arrow leaves no stale left hotspot"),
+                    OfficePlay::HoverTurnArrow(Controller,{.0425,.48}));
+                TestTrue(TEXT("The draft controls the right edge and vertical offset"),
+                    OfficePlay::HoverTurnArrow(Controller,{.87,.65}) &&
+                    !OfficePlay::HoverTurnArrow(Controller,{.87,.48}));
+                TestTrue(TEXT("The full custom click area works with a pending choice"),
+                    OfficePlay::Click(Controller,{.90,.73}) && Controller->ActiveZone=="Door" &&
+                    Controller->Screen==Station::Desk && Controller->Turning());
+                Controller->TurnRoom(-1);
+                TestTrue(TEXT("A second turn cannot interrupt a transition"),Controller->ActiveZone=="Door" &&
+                    OfficePlay::VisibleTurnArrows(Controller->Interface.Get())==0);
+                return false;
+            }
+            else if (Stage==4)
+            {
+                TestTrue(TEXT("The pending choice survives a turn"),Controller->Session->Read().ActiveEvent=="EVT_PRINT_03" &&
+                    Controller->GetViewTarget()==Door);
+                Controller->Back();
+                return false;
+            }
+            else if (Stage==5)
+            {
                 FInputKeyEventArgs Key;
                 Key.Key=EKeys::Eight;
                 Key.Event=IE_Pressed;

@@ -63,6 +63,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Office") FName HoverZone;
     UFUNCTION(BlueprintPure, Category="Office") bool IsRoom() const { return CameraView.IsRoom(); }
     UFUNCTION(BlueprintPure, Category="Office") FString SceneHint() const;
+    UFUNCTION(BlueprintPure, Category="Office") bool IsRoomTurnVisible() const;
     UFUNCTION(BlueprintCallable, Category="Office") void TurnRoom(int32 Direction);
     UFUNCTION(BlueprintCallable, Category="Office") bool FocusZone(FName Zone);
     UFUNCTION(BlueprintPure, Category="Office") EDeskStation EventStation() const;

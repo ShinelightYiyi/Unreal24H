@@ -198,7 +198,7 @@ UE 5.9 · 规则 v7 · 只读快照 v3 · 2026-12-22　[打开工作台](../Open
 
 ## 空间交互
 
-密室有两个固定视角。新局和续局都从 **主桌面** 开始。点击右下角 **转向门口** 或 **返回主桌面** 就能往返。每个物件直接打开所属面板。关闭面板时保留当前视角。在门口再按一次右键返回主桌面。
+密室有两个固定视角。新局和续局都从 **主桌面** 开始。点主桌面左侧箭头转向门口，点门口右侧箭头返回桌前。底栏保留物件提示、反馈和待办入口。箭头的方向和手感在[边缘箭头](#边缘箭头)单独调整。每个物件直接打开所属面板。关闭面板时保留当前视角。在门口再按一次右键返回主桌面。
 
 ![空间交互工作台。选中食物与饮水，右栏可指定补给盘使用的物资](Defaults/RoomSpace.png)
 
@@ -231,9 +231,32 @@ UE 5.9 · 规则 v7 · 只读快照 v3 · 2026-12-22　[打开工作台](../Open
 
 ## 镜头与灯光
 
+### 边缘箭头
+
+打开 **镜头与灯光 → 边缘箭头**，左栏选择**当前看见箭头的视角**。两个视角各有独立设置。修改主桌面的箭头时，门口保持原样。游戏中每次只出现一个箭头。[悬停](Defaults/RoomArrowHover.png)只高亮和放大，左键在区域内按下并松开才切换，拖到区域外松开会取消。打开面板、暂停、确认、转场和演绎时隐藏。
+
+![边缘箭头工作台。框线是点击区，绿色方块是从当前机位看到的物件中心](Defaults/RoomArrow.png)
+
+**试改一次**　选「主桌面」，把「点击高度」从 32 改到 40。松开滑杆后，预览里的框线会变高，图标大小保持不变。点框内箭头上方空白处就能切到门口预览，再点右侧箭头返回。切换预览不会改写参数。「撤销」退回上次修改，「还原当前视角箭头」只还原当前视角的箭头。点「排练房间草稿」检查真实窗口里的点击范围，再到「检查与应用」保存。
+
+| 参数 | 默认值与可调范围 | 用途 |
+|---|---|---|
+| 方向 `Side` | 自动 `Auto`，可选左侧或右侧 | 自动时主桌面向左，门口向右。改变方向同步移动点击区，目的地始终是另一视角 |
+| 距侧边 `EdgeInset` | 1.5%，0–15% | 点击区外沿距对应屏幕边缘的距离，按屏宽计算 |
+| 中心距顶部 `CenterY` | 48%，25–75% | 按屏高计算。上下各预留 12%，超出会自动向内移动 |
+| 点击宽度和高度 `HitWidth`、`HitHeight` | 宽 5.5%，3–12%。高 32%，16–48% | 相对于游戏窗口的宽和高。预览框线仅供编辑时查看 |
+| 图标高度 `IconHeight` | 11%，4–18% | 以屏高为基准，图标过大时自动缩小以适应点击区 |
+| 常态和高亮颜色 `Tint`、`HoverTint` | `FDF5DF`、`FFBD61` | 六位 RGB 色值。默认浅米色，悬停变为琥珀色 |
+| 常态和高亮不透明度 `Opacity`、`HoverOpacity` | 0.68、1，均为 0.1–1 | 与颜色分开调节 |
+| 放大倍率和渐变时间 `HoverScale`、`HoverSeconds` | 1.12 倍、0.12 秒，范围 1–1.5 倍、0–1 秒 | 1 倍保持原大小，0 秒立即切换。悬停不改变点击区 |
+
+预览按 16∶9 投影物件中心，无法判断模型遮挡。实际点击区相对于整个游戏窗口定位。扩大或内移点击区时，注意避免盖住补给盘、包裹等常用物件。
+
+### 机位与转场
+
 ![镜头与灯光工作台。机位朝向、过渡时长、警报脉冲和交互标记](Defaults/RoomCamera.png)
 
-左栏选**进入的视角**。调「门口」影响从主桌面转向门口的镜头，调「主桌面」影响回桌的镜头。图中扇形提示方向与视野变化，投影和遮挡以排练为准。选门口，点「暗场切换」，把视野角设为 100°，再点顶栏排练。往返一次，对比两个方向的手感。点「沿用关卡视野」可单独移除视野覆盖。
+点 **镜头与灯光 → 机位与转场**，左栏选**进入的视角**。调「门口」影响从主桌面转向门口的镜头，调「主桌面」影响回桌的镜头。图中扇形提示方向与视野变化，投影和遮挡以排练为准。选门口，点「暗场切换」，把视野角设为 100°，再点顶栏排练。往返一次，对比两个方向的手感。点「沿用关卡视野」可单独移除视野覆盖。
 
 | 字段 | 默认与用法 |
 | --- | --- |
@@ -413,4 +436,4 @@ UE 5.9 · 规则 v7 · 只读快照 v3 · 2026-12-22　[打开工作台](../Open
 
 **仍由代码控制的文案**　[ShiftCases.cpp](../Source/EmptyProject/Model/ShiftCases.cpp) 负责把时间、地点、状态、身份和动作组成一句话，以及生成核验更正、人物调查和储物柜文本。工作台可改地点、关键词和动作，句式和两种代号固定。[ShiftModel.cpp](../Source/EmptyProject/Model/ShiftModel.cpp) 包含开局目标、行动限制、假设与举报反馈。[ShiftEvents.cpp](../Source/EmptyProject/Model/ShiftEvents.cpp) 处理回执和交付。[ClueBoard.cpp](../Source/EmptyProject/View/ClueBoard.cpp) 与 [OfficeView.cpp](../Source/EmptyProject/View/OfficeView.cpp) 控制界面按钮与操作提示。
 
-**开发验证**　关闭该项目的编辑器后，在项目根目录用 PowerShell 7 运行 `pwsh -File Tools/Test-Authoring.ps1 -ExportDefaults`。它会构建 Editor，在隔离进程跑工作台测试，在 `Saved/Authoring/` 输出 `Defaults.json`、`Workbench.png`、`SeedPlan.png`、`CaseSeeds.png`、`Resources.png`、`CaseGraph.png`、`CaseActivities.png`、`CasePlayer.png`、`RoomSpace.png`、`RoomCamera.png` 和 `RoomCues.png`，并另起独立客户端检查隔离排练。`pwsh -File Tools/Test-Prototype.ps1 -SkipBuild` 另测旧办公室和密室白盒。样例回归以本版电厂、车站、「卡纸警报」及关联 ID 为基线，大改案件后需要同步更新预期。
+**开发验证**　关闭该项目的编辑器后，在项目根目录用 PowerShell 7 运行 `pwsh -File Tools/Test-Authoring.ps1 -ExportDefaults`。它会构建 Editor，在隔离进程跑工作台测试，在 `Saved/Authoring/` 输出 `Defaults.json`、`Workbench.png`、`SeedPlan.png`、`CaseSeeds.png`、`Resources.png`、`CaseGraph.png`、`CaseActivities.png`、`CasePlayer.png`、`RoomSpace.png`、`RoomArrow.png`、`RoomCamera.png` 和 `RoomCues.png`，并另起独立客户端检查隔离排练。`pwsh -File Tools/Test-Prototype.ps1 -SkipBuild` 另测旧办公室和密室白盒。样例回归以本版电厂、车站、「卡纸警报」及关联 ID 为基线，大改案件后需要同步更新预期。

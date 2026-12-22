@@ -69,22 +69,40 @@ void SAuthoringWorkbench::Timeline(int32 Column,const TArray<TPair<FString,float
     Add(Column,Label(Caption+FString::Printf(TEXT("共 %.2f 秒"),Length),10,true));
 }
 
+void SAuthoringWorkbench::ColorField(int32 Column,const TCHAR* Caption,FLinearColor Color,TFunction<void(FLinearColor)> Commit)
+{
+    Add(Column,SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().VAlign(VAlign_Center)[Label(Caption)]
+        +SHorizontalBox::Slot().AutoWidth().Padding(4,0)[SNew(SColorBlock).Color(Color).Size(FVector2D(32,22))]
+        +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(92)[TextInput(Color.ToFColorSRGB().ToHex().Left(6),
+            [this,Commit](FString Hex){
+                Hex.RemoveFromStart(TEXT("#"));
+                if (Hex.Len()!=6 || !Algo::AllOf(Hex,[](TCHAR Ch){return FChar::IsHexDigit(Ch);}))
+                    C.Message(TEXT("颜色使用六位 RGB 十六进制，例如 FF5030。"),true);
+                else Commit(FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
+            })]]);
+}
+
 void SAuthoringWorkbench::RenderCamera()
 {
     const auto& Room=*C.Draft.Room();
     const FName Id=C.ViewId;
     const auto* V=Room.FindView(Id);
     const auto* Entry=C.RoomMap.Cameras.Find(Id);
-    Title(0,TEXT("视角    /    进入时的镜头"));
+    Title(0,TEXT("当前视角"));
     for (FName View : URoomProfile::Views())
     {
         Add(0,Button(FRoomCatalog::ViewLabel(View)+TEXT("    /    ")+View.ToString(),
             [this,View]{C.ViewId=View;},Id==View));
     }
-    Add(0,Label(TEXT("玩家从主桌面开始。点「转向门口」或「返回主桌面」切换视角，两次转场可分别设置。")));
+    Title(0,TEXT("调整内容"));
+    Add(0,Button(TEXT("边缘箭头"),[this]{bArrowPage=true; bResetScroll=true;},bArrowPage));
+    Add(0,Button(TEXT("机位与转场"),[this]{bArrowPage=false; bResetScroll=true;},!bArrowPage));
+    Add(0,Label(TEXT("箭头显示在当前视角。转场参数在进入当前视角时生效。照明设置由两个视角共用。")));
     Title(0,TEXT("现场排练"));
     Add(0,Label(TEXT("从所选机位开始。排练读取房间草稿与已保存的玩法，退出后丢弃进度。")));
     if (!V || !Entry) {Add(1,Label(TEXT("缺少机位，请检查关卡和房间配置。"))); return;}
+    if (bArrowPage) {RenderArrow(*V,*Entry); return;}
     auto Change=[this,Id](TFunctionRef<void(FRoomTransition&)> Update){
         C.EditRoom([&](URoomProfile& R){for(auto& T:R.Transitions) if(T.CameraId==Id) Update(T);});
     };
@@ -136,17 +154,9 @@ void SAuthoringWorkbench::RenderCamera()
         Dial(2,Caption,Room.Lighting.*Field,Min,Max,[this,Field](float Value){C.EditRoom([&](auto& R){R.Lighting.*Field=Value;});});
     };
     auto Tint=[&](const TCHAR* Caption,FLinearColor FRoomLighting::* Field){
-        const auto Color=Room.Lighting.*Field;
-        Add(2,SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().VAlign(VAlign_Center)[Label(Caption)]
-            +SHorizontalBox::Slot().AutoWidth().Padding(4,0)[SNew(SColorBlock).Color(Color).Size(FVector2D(32,22))]
-            +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(92)[TextInput(Color.ToFColorSRGB().ToHex().Left(6),
-                [this,Field](FString Hex){
-                    Hex.RemoveFromStart(TEXT("#"));
-                    if (Hex.Len()!=6 || !Algo::AllOf(Hex,[](TCHAR Ch){return FChar::IsHexDigit(Ch);}))
-                        C.Message(TEXT("颜色使用六位 RGB 十六进制，例如 FF5030。"),true);
-                    else C.EditRoom([&](auto& R){R.Lighting.*Field=FLinearColor::FromSRGBColor(FColor::FromHex(Hex));});
-                })]]);
+        ColorField(2,Caption,Room.Lighting.*Field,[this,Field](FLinearColor Color){
+            C.EditRoom([&](auto& R){R.Lighting.*Field=Color;});
+        });
     };
     Add(2,SNew(SHorizontalBox)
         +SHorizontalBox::Slot()[Button(TEXT("白盒默认"),[this]{C.EditRoom([](auto& R){R.Lighting=FRoomLighting{};});})]

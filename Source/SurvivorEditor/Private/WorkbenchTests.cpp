@@ -220,8 +220,31 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     Click(TEXT("镜头与灯光"));
     Click(TEXT("门口    /    Door"));
     TestTrue(TEXT("Camera chooser can rehearse door"),C.ViewId=="Door");
+    auto PointsRight=[&](FName Id){return C.Draft.Room()->FindView(Id)->Arrow.IsRight(Id);};
+    TestTrue(TEXT("Each default arrow is on its own side"),!PointsRight("Desk") && PointsRight("Door"));
+    Click(TEXT("左侧"));
+    TestTrue(TEXT("Editing the displayed arrow does not change the destination or its arrow"),
+        !PointsRight("Door") && !PointsRight("Desk") && C.Draft.Room()->FindView("Door")->ReturnView=="Desk");
+    Click(TEXT("撤销"));
+    TestTrue(TEXT("Undo restores the door arrow"),PointsRight("Door") && !C.Draft.IsDirty());
     Click(TEXT("主桌面    /    Desk"));
     TestTrue(TEXT("Camera chooser can rehearse desk"),C.ViewId=="Desk");
+    for (FName Destination:TArray<FName>{"Door","Desk"})
+    {
+        const auto Button=FindCard(Workbench,"RoomTurnArrow");
+        if (!TestTrue(TEXT("Preview contains the shared arrow"),Button.IsValid())) return false;
+        StaticCastSharedPtr<SButton>(Button)->SimulateClick();
+        Workbench->Refresh();
+        TestTrue(TEXT("Preview turns without editing the draft"),C.ViewId==Destination && !C.Draft.IsDirty());
+    }
+    Click(TEXT("右侧"));
+    TestTrue(TEXT("Desk arrow can move to the right"),PointsRight("Desk"));
+    Click(TEXT("还原当前视角箭头"));
+    TestFalse(TEXT("Reset desk arrow"),PointsRight("Desk"));
+    Click(TEXT("撤销"));
+    TestTrue(TEXT("Reset is reversible"),PointsRight("Desk"));
+    Click(TEXT("撤销"));
+    Click(TEXT("机位与转场"));
     Click(TEXT("暗场切换"));
     TestTrue(TEXT("Camera preset"),C.Draft.Room()->FindView("Desk")->BlendSeconds==.36f);
     Click(TEXT("撤销"));
@@ -352,6 +375,13 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render room"),SaveShot(Workbench,Dir/TEXT("RoomSpace.png")));
             Workbench->Show(EWorkbenchPage::Camera);
+            Workbench->Refresh();
+            TestTrue(TEXT("Show edge arrow settings"),Press(Workbench,TEXT("边缘箭头")));
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render arrow and projected click points"),SaveShot(Workbench,Dir/TEXT("RoomArrow.png")));
+            TestTrue(TEXT("Show camera settings"),Press(Workbench,TEXT("机位与转场")));
             Workbench->Refresh();
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{

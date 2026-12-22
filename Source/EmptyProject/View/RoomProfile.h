@@ -21,12 +21,42 @@ struct EMPTYPROJECT_API FRoomBinding
     UPROPERTY(EditAnywhere,BlueprintReadOnly) FName InputKey="LeftMouseButton";
 };
 
+UENUM(BlueprintType)
+enum class ERoomArrowSide : uint8
+{
+    Auto, Left, Right
+};
+
+// Percentages refer to the full player viewport, independent of the HUD's 16:9 safe area.
+USTRUCT(BlueprintType)
+struct EMPTYPROJECT_API FRoomTurnArrow
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere,BlueprintReadOnly) ERoomArrowSide Side=ERoomArrowSide::Auto;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="15")) float EdgeInset=1.5f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="25",ClampMax="75")) float CenterY=48.f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="3",ClampMax="12")) float HitWidth=5.5f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="16",ClampMax="48")) float HitHeight=32.f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="4",ClampMax="18")) float IconHeight=11.f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(HideAlphaChannel)) FLinearColor Tint=FLinearColor(.98f,.91f,.74f);
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(HideAlphaChannel)) FLinearColor HoverTint=FLinearColor(1.f,.51f,.12f);
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0.1",ClampMax="1")) float Opacity=.68f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0.1",ClampMax="1")) float HoverOpacity=1.f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="1",ClampMax="1.5")) float HoverScale=1.12f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="1")) float HoverSeconds=.12f;
+
+    bool IsRight(FName CurrentView) const {return Side==ERoomArrowSide::Right || (Side==ERoomArrowSide::Auto && CurrentView=="Door");}
+    bool IsValid() const;
+};
+
 USTRUCT(BlueprintType)
 struct EMPTYPROJECT_API FRoomTransition
 {
     GENERATED_BODY()
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName CameraId;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName ReturnView;
+    // The arrow is visible here. The blend and fade below run on arrival.
+    UPROPERTY(EditAnywhere,BlueprintReadOnly) FRoomTurnArrow Arrow;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float FieldOfView=0;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float BlendSeconds=0;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeSeconds=.16f;

@@ -1,4 +1,4 @@
-#include "Controller/OfficeController.h"
+#include "Tests/OfficePlayHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraActor.h"
@@ -64,6 +64,7 @@ bool FRoomPrinterInspectionTest::RunTest(const FString&)
     TestTrue(TEXT("Default printer inspection plays in the real room"),P->IsPresenting() &&
         P->Session->HasConsumedCue(CueId) && Shot && Shot!=Desk &&
         FMath::IsNearlyEqual(Shot->GetCameraComponent()->FieldOfView,Rule->FieldOfView));
+    TestEqual(TEXT("No navigation arrow during a shot"),OfficePlay::VisibleTurnArrows(P->Interface.Get()),0);
     if (Shot && Rule->bAimAtStation)
     {
         bool bCentered=false;

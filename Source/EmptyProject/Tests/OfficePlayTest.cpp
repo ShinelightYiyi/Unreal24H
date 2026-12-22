@@ -39,7 +39,7 @@ bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fra
 }
 
 // Inject into this offscreen Slate window only. No OS cursor movement or global key injection.
-bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo)
+static bool RoutePointer(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo, bool bHoverOnly)
 {
     auto* G = P->GetWorld()->GetGameViewport();
     auto Window = G->GetWindow();
@@ -55,6 +55,15 @@ bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo
     TSet<FKey> Buttons;
     auto Mouse = [&](FKey Key){return FPointerEvent(0,Point,Point,Buttons,Key,0,FModifierKeysState());};
     SlateApp.RoutePointerMoveEvent(Path, Mouse(EKeys::Invalid), false);
+    if (bHoverOnly)
+    {
+        for (int32 I=0; I<Path.Widgets.Num(); ++I)
+        {
+            const auto& Item=Path.Widgets[I].Widget;
+            if (Item->GetTag()=="RoomTurnArrow") return Item->IsHovered();
+        }
+        return false;
+    }
     Buttons.Add(EKeys::LeftMouseButton);
     SlateApp.RoutePointerDownEvent(Path,Mouse(EKeys::LeftMouseButton));
     if (DragTo.IsSet())
@@ -72,6 +81,32 @@ bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo
     Buttons.Reset();
     SlateApp.RoutePointerUpEvent(Path,Mouse(EKeys::LeftMouseButton));
     return true;
+}
+
+bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo)
+{
+    return RoutePointer(P,Fraction,DragTo,false);
+}
+
+bool HoverTurnArrow(AOfficeController* P, FVector2D Fraction)
+{
+    return RoutePointer(P,Fraction,{},true);
+}
+
+static int32 CountTurnArrows(TSharedRef<SWidget> Widget)
+{
+    if (!Widget->GetVisibility().IsVisible()) return 0;
+    if (Widget->GetTag()=="RoomTurnArrow") return 1;
+    int32 Count=0;
+    auto* Children=Widget->GetChildren();
+    for (int32 I=0; Children && I<Children->Num(); ++I) Count+=CountTurnArrows(Children->GetChildAt(I));
+    return Count;
+}
+
+int32 VisibleTurnArrows(UUserWidget* View)
+{
+    return View && View->IsVisible() && View->GetCachedWidget()
+        ? CountTurnArrows(View->GetCachedWidget().ToSharedRef()) : 0;
 }
 
 void Shot(const TCHAR* Label)

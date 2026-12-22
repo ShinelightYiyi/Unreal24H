@@ -19,4 +19,5 @@ public:
     UFUNCTION() void Refresh();
 private:
     TSharedPtr<SBox> Root;
+    TSharedPtr<SBox> TurnLayer;
 };
