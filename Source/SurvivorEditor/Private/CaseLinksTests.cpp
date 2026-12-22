@@ -8,80 +8,56 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAuthoringCaseLinksTest,"Survivor.Authoring.Cas
 
 bool FAuthoringCaseLinksTest::RunTest(const FString&)
 {
-    using AuthoringCase::EKind;
     auto* Source=LoadObject<UShiftSettings>(nullptr,FAuthoringController::DefaultPath());
     FAuthoringController C;
-    if (!TestTrue(TEXT("Open case"),C.Open(Source))) return false;
-    C.FocusCase("Events","EVT_PRINT_03","TakeSheet");
-    auto Slice=[&](){return C.CaseSlice(AuthoringCase::Build(*C.Data()));};
-    const auto Print=Slice();
-    if (!TestTrue(TEXT("Selected event port"),Print.Ports.IsValidIndex(Print.Selected))) return false;
-    const auto Take=Print.Ports[Print.Selected];
-    TestTrue(TEXT("Default slice includes held brief and event branches"),
-        Print.Clues.Contains("Boots") && Print.Clues.Contains("Jam") && Take.Option=="TakeSheet" && Take.Clue=="Third");
-    TestTrue(TEXT("Edit branch"),C.SetPort(Take,"Gate") && C.Data()->Choice("TakeSheet")->GrantClue=="Gate");
-    TestFalse(TEXT("Stale port rejected"),C.SetPort(Take,"Roster"));
+    if (!TestTrue(TEXT("Open generated cases"),C.Open(Source) && C.Data()->CaseRules.Scenes.Num()>=2)) return false;
+    auto Scene=[&]() -> const FCaseSceneRule& {return C.Data()->CaseRules.Scenes[0];};
+    const int32 Count=Scene().Activities.Num();
+    if (!TestTrue(TEXT("Default activity list"),Count>0)) return false;
+    const FName OriginalId=Scene().Activities[0].Id;
+    TestTrue(TEXT("Invalid references cannot mutate the draft"),
+        C.AddActivity(-1)==INDEX_NONE && C.AddActivity(0,Count)==INDEX_NONE && !C.Draft.IsDirty());
+    const int32 Copy=C.AddActivity(0,0);
+    if (!TestTrue(TEXT("Copy has a fresh ID and preserves the action"),Copy==Count && Scene().Activities.IsValidIndex(Copy) &&
+        Scene().Activities[Copy].Id!=OriginalId && Scene().Activities[Copy].Action==Scene().Activities[0].Action)) return false;
+    C.RemoveActivity(0,Copy);
+    TestTrue(TEXT("Removing copy returns to original rules"),!C.Draft.IsDirty() && C.Problems().IsEmpty());
     C.History(false);
-    TestTrue(TEXT("Unwire branch"),C.SetPort(Take,NAME_None) && C.Data()->Choice("TakeSheet")->GrantClue.IsNone());
+    TestEqual(TEXT("Undo removal"),Scene().Activities.Num(),Count+1);
     C.History(false);
-    for (auto Port : Print.Ports)
-    {
-        if (Port.Kind==EKind::Require)
-        {
-            TestTrue(TEXT("Configure event prerequisite"),C.SetPort(Port,"Third") && !C.Problems().IsEmpty());
-            C.History(false);
-            TestTrue(TEXT("Earlier prerequisite accepted"),C.SetPort(Port,"Ticket") && C.Problems().IsEmpty());
-            C.History(false);
-        }
-        if (Port.Kind==EKind::Hourly)
-        {
-            TestTrue(TEXT("Global slot"),C.SetPort(Port,"Ticket") && C.Data()->HourlyClues[2]=="Ticket");
-            C.History(false);
-        }
-        if (Port.Kind==EKind::Grant)
-        {
-            TestTrue(TEXT("Trigger reward"),C.SetPort(Port,"Duty") && C.Data()->Event("EVT_PRINT_03")->GrantClue=="Duty");
-            C.History(false);
-        }
-    }
-    C.FocusCase("Clues","Log17");
-    TestTrue(TEXT("Group all K7 materials"),Slice().Clues.Contains("Ticket") && Slice().Clues.Contains("Log23"));
-    C.FocusCase("Characters","Aaron");
-    for (auto Port : Slice().Ports)
-    {
-        if (Port.Kind==EKind::Search && Port.Person=="Aaron")
-        {
-            TestFalse(TEXT("Required search cannot be disconnected"),C.SetPort(Port,NAME_None));
-            TestTrue(TEXT("Edit investigation"),C.SetPort(Port,"Gate") && C.Data()->Person("Aaron")->SearchClue=="Gate");
-            C.History(false);
-        }
-    }
-    TestTrue(TEXT("Add match"),C.SetRelation("Third","Aaron",EKind::Match,true));
-    TestFalse(TEXT("No implicit support"),C.Data()->Clue("Third")->Supports.Contains("Aaron"));
-    TestFalse(TEXT("No duplicate relation"),C.SetRelation("Third","Aaron",EKind::Match,true));
-    TestTrue(TEXT("Add support"),C.SetRelation("Third","Aaron",EKind::Support,true));
-    TestTrue(TEXT("Remove match independently"),C.SetRelation("Third","Aaron",EKind::Match,false) &&
-        C.Data()->Clue("Third")->Supports.Contains("Aaron"));
-    TestTrue(TEXT("Remove support independently"),C.SetRelation("Third","Aaron",EKind::Support,false));
-    TestFalse(TEXT("Read-only paper"),C.SetRelation("Jam","Aaron",EKind::Match,true));
-    TestTrue(TEXT("Identity is separate"),C.TogglePersonFlag(true) && C.Data()->Person("Aaron")->bTarget);
-    C.History(false);
-    TestTrue(TEXT("Reverted edits"),!C.Draft.IsDirty());
-    if (!TestTrue(TEXT("Exercise"),C.ExampleEvidence())) return false;
-    TestFalse(TEXT("Protect existing content"),C.ExampleEvidence());
-    TestTrue(TEXT("Exercise available once"),C.Problems().IsEmpty() && C.Data()->Event("Union")->GrantClue=="PaperMargin");
-    TestTrue(TEXT("Player view uses a real run"),C.PlayerPreview() && C.Playback.Frames.Num()==7 &&
-        !C.Playback.Frames[4].Evidence.Contains("PaperMargin") && C.Playback.Frames[5].Evidence.Contains("PaperMargin"));
-    const auto Elena=C.Coverage("Elena");
-    const auto Aaron=C.Coverage("Aaron");
-    TestTrue(TEXT("Distinct sources are different from supporting sources"),
-        Elena.PairHour==1 && Elena.CorroboratedHour==4 && Aaron.PairHour==INDEX_NONE && Aaron.Observed==1);
-    TestFalse(TEXT("Player preview is read-only"),C.SetRelation("Third","Aaron",EKind::Match,true));
-    C.History(false);
-    TestTrue(TEXT("Undo invalidates frames and restores all three rows"),!C.Draft.IsDirty() &&
-        C.Playback.Frames.IsEmpty() && !C.Data()->Clue("PaperMargin") && !Source->Clue("PaperMargin"));
+    TestTrue(TEXT("Undo duplication"),!C.Draft.IsDirty());
     C.History(true);
-    TestTrue(TEXT("Redo exercise"),C.Data()->Clue("PaperMargin") && C.Data()->Choice("TakeSheet")->FollowHour==5);
+    TestTrue(TEXT("Redo is independent"),Scene().Activities.Num()==Count+1 &&
+        Source->CaseRules.Scenes[0].Activities.Num()==Count);
+    C.History(false);
+    const int32 Fresh=C.AddActivity(0);
+    TestTrue(TEXT("New behavior requires prose before applying"),Fresh==Count && !C.Problems().IsEmpty());
+    C.History(false);
+
+    C.Edit([](UShiftSettings& D){D.CaseRules.Scenes[0].LeadCount=19;});
+    const auto Graph=AuthoringCase::Build(*C.Data(),C.Seed);
+    if (!TestTrue(TEXT("Preview extended pool"),Graph.Errors.IsEmpty() && Graph.Plan.Scenes.Num()>=2)) return false;
+    const auto& Plan=Graph.Plan.Scenes[0];
+    const auto& Ids=Graph.Files.Leads.FindChecked(Plan.Id);
+    C.FocusCase(Ids.Last(),Plan.Leads.Last().Person);
+    const auto End=C.CaseSlice(Graph,0);
+    TestTrue(TEXT("Selected actor and final page"),End.Selected==18 && End.First==16 && End.End==19 &&
+        End.Activities.Contains(Plan.Leads.Last().Activity) && End.Related.Contains(End.Selected));
+    TestTrue(TEXT("Changing scene does not attach stale selections"),C.CaseSlice(Graph,1).Selected==0 &&
+        C.CaseSlice(Graph,1).Related.IsEmpty() && C.CaseSlice(Graph,99).Selected==INDEX_NONE);
+    C.History(false);
+    TestFalse(TEXT("Read-only graph made no edits"),C.Draft.IsDirty());
+    const FName Lead=FCaseFiles::LeadId(Scene().Id,0);
+    C.Edit([&](UShiftSettings& D){D.CaseRules.Scenes[0].Gate.RequireClue=Lead;});
+    TestFalse(TEXT("A scene cannot require its own locked lead"),C.Problems().IsEmpty());
+    C.History(false);
+    C.Edit([](UShiftSettings& D){D.Events->FindRow<FDeskEventRow>("EVT_PRINT_03",TEXT("Test"))->LeadScene="Missing";});
+    TestFalse(TEXT("Invalid delivery scene"),C.Problems().IsEmpty());
+    C.History(false);
+    C.Edit([](UShiftSettings& D){D.Options->FindRow<FDeskChoiceRow>("TakeSheet",TEXT("Test"))->LeadScene="Missing";});
+    TestFalse(TEXT("Invalid choice reward scene"),C.Problems().IsEmpty());
+    C.History(false);
+    TestTrue(TEXT("Undo all changes"),!C.Draft.IsDirty() && C.Problems().IsEmpty());
     return true;
 }
 #endif

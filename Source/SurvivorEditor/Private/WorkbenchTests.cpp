@@ -25,19 +25,6 @@ namespace
         return {};
     }
 
-    bool TestDrop(const TSharedRef<SWidget>& Root,int32 Paper,int32 Destination,int32 Index)
-    {
-        auto Start=FindCard(Root,FName(*FString::Printf(TEXT("Case.1.%d"),Paper)));
-        auto End=FindCard(Root,FName(*FString::Printf(TEXT("Case.%d.%d"),Destination,Index)));
-        if (!Start || !End) return false;
-        const FPointerEvent Mouse;
-        const auto Drag=Start->OnDragDetected(Start->GetCachedGeometry(),Mouse).GetDragDropContent();
-        if (!Drag) return false;
-        const bool Handled=End->OnDrop(End->GetCachedGeometry(),FDragDropEvent(Mouse,Drag)).IsEventHandled();
-        Drag->OnDrop(Handled,Mouse);
-        return Handled;
-    }
-
     bool SaveShot(TSharedRef<SWidget> Widget,const FString& Path)
     {
         FIntVector Size;
@@ -115,17 +102,13 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     }
     Click(TEXT("事件流程"));
     Click(TEXT("案件关系"));
-    Click(TEXT("练习 · 纸边压痕"));
-    TestTrue(TEXT("Exercise selects return call"),C.Case.Row=="Union" && C.Case.Clue=="PaperMargin");
-    Click(TEXT("添加印证"));
-    TestTrue(TEXT("Inspector edited correct row"),C.Data()->Clue("PaperMargin") && C.Data()->Clue("PaperMargin")->Supports.Contains("Aaron"));
-    Click(TEXT("撤销"));
+    TestTrue(TEXT("Generated links are read-only"),FindCard(Workbench,"Case.1.0").IsValid());
     Click(TEXT("查看玩家所见   →"));
     Click(TEXT("05:00"));
     TestTrue(TEXT("Player hour"),C.Case.bPlayer && C.Case.Frame==5);
     Click(TEXT("返回作者视图"));
     Click(TEXT("撤销"));
-    TestFalse(TEXT("Reverted whole example"),C.Data()->Clue("PaperMargin")!=nullptr);
+    TestFalse(TEXT("Preview did not edit content"),C.Draft.IsDirty());
     Click(TEXT("事件流程"));
     C.Edit([](UShiftSettings& Data){Data.Options->FindRow<FDeskChoiceRow>("TakeSheet",TEXT("Test"))->FollowHour=2;});
     TestTrue(TEXT("Invalid callback refused"),!C.Problems().IsEmpty() && !C.Simulate());
@@ -186,29 +169,15 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     Click(TEXT("人物与场景  →"));
     TestTrue(TEXT("Generated cases have a separate destination"),C.Page==EWorkbenchPage::CaseSeeds);
     Click(TEXT("内容库"));
-    Click(TEXT("西门人物与材料  →"));
-    TestTrue(TEXT("Fixed person editor"),C.Page==EWorkbenchPage::Case && Workbench->CaseInspector=="Characters");
-    Workbench->OpenCase("Events","EVT_PRINT_03","TakeSheet");
-    Workbench->Refresh();
-    Click(TEXT("编辑材料与来源  /  Third"));
-    Workbench->PendingIds.Add("CaseClue",TEXT("TestClue_Copy"));
-    Click(TEXT("复制当前材料"));
-    TestTrue(TEXT("Copy retains both provenance and event focus"),C.Case.Row=="EVT_PRINT_03" &&
-        C.Case.Clue=="TestClue_Copy" && C.Data()->Clue(C.Case.Clue) &&
-        C.Data()->Clue(C.Case.Clue)->SourceId==C.Data()->Clue("Third")->SourceId);
-    Click(TEXT("← 返回关系"));
-    Click(TEXT("人物"));
-    Click(*C.Data()->Person("Elena")->Label);
-    Click(TEXT("编辑人物与标签"));
-    Workbench->PendingIds.Add("CasePerson",TEXT("TestPerson_Copy"));
-    Click(TEXT("复制当前人物"));
-    const auto* NewPerson=C.Data()->Person("TestPerson_Copy");
-    TestTrue(TEXT("Copy does not inherit target or initial visibility"),NewPerson && !NewPerson->bTarget && !NewPerson->bOnFirstCard &&
-        C.Case.Person=="TestPerson_Copy" && Workbench->CaseInspector=="Characters");
-    Click(TEXT("班表与例行材料"));
-    TestTrue(TEXT("Roster contains release settings only"),FindInput(Workbench,"BackupRosterHour").IsValid() &&
-        !FindInput(Workbench,"HourlyCost.Water"));
-    Click(TEXT("前往案件种子  →"));
+    Click(TEXT("地点关键词与行为  →"));
+    TestTrue(TEXT("Lead editor"),C.Page==EWorkbenchPage::CaseSeeds && FindInput(Workbench,"LeadCount").IsValid() &&
+        FindInput(Workbench,"SuspectPercent").IsValid() && FindInput(Workbench,"FalsePercent").IsValid() &&
+        FindInput(Workbench,"LeadInterval").IsValid());
+    const auto Count=C.Data()->CaseRules.Scenes[0].Activities.Num();
+    Click(TEXT("+ 新建行为"));
+    TestEqual(TEXT("Add one activity"),C.Data()->CaseRules.Scenes[0].Activities.Num(),Count+1);
+    Click(TEXT("撤销"));
+    TestEqual(TEXT("Undo activity"),C.Data()->CaseRules.Scenes[0].Activities.Num(),Count);
     Click(TEXT("内容库"));
     C.SelectEvent("Union");
     Click(TEXT("事件与选项  →"));
@@ -282,6 +251,7 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     TestTrue(TEXT("Inspecting a plan preserves the selected route"),C.OptionId=="CatDismiss" &&
         C.Memory==EShiftMemory::Operator && C.Page==EWorkbenchPage::Seeds);
     Click(TEXT("案件种子"));
+    Click(TEXT("要素分配"));
     const auto& Rules=Source->CaseRules;
     if (!TestTrue(TEXT("Multiple authored scenes and shared preview"),Rules.Scenes.Num()>=2 &&
         !Rules.Traits.IsEmpty() && C.Seed==Preview && FindInput(Workbench,"PreviewSeed").IsValid())) return false;
@@ -297,7 +267,7 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     Click(TEXT("撤销"));
     Click(TEXT("场景规则"));
     TestTrue(TEXT("Edit counts and lead intervals"),FindInput(Workbench,"People").IsValid() &&
-        FindInput(Workbench,"RandomCount").IsValid() && FindInput(Workbench,"LeadInterval").IsValid());
+        FindInput(Workbench,"RandomCount").IsValid() && !FindInput(Workbench,"LeadInterval"));
     Click(TEXT("公开条件"));
     Click(TEXT("+  另设人物公开条件   /   Appearances"));
     TestEqual(TEXT("Per-slot gates"),C.Data()->CaseRules.Scenes[0].Appearances.Num(),Scene.Appearances.Num()+1);
@@ -347,23 +317,15 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
                 Editor.History(false);
                 TestFalse(TEXT("Undid the form edit"),Editor.Draft.IsDirty());
             }
-            Workbench->OpenCase("Events","EVT_PRINT_03","TakeSheet");
+            Workbench->SceneIndex=0;
+            Workbench->OpenCase();
             Workbench->Refresh();
         },1.0f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render graph"),SaveShot(Workbench,Dir/TEXT("CaseGraph.png")));
             auto& Controller=Workbench->C;
-            const auto Slice=Controller.CaseSlice(AuthoringCase::Build(*Controller.Data()));
-            const int32 Paper=Slice.Clues.IndexOfByKey("Third");
-            const int32 Person=Controller.Data()->Characters->GetRowNames().IndexOfByKey("Aaron");
-            const int32 Leave=Slice.Ports.IndexOfByPredicate([](const auto& Port){return Port.Option=="Leave";});
-            TestTrue(TEXT("Slate drag to a suspect"),TestDrop(Workbench,Paper,2,Person) &&
-                Controller.Data()->Clue("Third")->MatchPersonIds.Contains("Aaron"));
-            Controller.History(false);
-            TestTrue(TEXT("Slate drag to a vacant branch"),TestDrop(Workbench,Paper,0,Leave) &&
-                Controller.Data()->Choice("Leave")->GrantClue=="Third");
-            Controller.History(false);
-            TestFalse(TEXT("No persistent edits after drops"),Controller.Draft.IsDirty());
+            TestTrue(TEXT("Generated links are visible"),FindCard(Workbench,"Case.1.0").IsValid());
+            TestFalse(TEXT("Inspecting a lead leaves source unchanged"),Controller.Draft.IsDirty());
             TestTrue(TEXT("Real playback"),Controller.PlayerPreview());
             Controller.Case.Frame=3;
             Workbench->Refresh();
@@ -423,12 +385,13 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render generated cases"),SaveShot(Workbench,Dir/TEXT("CaseSeeds.png")));
             Workbench->C.Reload();
-            Workbench->OpenCase("Characters","Elena");
-            Workbench->CaseInspector="Characters";
+            Workbench->ActivityIndex=0;
+            Workbench->CaseTab=SAuthoringWorkbench::ECaseTab::Activities;
+            Workbench->Show(EWorkbenchPage::CaseSeeds);
             Workbench->Refresh();
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
-            TestTrue(TEXT("Render fixed-case character editor"),SaveShot(Workbench,Dir/TEXT("FixedCase.png")));
+            TestTrue(TEXT("Render generated case activities"),SaveShot(Workbench,Dir/TEXT("CaseActivities.png")));
             Window->RequestDestroyWindow();
         },.6f));
     }

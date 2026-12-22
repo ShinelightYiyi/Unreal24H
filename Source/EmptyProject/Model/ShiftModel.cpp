@@ -73,21 +73,13 @@ void FShiftModel::Note(const FString& Text, FShiftResult& Out)
 
 void FShiftModel::Give(FName Id, FShiftResult& Out)
 {
-    const auto* C = Cases.Clue(*Data,Id);
+    const auto* C = Cases.Clues.Find(Id);
     if (C && !View().Evidence.Contains(Id))
     {
         Run.State.Evidence.Add(Id);
         Out.Add(EShiftFact::ClueReceived, View().Hour, Id);
         Note(TEXT("收件  /  ") + C->Label + TEXT("    ") + C->Body, Out);
     }
-}
-
-void FShiftModel::Roster(FShiftResult& Out)
-{
-    if (View().bRosterOpen) return;
-    Run.State.bRosterOpen = true;
-    for (FName Id : Data->Characters->GetRowNames()) Run.State.People.AddUnique(Id);
-    Note(TEXT("调档完成。两张替班工卡已送达，线索板已更新。"), Out);
 }
 
 FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening Options)
@@ -121,9 +113,7 @@ FShiftResult FShiftModel::Start(EShiftMemory Memory, int32 Seed, FShiftOpening O
     S.EndHour = S.bFullDay ? 24 : Data->EndHour;
     S.Memory = Memory;
     for (FName Id : Data->Items->GetRowNames()) S.Stock.Add(Id, Data->Item(Id)->Initial);
-    for (FName Id : Data->Characters->GetRowNames())
-        if (Cases.Person(*Data,Id)->bOnFirstCard) S.People.Add(Id);
-    Note(TEXT("门被反锁了。11 号，撑到交班，查出谁偷换了西门记录并打电话举报。"), Out);
+    Note(TEXT("门被反锁了。拆开纸袋，核实各地点的情报，找出间谍并打电话举报。"),Out);
     const auto& Quiz = Data->Quiz;
     if (Quiz.Seconds && Quiz.Answers.IsValidIndex(Options.Answer))
     {
@@ -146,7 +136,7 @@ int32 FShiftModel::Sources(FName P, bool bOnlySupporting) const
     for (const auto& Pin : View().Pins)
     {
         if (Pin.Person != P) continue;
-        const auto* C = Cases.Clue(*Data,Pin.Clue);
+        const auto* C = Cases.Clues.Find(Pin.Clue);
         if (C && C->bCanPin && (!bOnlySupporting || C->Supports.Contains(P))) Unique.Add(C->SourceId);
     }
     return Unique.Num();
@@ -206,17 +196,25 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         return Deny(TEXT("库存不足"));
     if (V == EDeskVerb::UseItem && Data->Item(Q.Subject)->IsPassive())
         return Deny(TEXT("监测设备持有即生效，无需使用"));
-    if (UsesTerminal(V) || V == EDeskVerb::Pin || V == EDeskVerb::Report)
+    if (V==EDeskVerb::Verify && !Q.Evidence.IsNone())
+    {
+        const auto* Card=S.CaseEvidence.Find(Q.Evidence);
+        if (!S.bBagOpen || !Q.Subject.IsNone() || !Card || !Card->bNeedsVerification)
+            return Deny(TEXT("请选择已收到且尚未核验的疑似情报"));
+        if (!S.PendingConsult.IsEmpty()) return Deny(TEXT("本小时已提交咨询"));
+        O.Warning=TEXT("与人物核验共用咨询名额，下个整点返回结果。");
+    }
+    else if (UsesTerminal(V) || V == EDeskVerb::Pin || V == EDeskVerb::Report)
     {
         if (!S.bBagOpen) return Deny(TEXT("先拆开密封纸袋"));
-        const auto* P = Cases.Person(*Data,Q.Subject);
+        const auto* P = Cases.People.Find(Q.Subject);
         if (!P || !S.People.Contains(Q.Subject)) return Deny(TEXT("人物未解锁"));
         const int32 Depth = S.Depth.FindRef(Q.Subject);
         if (V == EDeskVerb::Verify || V == EDeskVerb::Hypothesis || V == EDeskVerb::Consult)
         {
             if (Run.Queue.ContainsByPredicate([](const FShiftDelivery& D){ return D.Kind == EDeliveryKind::Consultation; }))
                 return Deny(TEXT("本小时已提交咨询"));
-            if (V == EDeskVerb::Verify && Run.Verified.Contains(Q.Subject)) return Deny(TEXT("已核验此人纸联"));
+            if (V == EDeskVerb::Verify && Run.Verified.Contains(Q.Subject)) return Deny(TEXT("已经核验此人档案"));
             if (V == EDeskVerb::Consult && (!Depth || S.Evidence.Contains(P->LockerClue)))
                 return Deny(TEXT("需先共鸣且未取得原件"));
             if (V == EDeskVerb::Hypothesis && Sources(Q.Subject, false) == 0) return Deny(TEXT("先在线索板挂上材料"));
@@ -224,7 +222,8 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         }
         if (V == EDeskVerb::Pin)
         {
-            const auto* C = Cases.Clue(*Data,Q.Evidence);
+            const auto* C = S.CaseEvidence.Find(Q.Evidence);
+            if (C && C->bNeedsVerification) return Deny(TEXT("疑似情报需先到终端核验"));
             if (!C || !C->bCanPin || !S.Evidence.Contains(Q.Evidence)) return Deny(TEXT("无法作为证据"));
             if (S.Pins.ContainsByPredicate([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence && Pin.Person != Q.Subject; }))
                 return Deny(TEXT("请先从原人物卡撤下这份线索"));
@@ -241,7 +240,6 @@ FDeskOffer FShiftModel::Preview(const FDeskRequest& Q) const
         }
         if (V == EDeskVerb::Listen || V == EDeskVerb::Deepen)
         {
-            if (!S.bRosterOpen) return Deny(TEXT("需要先取得完整班表"));
             if (!Run.HeardThisHour.IsNone() && Run.HeardThisHour != Q.Subject) return Deny(TEXT("下一小时才能换人"));
             if ((V == EDeskVerb::Listen && Depth) || (V == EDeskVerb::Deepen && Depth != 1))
                 return Deny(TEXT("本层已听过或尚未解锁"));
@@ -311,14 +309,13 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     D.Subject = Q.Subject;
     D.Due = O.FinishHour;
     const FName Id = Q.Subject;
-    const auto* P = Cases.Person(*Data,Id);
+    const auto* P = Cases.People.Find(Id);
     switch (A.Verb)
     {
     case EDeskVerb::OpenBag:
         for (FName Key : Data->Items->GetRowNames()) S.Stock.FindOrAdd(Key) += Data->Item(Key)->InBag;
         S.bBagOpen = true;
-        Give(Data->BagClue, Out);
-        Note(TEXT("拿到蓝色纸联。去线索板，按班次和用车情况把纸联拖给对应的人。"), Out);
+        Note(TEXT("纸袋已拆。查看线索板，疑似情报可在终端核验。"),Out);
         break;
     case EDeskVerb::Collect:
         for (const auto& Entry : S.DoorStock)
@@ -335,7 +332,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         break;
     case EDeskVerb::Pin:
     {
-        const auto& Clue = *Cases.Clue(*Data,Q.Evidence);
+        const auto& Clue = *Cases.Clues.Find(Q.Evidence);
         if (S.Pinned(Id,Q.Evidence))
         {
             S.Pins.RemoveAll([&](const FDeskPin& Pin){ return Pin.Clue == Q.Evidence; });
@@ -388,13 +385,20 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     case EDeskVerb::Verify:
         D.Kind = EDeliveryKind::Consultation;
         D.Due = S.Hour + 1;
+        if (A.Verb==EDeskVerb::Verify && !Q.Evidence.IsNone())
+        {
+            D.Subject=Q.Evidence;
+            D.Promise=FString::Printf(TEXT("%02d:00  核验情报 · %s"),D.Due,*Cases.Clues.FindChecked(Q.Evidence).Label);
+            Note(TEXT("已受理  /  ")+D.Promise,Out);
+            Schedule(D);
+            break;
+        }
         D.Promise = FString::Printf(TEXT("%02d:00  %s · %s"),D.Due,*P->Label,*A.Label);
         if (A.Verb == EDeskVerb::Verify)
         {
             Run.Verified.Add(Id);
-            D.bRoster = !Cases.People.Contains(Id);
             D.Clue = P->VerifyClue;
-            D.Text = TEXT("纸联核验已回，去线索板比对原件。");
+            D.Text = TEXT("档案核验已回，去线索板比对材料。");
         }
         else if (A.Verb == EDeskVerb::Consult) D.Clue = P->LockerClue;
         else
@@ -440,7 +444,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
                 break;
             }
         }
-        D.Clue = C.GrantClue;
+        D.LeadScene = C.LeadScene;
         D.Changes = C.Changes;
         D.ExcludeEvents = C.ExcludeEvents;
         D.GrantItem = C.GrantItem;
@@ -452,7 +456,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
             Later.Kind = EDeliveryKind::FollowUp;
             Later.OriginId = C.FollowUp;
             Later.Due = C.FollowHour;
-            Later.Clue = E->GrantClue;
+            Later.LeadScene = E->LeadScene;
             Later.GrantItem = E->GrantItem;
             Later.TriggerCost = E->TriggerCost;
             Later.Changes = E->Changes;
@@ -506,9 +510,6 @@ void FShiftModel::End(bool bDied, FShiftResult& Out)
     Run.Queue.Reset();
     RefreshPromises();
     ++Archive.Completed;
-    // Procedural IDs identify slots in one run only. Never carry their evidence into a different cast.
-    for (FName Id : S.Evidence)
-        if (const auto* Paper=Data->Clue(Id); Paper && Paper->bCanPin) Archive.Keepsakes.AddUnique(Id);
     Out.Add(EShiftFact::ShiftEnded, S.Hour, bDied ? FName("Death") : FName("EndHour"));
     Note(bDied ? TEXT("饱食归零。你没有等到下一次铃响。") : TEXT("本次值班结束。回执已归档。"), Out);
 }

@@ -40,10 +40,18 @@ bool FSurvivalDayTest::RunTest(const FString&)
     };
 
     // A receipt can arrive at closing, but a physical parcel would require a playable hour.
-    if (!Do("OpenBag") || !Do("Pin","Elena","Ticket")) return false;
+    const auto* Plant=M.Run.CasePlan.Scenes.FindByPredicate([](const auto& Scene){return Scene.Id=="Plant";});
+    if (!TestNotNull(TEXT("Generated power plant"),Plant)) return false;
+    const auto* Target=Plant->People.FindByPredicate([](const auto& P){return P.bSpy;});
+    if (!TestNotNull(TEXT("Generated spy"),Target)) return false;
+    const FName Spy=Target->Id;
+    const FName First=FCasePlan::PersonId("Plant",1);
+    const FName Reply(*(First.ToString()+TEXT(".Verify")));
+    const FName Lead=FCaseFiles::LeadId("Plant",0);
+    if (!Do("OpenBag") || !Do("Verify",NAME_None,Lead) || !Do("Wait") || !Do("Wait") || !Do("Pin",Spy,Lead)) return false;
     M.Run.State.Hour = S.EndHour - 1;
     const int32 StockAtClose = S.Stock.FindRef(M.Data->RewardItem);
-    const auto Closing = M.Execute({"Report","Elena",NAME_None,S.Revision,S.RunId});
+    const auto Closing = M.Execute({"Report",Spy,NAME_None,S.Revision,S.RunId});
     TestTrue(TEXT("six-hour closing confirms without dispatching a parcel"),Closing.bAccepted && S.bEnded &&
         S.CorrectReports()==1 && S.DoorStock.IsEmpty() && S.Stock.FindRef(M.Data->RewardItem)==StockAtClose &&
         !Closing.Facts.ContainsByPredicate([](const FShiftFact& F){return F.Type==EShiftFact::SuppliesDelivered;}));
@@ -55,15 +63,15 @@ bool FSurvivalDayTest::RunTest(const FString&)
     {
         if (!TestTrue(TEXT("full day starts with one prize"),
             Start(Opening) && S.bFullDay && S.EndHour == 24 && S.Stock.FindRef(Quiz.Prize) == Prize->Initial + 1)) return false;
-        if (!Do("OpenBag") || !Do("Verify","Elena") || !Do("Pin","Elena","Ticket")) return false;
+        if (!Do("OpenBag") || !Do("Verify",NAME_None,Lead)) return false;
         TestEqual(TEXT("opening the bag preserves the prize"), S.Stock.FindRef(Quiz.Prize), Prize->Initial + Prize->InBag + 1);
 
         bool bFed = false, bDrank = false, bAdjusted = false;
         for (int32 Hour = 0; Hour < 24 && !S.bEnded; ++Hour)
         {
-            if (Hour == 1 && !Do("Pin","Elena","Log17")) return false;
-            if (Hour == 2 && !Do("Collect")) return false;
-            if (Hour == 3 && !Do("Leave","Leave")) return false;
+            if (Hour == 1 && !Do("Verify",First)) return false;
+            if (Hour == 2 && (!Do("Pin",First,Reply) || !Do("Pin",Spy,Lead))) return false;
+            if (Hour == 3 && (!Do("Collect") || !Do("Leave","Leave"))) return false;
             if (S.ActiveEvent=="CatDoor" && !Do("CatDismiss","CatDismiss")) return false;
             if (!TestTrue(TEXT("all three gauges readable"), S.Power.Volts.Num() == 3 && !S.Power.bDistorted)) return false;
             const FName Lines[] = {"Line1", "Line2", "Line3"};
@@ -90,7 +98,7 @@ bool FSurvivalDayTest::RunTest(const FString&)
                 bDrank = TestTrue(TEXT("water restores hydration"), S.Vitals.Water > Before);
             }
             TestTrue(TEXT("free maintenance before action"), S.Hour == Hour && !S.Power.bWarning && !S.Power.bBlackout);
-            if (!(Hour == 1 ? Do("Report","Elena") : Do("Wait"))) return false;
+            if (!(Hour == 2 ? Do("Report",Spy) : Do("Wait"))) return false;
             if (!TestTrue(TEXT("one hour, powered and saveable"), S.Hour == Hour + 1 && !S.Power.bBlackout &&
                 M.Compatible(M.Run))) return false;
         }

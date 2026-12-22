@@ -50,8 +50,6 @@ TArray<FString> UShiftSettings::CheckRules() const
     };
     CheckTable(Items, FSupplyRow::StaticStruct());
     CheckTable(Actions, FDeskActionRow::StaticStruct());
-    CheckTable(Characters, FPersonRow::StaticStruct());
-    CheckTable(Clues, FCaseClueRow::StaticStruct());
     CheckTable(Events, FDeskEventRow::StaticStruct());
     CheckTable(Options, FDeskChoiceRow::StaticStruct());
     if (!Errors.IsEmpty()) return Errors;
@@ -67,10 +65,8 @@ TArray<FString> UShiftSettings::CheckRules() const
         Quiz.Answers.Num()<2 || !Quiz.Answers.IsValidIndex(Quiz.CorrectIndex) || !Item(Quiz.Prize) ||
         Quiz.Answers.ContainsByPredicate([](const FString& Answer){ return Answer.IsEmpty(); }))))
         Errors.Add(TEXT("请检查抢答时间、题目、备选答案、正确选项序号与奖品"));
-    if (!Clue(BagClue) || !Item(RewardItem)) Errors.Add(TEXT("基础纸联或奖励物资 ID 无效"));
-    for (FName Id : HourlyClues)
-        if (!Id.IsNone() && !Clue(Id)) Errors.Add(TEXT("例行材料不存在  ") + Id.ToString());
-    int64 PossibleReports=Characters->GetRowMap().Num();
+    if (!Item(RewardItem)) Errors.Add(TEXT("举报奖励物资 ID 无效"));
+    int64 PossibleReports=0;
     for (const auto& Scene:CaseRules.Scenes) PossibleReports+=FMath::Max(Scene.Spies,0);
     for (FName Id : Items->GetRowNames())
     {
@@ -82,24 +78,6 @@ TArray<FString> UShiftSettings::CheckRules() const
         const int64 Possible=int64(R.Initial)+R.InBag+(Quiz.Prize==Id ? 1 : 0)+
             (RewardItem==Id ? PossibleReports : 0);
         if (Possible>MAX_int32-3*24) Errors.Add(TEXT("物资库存可能溢出  ")+Id.ToString());
-    }
-    int32 TargetCount = 0, FirstCount = 0;
-    for (FName Id : Characters->GetRowNames())
-    {
-        const auto& R = *Person(Id);
-        TargetCount += R.bTarget;
-        FirstCount += R.bOnFirstCard;
-        if (!Clue(R.VerifyClue) || !Clue(R.SearchClue) || !Clue(R.LockerClue))
-            Errors.Add(TEXT("人物缺失调查材料  ") + Id.ToString());
-    }
-    if (!TargetCount || !FirstCount) Errors.Add(TEXT("需要目标及初始可见人物"));
-    for (FName Id : Clues->GetRowNames())
-    {
-        const auto& R = *Clue(Id);
-        if (R.SourceId.IsNone()) Errors.Add(TEXT("缺少来源  ") + Id.ToString());
-        if (R.bCanPin && R.MatchPersonIds.IsEmpty()) Errors.Add(TEXT("可匹配材料缺少归属  ") + Id.ToString());
-        for (FName P : R.MatchPersonIds) if (!Person(P)) Errors.Add(TEXT("线索归属人物不存在  ") + Id.ToString());
-        for (FName P : R.Supports) if (!Person(P)) Errors.Add(TEXT("材料关联人物不存在  ") + Id.ToString());
     }
     TSet<EDeskVerb> Verbs;
     bool bCanWaitOneHour = false;
@@ -135,7 +113,7 @@ TArray<FString> UShiftSettings::CheckRules() const
             Errors.Add(TEXT("选项发放物资不存在  ")+Id.ToString());
         if (R.bSanityRisk && R.FailureText.IsEmpty()) Errors.Add(TEXT("风险选项缺少失败反馈  ") + Id.ToString());
         if (!Action(R.Action) || Action(R.Action)->Verb != EDeskVerb::Option ||
-            (!R.GrantClue.IsNone() && !Clue(R.GrantClue)) ||
+            (!R.LeadScene.IsNone() && !HasCaseScene(R.LeadScene)) ||
             (!R.FollowUp.IsNone() && (!Event(R.FollowUp) || !Event(R.FollowUp)->Choices.IsEmpty()
               || !Event(R.FollowUp)->IsCallback() || R.FollowHour > 24 || R.FollowHour < 1)))
             Errors.Add(TEXT("选项的行动、材料或后续无效  ") + Id.ToString());
@@ -150,7 +128,7 @@ TArray<FString> UShiftSettings::CheckRules() const
         if (!R.IsRandom() && (R.Hour < -1 || R.Hour >= EndHour || (R.IsCallback() && !R.Choices.IsEmpty())))
             Errors.Add(TEXT("DT_Events 普通事件必须在终点前，-1 只用于无选项回访  ") + Id.ToString());
         if (R.Chance < 0 || R.Chance > 100 ||
-            (!R.RequireClue.IsNone() && !Clue(R.RequireClue)) || (!R.GrantClue.IsNone() && !Clue(R.GrantClue)))
+            (!R.RequireClue.IsNone() && !CaseClueIds().Contains(R.RequireClue)) || (!R.LeadScene.IsNone() && !HasCaseScene(R.LeadScene)))
             Errors.Add(TEXT("DT_Events 概率或线索引用无效  ") + Id.ToString());
         bool bExit = R.Choices.IsEmpty();
         for (FName Key : R.Choices)

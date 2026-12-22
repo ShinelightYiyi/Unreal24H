@@ -5,6 +5,38 @@ namespace
 {
 using FCaseTraitIndex = TMap<FName,const FCaseTrait*>;
 
+void CheckActivities(const FCaseSceneRule& Scene,TArray<FString>& Errors)
+{
+    const FString Prefix=Scene.Id.ToString()+TEXT("  ");
+    if (!FMath::IsWithinInclusive(Scene.LeadCount,1,24) ||
+        Scene.LeadCount<int64(Scene.Fixed.Num())+Scene.RandomCount)
+        Errors.Add(Prefix+TEXT("线索数须为 1–24，且不少于固定与随机间谍特征总数"));
+    if (!FMath::IsWithinInclusive(Scene.SuspectPercent,0,100) || !FMath::IsWithinInclusive(Scene.FalsePercent,0,100))
+        Errors.Add(Prefix+TEXT("疑似概率和疑似误报概率须为 0–100"));
+    TSet<FName> Ids,Traits;
+    for (const auto& A:Scene.Activities)
+    {
+        const FString Context=Prefix+A.Id.ToString()+TEXT("  ");
+        const FString Key=A.Id.ToString();
+        if (A.Id.IsNone() || Key.Len()>64 || Key.TrimStartAndEnd()!=Key || Ids.Contains(A.Id))
+            Errors.Add(Context+TEXT("行为 ID 须在场景内唯一，限 1–64 个字符，无首尾空格"));
+        Ids.Add(A.Id);
+        if (A.Place.TrimStartAndEnd().IsEmpty() || A.Keyword.TrimStartAndEnd().IsEmpty() || A.Action.TrimStartAndEnd().IsEmpty())
+            Errors.Add(Context+TEXT("请填写内部地点、地点关键词与行为描述"));
+        if (!Scene.Allowed.Contains(A.Trait))
+            Errors.Add(Context+TEXT("行为要求的要素未列入场景可用池  ")+A.Trait.ToString());
+        Traits.Add(A.Trait);
+    }
+    // Every possible signature must have a way to surface each of its traits.
+    auto CheckCoverage=[&](const TArray<FName>& Pool)
+    {
+        for (FName Id:Pool)
+            if (!Traits.Contains(Id)) Errors.Add(Prefix+TEXT("间谍特征缺少对应的地点行为  ")+Id.ToString());
+    };
+    CheckCoverage(Scene.Fixed);
+    if (Scene.RandomCount>0) CheckCoverage(Scene.Pool);
+}
+
 // A draft can be previewed mid-edit. Validate every reference before indexing any pool.
 void CheckCaseRules(const FCaseRules& Rules,FCaseTraitIndex& Index,TArray<FString>& Errors)
 {
@@ -46,6 +78,7 @@ void CheckCaseRules(const FCaseRules& Rules,FCaseTraitIndex& Index,TArray<FStrin
                 T.Excludes.Contains(Id) || Other->Excludes.Contains(T.Id)))
                 Errors.Add(T.Id.ToString()+TEXT("  依赖的要素与其同组或互斥  ")+Id.ToString());
     }
+    if (Rules.Scenes.IsEmpty()) Errors.Add(TEXT("至少需要一处案件地点"));
     int64 Total=0;
     for (const auto& S:Rules.Scenes)
     {
@@ -65,6 +98,7 @@ void CheckCaseRules(const FCaseRules& Rules,FCaseTraitIndex& Index,TArray<FStrin
             Errors.Add(Prefix+TEXT("检查抽取数量，固定与随机特征之和须为 1 至每人要素数"));
         if (!FMath::IsWithinInclusive(S.LeadInterval,0,23))
             Errors.Add(Prefix+TEXT("线索投放间隔须为 0–23 小时，0 表示同时发放"));
+        CheckActivities(S,Errors);
         CheckList(S.Id,TEXT("可用池"),S.Allowed);
         CheckList(S.Id,TEXT("固定特征"),S.Fixed);
         CheckList(S.Id,TEXT("随机池"),S.Pool);
@@ -98,6 +132,67 @@ template<typename T>
 void ShuffleCaseList(TArray<T>& List,FRandomStream& Random)
 {
     for (int32 I=List.Num()-1; I>0; --I) List.Swap(I,Random.RandRange(0,I));
+}
+
+void GenerateLeads(const FCaseSceneRule& Rule,FCaseScene& Scene,int32 Seed)
+{
+    // The case cast, other scenes and schedule must not change when a writer adds a behavior.
+    FRandomStream Random(int32(HashCombine(uint32(Seed)^0x4C454144u,FCrc::StrCrc32(*Scene.Id.ToString().ToLower()))));
+    struct FCandidate
+    {
+        const FCaseActivity* Action;
+        FName Actor;
+    };
+    TArray<FCandidate> Spies,Civilians;
+    TArray<const FCaseActivity*> Actions;
+    for (const auto& A:Rule.Activities) Actions.Add(&A);
+    Actions.Sort([](const FCaseActivity& A,const FCaseActivity& B){return A.Id.LexicalLess(B.Id);});
+    for (const auto* Action:Actions)
+        for (const auto& P:Scene.People)
+        {
+            if (!P.Traits.Contains(Action->Trait)) continue;
+            // Only shared spy traits can establish a deduction about every spy in this scene.
+            if (P.bSpy && !Scene.Signature.Contains(Action->Trait)) continue;
+            (P.bSpy ? Spies : Civilians).Add({Action,P.Id});
+        }
+
+    const int32 Required=Scene.Signature.Num();
+    const int32 CivilianSlot=!Civilians.IsEmpty() && Rule.LeadCount>Required ?
+        Random.RandRange(Required,Rule.LeadCount-1) : INDEX_NONE;
+    TSet<int32> Minutes;
+    TMap<FName,int32> Uses;
+    for (int32 I=0; I<Rule.LeadCount; ++I)
+    {
+        // Guarantee coverage after verification. The reported role can still be wrong.
+        const bool bCore=I<Required;
+        const bool bSpy=bCore || Civilians.IsEmpty() || (I!=CivilianSlot && Random.RandRange(0,1)==1);
+        const auto& Candidates=bSpy ? Spies : Civilians;
+        // Favor varied actions. Select among all equally fresh, eligible actor/action pairs.
+        const FCandidate* Pick=nullptr;
+        int32 Fewest=MAX_int32, Choices=0;
+        for (const auto& Candidate:Candidates)
+        {
+            if (bCore && Candidate.Action->Trait!=Scene.Signature[I]) continue;
+            const int32 Count=Uses.FindRef(Candidate.Action->Id);
+            if (Count>Fewest) continue;
+            if (Count<Fewest) {Fewest=Count; Choices=0;}
+            if (Random.RandRange(1,++Choices)==1) Pick=&Candidate;
+        }
+        // The scene validator requires coverage for the whole signature pool and at least one spy.
+        check(Pick);
+        ++Uses.FindOrAdd(Pick->Action->Id);
+        auto& Lead=Scene.Leads.AddDefaulted_GetRef();
+        Lead.Activity=Pick->Action->Id;
+        Lead.Trait=Pick->Action->Trait;
+        Lead.Person=Pick->Actor;
+        Lead.Minute=Random.RandRange(0,1439);
+        while (Minutes.Contains(Lead.Minute)) Lead.Minute=(Lead.Minute+1)%1440;
+        Minutes.Add(Lead.Minute);
+        Lead.bSuspected=Random.RandRange(1,100)<=Rule.SuspectPercent;
+        const bool bFalseRoll=Random.RandRange(1,100)<=Rule.FalsePercent;
+        Lead.bTrue=!Lead.bSuspected || !bFalseRoll;
+        Lead.bReportedSpy=Lead.bTrue ? bSpy : !bSpy;
+    }
 }
 
 // Bits are local to a scene's Allowed list. The saved plan only stores stable IDs.
@@ -295,6 +390,7 @@ bool FCasePlan::Build(const FCaseRules& Rules,int32 Seed,FCasePlan& Out,TArray<F
             return false;
         }
         for (auto& P:Out.Scenes[I].People) P.Label=Names.Pop().TrimStartAndEnd();
+        GenerateLeads(Rules.Scenes[I],Out.Scenes[I],Seed);
     }
     return true;
 }

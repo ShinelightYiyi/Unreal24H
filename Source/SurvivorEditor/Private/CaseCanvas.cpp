@@ -1,7 +1,8 @@
 #include "CaseCanvas.h"
-#include "DragAndDrop/DecoratedDragDropOp.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Text/STextBlock.h"
 #include "Widgets/Layout/SConstraintCanvas.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SLeafWidget.h"
@@ -14,13 +15,6 @@ namespace
     constexpr float Spacing=(1.f-Width)*.5f;
     constexpr float Pitch=73.f;
     constexpr float Height=58.f;
-
-    class FPaperDrag final : public FDecoratedDragDropOp
-    {
-    public:
-        DRAG_DROP_OPERATOR_TYPE(FPaperDrag,FDecoratedDragDropOp)
-        FName Id;
-    };
 
     class SCard final : public SCompoundWidget
     {
@@ -63,31 +57,13 @@ namespace
         FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& Mouse) override
         {
             if (Mouse.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
-            auto Reply=FReply::Handled().CaptureMouse(AsShared());
-            if (!Card.DragId.IsNone()) Reply.DetectDrag(AsShared(),EKeys::LeftMouseButton);
-            return Reply;
+            return FReply::Handled().CaptureMouse(AsShared());
         }
         FReply OnMouseButtonUp(const FGeometry& Geo,const FPointerEvent& Mouse) override
         {
             if (!HasMouseCapture() || Mouse.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
             if (Geo.IsUnderLocation(Mouse.GetScreenSpacePosition())) Card.Select();
             return FReply::Handled().ReleaseMouseCapture();
-        }
-        FReply OnDragDetected(const FGeometry&,const FPointerEvent&) override
-        {
-            if (Card.DragId.IsNone()) return FReply::Unhandled();
-            auto Drag=MakeShared<FPaperDrag>();
-            Drag->Id=Card.DragId;
-            Drag->CurrentHoverText=FText::FromString(Card.Title+TEXT("   →   入口或人物"));
-            Drag->Construct();
-            return FReply::Handled().BeginDragDrop(Drag);
-        }
-        FReply OnDrop(const FGeometry&,const FDragDropEvent& Event) override
-        {
-            const auto Drag=Event.GetOperationAs<FPaperDrag>();
-            if (!Card.Drop || !Drag) return FReply::Unhandled();
-            Card.Drop(Drag->Id);
-            return FReply::Handled();
         }
 
     private:
@@ -119,13 +95,13 @@ namespace
             for (const auto& Wire : Wires)
             {
                 const auto Type=Wire.Line;
-                const int32 Column=Type==ELine::Match || Type==ELine::Support ? 1 : 0;
-                const float Gap=Type==ELine::Match ? -6.f : Type==ELine::Support ? 6.f : 0.f;
+                const int32 Column=Type==ELine::Activity ? 0 : 1;
+                const float Gap=Type==ELine::Match ? -4.f : Type==ELine::Actor ? 4.f : 0.f;
                 const FVector2f Start(Size*(Column*Spacing+Width)-1,Center(Wire.From,Counts[Column],Rows)+Gap);
                 const FVector2f End(Size*((Column+1)*Spacing)+1,Center(Wire.To,Counts[Column+1],Rows)+Gap);
                 const FVector2f Tangent((End.X-Start.X)*.58f,0);
-                FLinearColor Tint=Type==ELine::Match ? Mint : Type==ELine::Support ? Gold : Type==ELine::Requires ? Rose : Blue;
-                Tint.A=Wire.bHighlight ? 1.f : .55f;
+                FLinearColor Tint=Type==ELine::Match ? Mint : Type==ELine::Actor ? Gold : Blue;
+                Tint.A=Wire.bHighlight ? 1.f : .22f;
                 FSlateDrawElement::MakeCubicBezierSpline(Out,Layer,Geo.ToPaintGeometry(),Start,Start+Tangent,End-Tangent,End,
                     Wire.bHighlight ? 2.8f : 1.6f,ESlateDrawEffect::None,Tint);
             }

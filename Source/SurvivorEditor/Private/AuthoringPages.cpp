@@ -23,11 +23,8 @@ void SAuthoringWorkbench::RenderLibrary()
     Title(0,TEXT("案件与事件"));
     Add(0,Button(TEXT("人物与场景  →"),[this]{CaseTab=ECaseTab::Matrix; Show(EWorkbenchPage::CaseSeeds);}));
     Add(0,Label(TEXT("按种子生成。配置姓名池、要素、间谍条件和公开顺序。"),9));
-    Add(0,Button(TEXT("西门人物与材料  →"),[this]{
-        OpenCase("Characters",C.Case.Person);
-        CaseInspector="Characters";
-    }));
-    Add(0,Label(TEXT("手写案件。维护固定工卡、材料归属和例行发放。"),9));
+    Add(0,Button(TEXT("地点关键词与行为  →"),[this]{CaseTab=ECaseTab::Activities; Show(EWorkbenchPage::CaseSeeds);}));
+    Add(0,Button(TEXT("预览案件关系  →"),[this]{OpenCase();}));
     Add(0,Button(TEXT("事件与选项  →"),[this]{bRoot=true; Show(EWorkbenchPage::Flow);}));
     Add(0,Button(TEXT("触发条件与变量  →"),[this]{OpenSeedEvent(C.EventId);}));
 
@@ -156,7 +153,7 @@ void SAuthoringWorkbench::RenderSimulation()
         +SHorizontalBox::Slot()[Button(C.bBlackout ? TEXT("断电路线") : TEXT("自动调压"),[this]{C.bBlackout=!C.bBlackout; C.ResetTrace();},C.bBlackout)]);
     Add(1,Button(TEXT("运行草稿   →"),[this]{C.Simulate(); Columns[2]->SetScrollOffset(0);},true));
     Add(1,Button(TEXT("逐时查看玩家所见"),[this]{if(C.PlayerPreview()) bResetScroll=true;},false,!C.Playback.Frames.IsEmpty()));
-    Add(1,Label(TEXT("从 00:00 开始，跳过抢答，自动开袋和补给。断电路线在目标时刻前不调压。受阻时自动走免费出口。")));
+    Add(1,Label(TEXT("从 00:00 开始，跳过抢答，自动开袋和补给，等待前有可用咨询名额时自动核验一条疑似情报。断电路线在目标时刻前不调压。受阻时自动走免费出口。")));
     Title(2,TEXT("执行记录    /    作者真值"));
     Add(2,Label(TEXT("括号标记玩家能否看到该读数。用「逐时查看玩家所见」检查实际披露内容。"),9));
     Add(2,Label(C.Trace.IsEmpty() ? TEXT("选择事件与分支，点击运行草稿。结果仅保存在当前工作台。") : C.Trace));
@@ -167,7 +164,7 @@ void SAuthoringWorkbench::RenderReview()
     const auto Errors=C.Problems();
     const auto Diff=C.Draft.Diff();
     Title(0,TEXT("正式资产"));
-    Add(0,Label(TEXT("DA_GameSettings、六张表与 DA_RoomProfile。只保存有差异的资产。应用前请结束 PIE，关闭原资产的编辑窗口。")));
+    Add(0,Label(TEXT("DA_GameSettings、四张表与 DA_RoomProfile。只保存有差异的资产。应用前请结束 PIE，关闭原资产的编辑窗口。")));
     Add(0,Button(TEXT("应用并保存…"),[this]{
         if (FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(
             TEXT("确认将以下草稿写入正式 UE 资产？\n\n")+FString::Join(C.Draft.Diff(),TEXT("\n")).Left(900)))==EAppReturnType::Yes)
@@ -186,7 +183,7 @@ void SAuthoringWorkbench::RenderReview()
     Title(2,FString::Printf(TEXT("配置问题   /   %d"),Errors.Num()));
     if (Errors.IsEmpty()) Add(2,Label(TEXT("规则校验通过。保存前请试跑受影响的路线，确认时刻、资源与奖励。")));
     for (const auto& Line : Errors) Add(2,Label(Line,11));
-    const auto Graph=AuthoringCase::Build(*C.Data());
+    const auto Graph=AuthoringCase::Build(*C.Data(),C.Seed);
     Title(2,FString::Printf(TEXT("案件提醒   /   %d"),Graph.Warnings.Num()));
     for (const auto& Line : Graph.Warnings) Add(2,Label(Line));
     Add(2,Button(TEXT("返回案件关系"),[this]{C.Case.bPlayer=false;Show(EWorkbenchPage::Case);}));

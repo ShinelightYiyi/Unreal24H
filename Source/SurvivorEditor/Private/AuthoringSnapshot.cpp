@@ -1,6 +1,7 @@
 #include "AuthoringSnapshot.h"
 
 #include "AuthoringCase.h"
+#include "JsonObjectConverter.h"
 #include "Dom/JsonObject.h"
 #include "Misc/SecureHash.h"
 #include "Model/ShiftData.h"
@@ -17,61 +18,30 @@ namespace
     using FObject = TSharedRef<FJsonObject>;
     using FValues = TArray<TSharedPtr<FJsonValue>>;
 
-    const TCHAR* EdgeKind(AuthoringCase::EKind Kind)
-    {
-        using AuthoringCase::EKind;
-        switch (Kind)
-        {
-        case EKind::Bag: return TEXT("Bag");
-        case EKind::Hourly: return TEXT("Hourly");
-        case EKind::Verify: return TEXT("Verify");
-        case EKind::Search: return TEXT("Search");
-        case EKind::Locker: return TEXT("Locker");
-        case EKind::Require: return TEXT("Require");
-        case EKind::Grant: return TEXT("Grant");
-        case EKind::Choice: return TEXT("Choice");
-        case EKind::Callback: return TEXT("Callback");
-        case EKind::Match: return TEXT("Match");
-        case EKind::Support: return TEXT("Support");
-        }
-        checkNoEntry();
-        return TEXT("Unknown");
-    }
-
-    // Author-only projection of the same graph used by the editor. Keep it outside the content revision.
     FObject CaseGraph(const UShiftSettings& Settings)
     {
-        auto Graph = AuthoringCase::Build(Settings);
-        const FObject Result = MakeShared<FJsonObject>();
-        Result->SetNumberField(TEXT("version"), 1);
-        Result->SetBoolField(TEXT("authorOnly"), true);
-        FValues Edges;
-        for (const auto& Edge : Graph.Edges)
-        {
-            const FObject Item = MakeShared<FJsonObject>();
-            Item->SetStringField(TEXT("kind"), EdgeKind(Edge.Kind));
-            Item->SetStringField(TEXT("clue"), Edge.Clue.ToString());
-            if (!Edge.Person.IsNone()) Item->SetStringField(TEXT("person"), Edge.Person.ToString());
-            if (!Edge.Event.IsNone()) Item->SetStringField(TEXT("event"), Edge.Event.ToString());
-            if (!Edge.Option.IsNone()) Item->SetStringField(TEXT("option"), Edge.Option.ToString());
-            if (Edge.Hour >= 0) Item->SetNumberField(TEXT("hour"), Edge.Hour);
-            Edges.Add(MakeShared<FJsonValueObject>(Item));
-        }
-        Result->SetArrayField(TEXT("edges"), Edges);
-
-        Graph.SourceGroups.KeySort(FNameLexicalLess());
-        FValues Groups;
-        for (auto& Pair : Graph.SourceGroups)
-        {
-            Pair.Value.Sort(FNameLexicalLess());
-            FValues Clues;
-            for (const FName Id : Pair.Value) Clues.Add(MakeShared<FJsonValueString>(Id.ToString()));
-            const FObject Group = MakeShared<FJsonObject>();
-            Group->SetStringField(TEXT("sourceId"), Pair.Key.ToString());
-            Group->SetArrayField(TEXT("clues"), Clues);
-            Groups.Add(MakeShared<FJsonValueObject>(Group));
-        }
-        Result->SetArrayField(TEXT("sourceGroups"), Groups);
+        const int32 Seed=Settings.EventRules.FixedSeed;
+        auto Graph=AuthoringCase::Build(Settings,Seed);
+        const FObject Result=MakeShared<FJsonObject>();
+        Result->SetNumberField(TEXT("version"),2);
+        Result->SetNumberField(TEXT("seed"),Seed);
+        Result->SetBoolField(TEXT("authorOnly"),true);
+        Result->SetObjectField(TEXT("plan"),FJsonObjectConverter::UStructToJsonObject(Graph.Plan));
+        FValues Rows;
+        for (const auto& Scene:Graph.Plan.Scenes)
+            for (const auto Id:Graph.Files.Leads.FindRef(Scene.Id))
+            {
+                const auto& Clue=Graph.Files.Clues.FindChecked(Id);
+                const FObject Row=MakeShared<FJsonObject>();
+                Row->SetStringField(TEXT("id"),Id.ToString());
+                Row->SetStringField(TEXT("body"),Clue.Body);
+                Row->SetStringField(TEXT("verifiedBody"),Graph.Files.Corrections.FindRef(Id));
+                FValues Matches;
+                for (auto Person:Clue.MatchPersonIds) Matches.Add(MakeShared<FJsonValueString>(Person.ToString()));
+                Row->SetArrayField(TEXT("matches"),Matches);
+                Rows.Add(MakeShared<FJsonValueObject>(Row));
+            }
+        Result->SetArrayField(TEXT("leads"),Rows);
         auto WriteMessages = [&](const TCHAR* Field, TArray<FString>& Messages)
         {
             Messages.Sort();
@@ -84,14 +54,10 @@ namespace
         return Result;
     }
 
-    // SourceId names an independent source of evidence. It is not a clue row reference.
     const TMap<FString, FString> Targets = {
         {TEXT("Prize"), TEXT("Items")}, {TEXT("RewardItem"), TEXT("Items")}, {TEXT("GrantItem"), TEXT("Items")},
-        {TEXT("BagClue"), TEXT("Clues")}, {TEXT("HourlyClues"), TEXT("Clues")},
-        {TEXT("VerifyClue"), TEXT("Clues")}, {TEXT("SearchClue"), TEXT("Clues")},
-        {TEXT("LockerClue"), TEXT("Clues")}, {TEXT("RequireClue"), TEXT("Clues")},
-        {TEXT("GrantClue"), TEXT("Clues")}, {TEXT("MatchPersonIds"), TEXT("Characters")},
-        {TEXT("Supports"), TEXT("Characters")}, {TEXT("Choices"), TEXT("Options")},
+        {TEXT("RequireClue"), TEXT("Clues")}, {TEXT("LeadScene"), TEXT("Scenes")},
+        {TEXT("Trait"), TEXT("Traits")}, {TEXT("RequireSolved"), TEXT("Scenes")}, {TEXT("Choices"), TEXT("Options")},
         {TEXT("Action"), TEXT("Actions")}, {TEXT("FollowUp"), TEXT("Events")},
         {TEXT("RequireEvent"), TEXT("Events")}, {TEXT("RequireChoice"), TEXT("Options")},
         {TEXT("ExcludeEvents"), TEXT("Events")}
@@ -117,6 +83,7 @@ namespace
             if (Type == FStoryCondition::StaticStruct() && Data)
                 return StoryTargets.Find(static_cast<const FStoryCondition*>(Data)->Source);
         }
+        if (Type==FCaseActivity::StaticStruct() && Key==TEXT("Action")) return nullptr;
         return Targets.Find(Key);
     }
 
@@ -334,8 +301,6 @@ namespace
         Table(TEXT("Events"), TEXT("事件"), Settings.Events, FDeskEventRow::StaticStruct());
         Table(TEXT("Options"), TEXT("选项"), Settings.Options, FDeskChoiceRow::StaticStruct());
         Table(TEXT("Actions"), TEXT("行动"), Settings.Actions, FDeskActionRow::StaticStruct());
-        Table(TEXT("Characters"), TEXT("人物"), Settings.Characters, FPersonRow::StaticStruct());
-        Table(TEXT("Clues"), TEXT("线索"), Settings.Clues, FCaseClueRow::StaticStruct());
         Table(TEXT("Items"), TEXT("物资"), Settings.Items, FSupplyRow::StaticStruct());
         if (Output)
         {
@@ -399,7 +364,7 @@ FString Export(const UShiftSettings& Settings, const URoomProfile* Room)
     if (!FJsonSerializer::Serialize(Content, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Compact))) return {};
     const FTCHARToUTF8 Bytes(*Compact);
     Root->SetStringField(TEXT("revision"), FMD5::HashBytes(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length()));
-    Root->SetNumberField(TEXT("formatVersion"), Room ? 2 : 1);
+    Root->SetNumberField(TEXT("formatVersion"), 3);
     Root->SetStringField(TEXT("projectId"), TEXT("Unreal24H"));
     Root->SetStringField(TEXT("caseId"), TEXT("DA_GameSettings"));
     Root->SetNumberField(TEXT("rulesVersion"), Settings.RulesVersion);

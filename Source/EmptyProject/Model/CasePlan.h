@@ -38,6 +38,18 @@ struct EMPTYPROJECT_API FCaseAppearance
     UPROPERTY(EditAnywhere) FCaseGate Gate;
 };
 
+// A location keyword can have several actions. The actor must possess the named trait.
+USTRUCT(BlueprintType)
+struct EMPTYPROJECT_API FCaseActivity
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere) FName Id;
+    UPROPERTY(EditAnywhere) FString Place;
+    UPROPERTY(EditAnywhere) FString Keyword;
+    UPROPERTY(EditAnywhere) FString Action;
+    UPROPERTY(EditAnywhere) FName Trait;
+};
+
 USTRUCT(BlueprintType)
 struct EMPTYPROJECT_API FCaseSceneRule
 {
@@ -49,6 +61,10 @@ struct EMPTYPROJECT_API FCaseSceneRule
     UPROPERTY(EditAnywhere,meta=(ClampMin=1,ClampMax=12)) int32 TraitCount = 3;
     UPROPERTY(EditAnywhere,meta=(ClampMin=0,ClampMax=12)) int32 RandomCount = 1;
     UPROPERTY(EditAnywhere,meta=(ClampMin=0,ClampMax=23)) int32 LeadInterval = 1;
+    UPROPERTY(EditAnywhere,meta=(ClampMin=1,ClampMax=24)) int32 LeadCount = 8;
+    UPROPERTY(EditAnywhere,meta=(ClampMin=0,ClampMax=100)) int32 SuspectPercent = 50;
+    UPROPERTY(EditAnywhere,meta=(ClampMin=0,ClampMax=100)) int32 FalsePercent = 35;
+    UPROPERTY(EditAnywhere) TArray<FCaseActivity> Activities;
     UPROPERTY(EditAnywhere) TArray<FName> Allowed;
     UPROPERTY(EditAnywhere) TArray<FName> Fixed;
     UPROPERTY(EditAnywhere) TArray<FName> Pool;
@@ -76,6 +92,20 @@ struct EMPTYPROJECT_API FCasePerson
     UPROPERTY() bool bSpy = false;
 };
 
+// Incident time belongs to the case, independent of when the player receives the report.
+USTRUCT()
+struct EMPTYPROJECT_API FCaseLead
+{
+    GENERATED_BODY()
+    UPROPERTY() FName Activity;
+    UPROPERTY() FName Trait;
+    UPROPERTY() FName Person;
+    UPROPERTY() int32 Minute = 0;
+    UPROPERTY() bool bSuspected = false;
+    UPROPERTY() bool bReportedSpy = false;
+    UPROPERTY() bool bTrue = true;
+};
+
 USTRUCT()
 struct EMPTYPROJECT_API FCaseScene
 {
@@ -84,6 +114,7 @@ struct EMPTYPROJECT_API FCaseScene
     UPROPERTY() FString Label;
     UPROPERTY() TArray<FName> Signature;
     UPROPERTY() TArray<FCasePerson> People;
+    UPROPERTY() TArray<FCaseLead> Leads;
 };
 
 USTRUCT()

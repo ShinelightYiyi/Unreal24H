@@ -2,10 +2,8 @@
 
 bool FShiftModel::Compatible(const FShiftArchive& Candidate) const
 {
-    if (!Data || Candidate.Completed < 0) return false;
-    for (FName Id : Candidate.Keepsakes)
-        if (!Data->Clue(Id)) return false;
-    return true;
+    // Pre-v7 archive IDs are historical only. No evidence may be carried into a new cast.
+    return Data && Candidate.Completed>=0;
 }
 
 bool FShiftModel::Compatible(const FShiftRun& R) const
@@ -13,7 +11,7 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     const auto& S = R.State;
     if (!Data || Data->RulesVersion != R.RulesVersion || S.EndHour != (S.bFullDay ? 24 : Data->EndHour) ||
         !S.RunId.IsValid() || S.CommitNo < 0 || S.Revision <= 0 || R.NextDeliveryId < 1 ||
-        S.Hour < 0 || S.Hour > S.EndHour || S.People.IsEmpty() ||
+        S.Hour < 0 || S.Hour > S.EndHour ||
         S.bEnded != (S.bDead || S.Hour == S.EndHour) || S.bDead != (S.Vitals.Satiety == 0) ||
         (S.bEnded && (!S.ActiveEvent.IsNone() || !R.Queue.IsEmpty()))) return false;
     if (S.Memory > EShiftMemory::Operator) return false;
@@ -56,13 +54,14 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     TSet<FName> Matched, Pinned;
     for (FName Id : S.MatchedClues)
     {
-        if (!S.Evidence.Contains(Id) || !Files.Clue(*Data,Id)->bCanPin || Matched.Contains(Id)) return false;
+        if (!S.Evidence.Contains(Id) || !Files.Clues.Find(Id)->bCanPin || Matched.Contains(Id) ||
+            (Files.Corrections.Contains(Id) && !R.CheckedLeads.Contains(Id))) return false;
         Matched.Add(Id);
     }
     for (const auto& Pin : S.Pins)
     {
         if (!S.People.Contains(Pin.Person) || !Matched.Contains(Pin.Clue) || Pinned.Contains(Pin.Clue) ||
-            !Files.Clue(*Data,Pin.Clue)->MatchPersonIds.Contains(Pin.Person)) return false;
+            !Files.Clues.Find(Pin.Clue)->MatchPersonIds.Contains(Pin.Person)) return false;
         Pinned.Add(Pin.Clue);
     }
 
@@ -73,7 +72,7 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
     {
         if (D.DeliveryId <= PreviousId || D.DeliveryId >= R.NextDeliveryId ||
             D.Due <= S.Hour || D.Due > S.EndHour || D.OriginId.IsNone() ||
-            (!D.Clue.IsNone() && !Files.Clue(*Data,D.Clue)) || !D.Reward.IsNone()) return false;
+            (!D.Clue.IsNone() && !Files.Clues.Find(D.Clue)) || !D.Reward.IsNone()) return false;
         if (D.Kind==EDeliveryKind::FollowUp)
         {
             if (!D.TriggerCost.IsEventCost() || (!D.GrantItem.IsNone() && !Data->Item(D.GrantItem)) ||
@@ -81,26 +80,31 @@ bool FShiftModel::Compatible(const FShiftRun& R) const
             for (FName Id:D.ExcludeEvents)
                 if (!Data->Event(Id) || Data->Event(Id)->IsCallback()) return false;
         }
-        else if (!D.GrantItem.IsNone() || !D.TriggerCost.IsZero() || !D.Changes.IsEmpty() || !D.ExcludeEvents.IsEmpty()) return false;
+        else if (!D.LeadScene.IsNone() || !D.GrantItem.IsNone() || !D.TriggerCost.IsZero() || !D.Changes.IsEmpty() || !D.ExcludeEvents.IsEmpty()) return false;
         if (!D.ChoiceEvent.IsNone() || D.bFailed) return false;
         PreviousId = D.DeliveryId;
-        // A completed command can leave only future consultation, callback or supplement deliveries.
+        // A completed command can leave only future consultations and callbacks.
         if (D.Kind == EDeliveryKind::Consultation)
         {
             const auto* A = Data->Action(D.OriginId);
             if (!A || (A->Verb != EDeskVerb::Verify && A->Verb != EDeskVerb::Consult && A->Verb != EDeskVerb::Hypothesis) ||
-                !S.People.Contains(D.Subject) || D.Due != S.Hour + 1 || !Consultation.IsEmpty() || D.Promise.IsEmpty())
+                D.Due != S.Hour + 1 || !Consultation.IsEmpty() || D.Promise.IsEmpty())
                 return false;
-            const auto* Person=Files.Person(*Data,D.Subject);
-            if (!Person || (A->Verb==EDeskVerb::Verify && D.Clue!=Person->VerifyClue) ||
+            const auto* Person=Files.People.Find(D.Subject);
+            if (Files.Corrections.Contains(D.Subject))
+            {
+                if (A->Verb!=EDeskVerb::Verify || !S.Evidence.Contains(D.Subject) || !D.Clue.IsNone() ||
+                    R.CheckedLeads.Contains(D.Subject) || !D.Text.IsEmpty()) return false;
+            }
+            else if (!Person || !S.People.Contains(D.Subject) || (A->Verb==EDeskVerb::Verify && D.Clue!=Person->VerifyClue) ||
                 (A->Verb==EDeskVerb::Consult && D.Clue!=Person->LockerClue) ||
                 (A->Verb==EDeskVerb::Hypothesis && !D.Clue.IsNone())) return false;
             Consultation = D.Promise;
         }
-        else if (D.Kind == EDeliveryKind::FollowUp || D.Kind == EDeliveryKind::Supplement)
+        else if (D.Kind == EDeliveryKind::FollowUp)
         {
             const auto* E = Data->Event(D.OriginId);
-            if (!E || Files.Clues.Contains(D.Clue) || (D.Kind == EDeliveryKind::FollowUp) != E->IsCallback()) return false;
+            if (!E || !D.Clue.IsNone() || !E->IsCallback() || D.LeadScene!=E->LeadScene) return false;
         }
         else return false;
         if (!D.Promise.IsEmpty()) Promises.Add(D.Promise);

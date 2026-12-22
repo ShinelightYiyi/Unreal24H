@@ -70,7 +70,11 @@ FString FShiftModel::Resolve(FShiftResult& Out)
         FShiftFact& Fact = Out.Add(EShiftFact::DeliveryArrived, S.Hour, D.OriginId, D.Subject);
         Fact.DeliveryId = D.DeliveryId;
         Fact.DeliveryKind = D.Kind;
-        if (D.bRoster) Roster(Out);
+        if (D.Kind==EDeliveryKind::Consultation && Cases.Corrections.Contains(D.Subject))
+        {
+            Run.CheckedLeads.AddUnique(D.Subject);
+            D.Text=Cases.Corrections.FindChecked(D.Subject);
+        }
         if (D.Kind == EDeliveryKind::FollowUp)
         {
             Run.Seen.AddUnique(D.OriginId);
@@ -93,6 +97,7 @@ FString FShiftModel::Resolve(FShiftResult& Out)
         }
         ApplyStory(D.Changes,D.ExcludeEvents);
         Give(D.Clue, Out);
+        GrantLead(D.LeadScene,D.ChoiceEvent.IsNone() ? D.OriginId : D.Subject,D.Text,Out);
         GrantSupply(D.GrantItem,D.Text,Out);
         Note(D.Text, Out);
         if ((D.Kind == EDeliveryKind::Action || D.Kind == EDeliveryKind::Report) && !D.Text.IsEmpty())
@@ -121,33 +126,15 @@ void FShiftModel::Trigger(FName Id, FShiftResult& Out)
     if (!ApplyEventCost(E->TriggerCost,Receipt,Out)) return;
     ApplyStory(E->Changes,E->Plan.ExcludeEvents);
     GrantSupply(E->GrantItem,Receipt,Out);
-    Give(E->GrantClue, Out);
+    GrantLead(E->LeadScene,Id,Receipt,Out);
     if (E->Choices.Num()) Run.State.ActiveEvent = Id;
     Note(Receipt, Out);
 }
 
 void FShiftModel::Arrive(FShiftResult& Out)
 {
-    const auto& S = View();
     const FName Hit = Run.EventPlan.Select(*Data,Run);
     const auto* E = Data->Event(Hit);
-    if (Data->HourlyClues.IsValidIndex(S.Hour-1))
-    {
-        FName Brief = Data->HourlyClues[S.Hour-1];
-        if (E && E->bHoldBrief && !Brief.IsNone())
-        {
-            FShiftDelivery Held;
-            Held.Kind = EDeliveryKind::Supplement;
-            Held.OriginId = Hit;
-            Held.Due = S.Hour + 1;
-            Held.Clue = Brief;
-            Held.Text = TEXT("缺件已经补发，见线索板。");
-            Held.Promise = FString::Printf(TEXT("%02d:00  缺件补发"),Held.Due);
-            Schedule(Held);
-        }
-        else Give(Brief, Out);
-    }
-    if (S.Hour == Data->BackupRosterHour) Roster(Out);
     if (E) Trigger(Hit, Out);
     RefreshPromises();
 }

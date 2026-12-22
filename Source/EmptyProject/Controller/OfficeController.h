@@ -47,9 +47,10 @@ public:
     UPROPERTY(Transient, BlueprintReadOnly, Category="Office") TObjectPtr<URoomProfile> RoomProfile;
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Screen = EDeskStation::Home;
     UPROPERTY(BlueprintReadOnly, Category="Office") EDeskStation Hover = EDeskStation::Desk;
-    // NAME_None denotes the authored west gate case. Selection is local to this controller.
+    // Selections are local to this controller. Only disclosed cases and received leads are selectable.
     UPROPERTY(BlueprintReadOnly, Category="Office") FName SelectedCase;
     UPROPERTY(BlueprintReadOnly, Category="Office") FName SelectedPerson;
+    UPROPERTY(BlueprintReadOnly, Category="Office") FName SelectedLead;
     UPROPERTY(BlueprintReadOnly, Category="Office") int32 SelectedLine = 0;
     UFUNCTION(BlueprintCallable, Category="Office") void SelectLine(int32 Line);
     UFUNCTION(BlueprintCallable, Category="Office") void AdjustVoltage(bool bRaise);
@@ -72,6 +73,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Office") void SelectCase(FName SceneId);
     UFUNCTION(BlueprintPure, Category="Office") TArray<FName> CasePeople() const;
     UFUNCTION(BlueprintCallable, Category="Office") void SelectPerson(FName Person);
+    UFUNCTION(BlueprintPure, Category="Office") TArray<FName> UnverifiedLeads() const;
+    UFUNCTION(BlueprintCallable, Category="Office") void SelectLead(FName Clue);
     UPROPERTY(BlueprintReadOnly, Category="Office") bool bFullDay = false;
     UPROPERTY(BlueprintReadOnly, Category="Office") bool bInStudio = false;
     UFUNCTION(BlueprintCallable, Category="Office") void ChooseDuration(bool bSurvival);

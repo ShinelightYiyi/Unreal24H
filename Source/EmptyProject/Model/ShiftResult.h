@@ -12,7 +12,7 @@ enum class EShiftFact : uint8
 };
 
 UENUM(BlueprintType)
-enum class EDeliveryKind : uint8 { Action, Consultation, Report, FollowUp, Supplement };
+enum class EDeliveryKind : uint8 { Action, Consultation, Report, FollowUp };
 
 UENUM(BlueprintType)
 enum class EShiftSaveStatus : uint8 { NotRequested, Saved, Sandbox, Failed };

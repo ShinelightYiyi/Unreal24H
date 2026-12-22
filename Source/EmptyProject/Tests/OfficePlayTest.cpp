@@ -2,6 +2,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "View/OfficeView.h"
+#include "Widgets/Text/STextBlock.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
@@ -75,6 +78,40 @@ void Shot(const TCHAR* Label)
 {
     if (FParse::Param(FCommandLine::Get(),TEXT("OfficeShots")))
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Label, true, false);
+}
+
+// Rebuild the hidden truth for test assertions only. Player snapshots never expose identities.
+FName PlantSpy(const UShiftSession& Session)
+{
+    FCasePlan Plan;
+    TArray<FString> Errors;
+    if (FCasePlan::Build(Session.Settings()->CaseRules,Session.Seed(),Plan,Errors))
+        for (const auto& Scene:Plan.Scenes)
+            if (Scene.Id=="Plant")
+                for (const auto& Person:Scene.People) if (Person.bSpy) return Person.Id;
+    return NAME_None;
+}
+
+TSharedPtr<SWidget> FindCaseText(TSharedRef<SWidget> Widget, const FString& Value)
+{
+    if (!Widget->GetVisibility().IsVisible()) return {};
+    if (Widget->GetType()=="STextBlock" && StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString()==Value)
+        return Widget;
+    auto* Children=Widget->GetChildren();
+    for (int32 I=0; Children && I<Children->Num(); ++I)
+        if (auto Found=FindCaseText(Children->GetChildAt(I),Value)) return Found;
+    return {};
+}
+
+TOptional<FVector2D> LabelCenter(AOfficeController* P, TSharedRef<SWidget> Root, const FString& Value)
+{
+    const auto Label=FindCaseText(Root,Value);
+    const auto Viewport=P->GetWorld()->GetGameViewport()->GetGameViewportWidget();
+    if (!Label || !Viewport) return {};
+    const auto& Box=Label->GetCachedGeometry();
+    const auto& Screen=Viewport->GetCachedGeometry();
+    const FVector2D Center=Box.LocalToAbsolute(FVector2D(Box.GetLocalSize())*.5);
+    return FVector2D(Screen.AbsoluteToLocal(Center))/FVector2D(Screen.GetLocalSize());
 }
 
 class FWalk final : public IAutomationLatentCommand
@@ -157,31 +194,42 @@ public:
             }
             P->OpenStation(K::Supplies); Submit("OpenBag"); P->OpenStation(K::Board); break;
         case 7:
-            if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
-            {
-                const auto Before = S.CommitNo;
-                Click(P,{268./1600,605./900});
-                Test->TestEqual(TEXT("selection is free"),S.CommitNo,Before);
-                Click(P,{1155./1600,283./900});
-                Test->TestTrue(TEXT("click fallback rejects wrong person without losing clue"),
-                    S.CommitNo==Before+1 && S.MatchedClues.IsEmpty() && S.Pins.IsEmpty() && S.Hour==0);
-            }
+        {
+            Spy=PlantSpy(*P->Session);
+            Person=P->SelectedPerson;
+            Reply=FName(*(Person.ToString()+TEXT(".Verify")));
+            if (!Test->TestTrue(TEXT("Public generated case and pending lead"),!Spy.IsNone() && !Person.IsNone() &&
+                P->SelectedCase=="Plant" && P->UnverifiedLeads().Contains(Lead))) return true;
+            const auto Before=S.CommitNo;
+            P->Submit(P->Session->MakeRequest("Pin",Person,Lead));
+            Test->TestTrue(TEXT("Unverified lead cannot be attached"),S.CommitNo==Before && S.Pins.IsEmpty());
             P->OpenStation(K::Terminal);
             break;
-        case 8: Shot(TEXT("Terminal.png")); Submit("Verify","Elena"); Submit("Wait"); break;
-        case 9: Test->TestTrue(TEXT("roster"), S.bRosterOpen); P->OpenStation(K::Board); break;
+        }
+        case 8: Shot(TEXT("Terminal.png")); Submit("Verify",Person); Submit("Wait"); break;
+        case 9:
+            Test->TestTrue(TEXT("Personal reply at one"),S.Hour==1 && S.CaseEvidence.Contains(Reply));
+            P->OpenStation(K::Board);
+            break;
         case 10: Shot(TEXT("Board.png")); break;
         case 11:
         {
             const int32 Before = S.Vitals.Sanity;
             if (FParse::Param(FCommandLine::Get(),TEXT("OfficeClicks")))
             {
-                Test->TestTrue(TEXT("drag ticket from tray to first suspect"),
-                    Click(P,{268./1600,605./900},FVector2D(268./1600,283./900)));
+                TArray<UUserWidget*> Views;
+                UWidgetBlueprintLibrary::GetAllWidgetsOfClass(P,Views,UOfficeView::StaticClass());
+                if (!Test->TestTrue(TEXT("Rendered case board"),Views.Num()==1 && Views[0]->GetCachedWidget().IsValid())) return true;
+                const auto Root=Views[0]->GetCachedWidget().ToSharedRef();
+                const auto From=LabelCenter(P,Root,S.CaseEvidence.FindRef(Reply).Label);
+                const auto To=LabelCenter(P,Root,S.CasePeople.FindRef(Person).Label);
+                Test->TestTrue(TEXT("Drag generated reply onto matching person"),
+                    From.IsSet() && To.IsSet() && Click(P,From.GetValue(),To));
             }
-            else Submit("Pin","Elena","Ticket");
-            Test->TestTrue(TEXT("drag restores sanity once"), S.Pinned("Elena","Ticket") &&
+            else Submit("Pin",Person,Reply);
+            Test->TestTrue(TEXT("Drag restores sanity once"), S.Pinned(Person,Reply) &&
                 S.Vitals.Sanity == Before + P->Session->Settings()->MatchSanity && S.Hour == 1);
+            Submit("Verify",NAME_None,Lead);
             Shot(TEXT("Matched.png"));
             break;
         }
@@ -224,7 +272,8 @@ public:
         case 21:
         {
             P->OpenStation(K::Board);
-            Submit("Pin","Elena","Gate");
+            Submit("Pin",Spy,Lead);
+            Test->TestTrue(TEXT("Verified report can pin while the event is pending"),S.Pinned(Spy,Lead));
             P->OpenStation(K::Power);
             const auto& Rules = P->Session->Settings()->Power;
             for (int32 I=0; I<3; ++I)
@@ -238,7 +287,11 @@ public:
             break;
         }
         case 22: Submit("CallDuty","CallDuty"); break;
-        case 23: Test->TestTrue(TEXT("callback"),S.Evidence.Contains("Roster")); P->OpenStation(K::Phone); Submit("Report","Elena"); break;
+        case 23:
+            Test->TestTrue(TEXT("Event granted the next lead early"),S.Hour==4 && S.Evidence.Contains(FCaseFiles::LeadId("Plant",5)));
+            P->OpenStation(K::Phone);
+            Submit("Report",Spy);
+            break;
         case 24: Test->TestEqual(TEXT("receipt"),S.CorrectReports(),1); Submit("Wait"); break;
         case 25: Test->TestTrue(TEXT("end"),S.bEnded); Shot(TEXT("Summary.png")); break;
         default: P->ReturnHome(); return true;
@@ -247,6 +300,8 @@ public:
     }
 private:
     FAutomationTestBase* Test;
+    const FName Lead=FCaseFiles::LeadId("Plant",0);
+    FName Person,Reply,Spy;
     int32 Step=0;
     double Next=0;
 };

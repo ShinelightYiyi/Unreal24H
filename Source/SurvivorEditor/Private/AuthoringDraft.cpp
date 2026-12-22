@@ -1,5 +1,4 @@
 #include "AuthoringDraft.h"
-#include "AuthoringCase.h"
 
 #include "DataTableEditorUtils.h"
 #include "Editor.h"
@@ -24,8 +23,6 @@ struct FTableBinding
 static const FTableBinding Tables[] = {
     { TEXT("物资"), &UShiftSettings::Items, &FSupplyRow::StaticStruct },
     { TEXT("行动"), &UShiftSettings::Actions, &FDeskActionRow::StaticStruct },
-    { TEXT("人物"), &UShiftSettings::Characters, &FPersonRow::StaticStruct },
-    { TEXT("线索"), &UShiftSettings::Clues, &FCaseClueRow::StaticStruct },
     { TEXT("事件"), &UShiftSettings::Events, &FDeskEventRow::StaticStruct },
     { TEXT("选项"), &UShiftSettings::Options, &FDeskChoiceRow::StaticStruct }
 };
@@ -373,7 +370,6 @@ TArray<FString> FAuthoringDraft::Validate() const
             return { FString(Binding.Label) + TEXT(" 表缺失或行 ID 为空。") };
     }
     auto Errors=Get()->CheckRules();
-    Errors.Append(AuthoringCase::Build(*Get()).Errors);
     if (Room()) Errors.Append(Room()->Check(*Get()));
     return Errors;
 }

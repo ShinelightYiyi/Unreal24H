@@ -9,27 +9,20 @@ enum class EWorkbenchPage : uint8 { Flow, Library, Case, Space, Camera, Cues, Si
 
 struct FCaseSelection
 {
-    FName Table = "Events";
-    FName Row = "EVT_PRINT_03";
-    FName Clue = "Third";
-    FName Person = "Elena";
-    AuthoringCase::FEdge Port{AuthoringCase::EKind::Choice,"Third",NAME_None,"EVT_PRINT_03","TakeSheet"};
+    FName Clue;
+    FName Person;
     bool bPlayer = false;
     int32 Frame = 0;
 };
 
 struct FCaseSlice
 {
-    TArray<AuthoringCase::FEdge> Ports;
-    TArray<FName> Clues;
+    static constexpr int32 PageSize=8;
+    int32 First=0;
+    int32 End=0;
     int32 Selected=INDEX_NONE;
-};
-
-struct FCaseCoverage
-{
-    int32 Sources=0, Supporting=0;
-    int32 Observed=0, ObservedSupporting=0;
-    int32 PairHour=INDEX_NONE, CorroboratedHour=INDEX_NONE;
+    TArray<FName> Activities;
+    TArray<int32> Related;
 };
 
 // Selection is by logical ID only. A draft revision can replace every table at once.
@@ -62,14 +55,11 @@ public:
     FCaseSelection Case;
     AuthoringSimulation::FPlayback Playback;
     void ResetTrace();
-    void FocusCase(FName Kind,FName Id,FName Option=NAME_None);
-    bool SetRelation(FName Clue,FName Person,AuthoringCase::EKind Kind,bool bConnect);
-    bool SetPort(const AuthoringCase::FEdge& Port,FName Clue);
-    bool TogglePersonFlag(bool bTarget);
-    bool ExampleEvidence();
+    void FocusCase(FName Clue,FName Person=NAME_None);
     bool PlayerPreview();
-    FCaseSlice CaseSlice(const AuthoringCase::FGraph& Graph) const;
-    FCaseCoverage Coverage(FName Person) const;
+    FCaseSlice CaseSlice(const AuthoringCase::FGraph& Graph,int32 SceneIndex) const;
+    int32 AddActivity(int32 SceneIndex,int32 SourceIndex=INDEX_NONE);
+    void RemoveActivity(int32 SceneIndex,int32 ActivityIndex);
 
     bool Open(UShiftSettings* Source);
     bool Reload();

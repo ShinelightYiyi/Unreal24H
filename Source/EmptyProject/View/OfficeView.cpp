@@ -189,6 +189,29 @@ struct FPage
         }
         else Line(TEXT("暂未收到此案的人物档案。"),Muted,15);
     }
+    void CheckLead(FName Action)
+    {
+        const auto* Card=Session->Clue(PC->SelectedLead);
+        if (!Card || !Card->bNeedsVerification) return;
+        const auto Leads=PC->UnverifiedLeads();
+        const int32 Index=Leads.IndexOfByKey(PC->SelectedLead);
+        if (Index==INDEX_NONE) return;
+        if (Leads.Num()>1)
+        {
+            auto Switch=[&](int32 Delta){
+                const FName Next=Leads[(Index+Leads.Num()+Delta)%Leads.Num()];
+                return Button(Delta<0 ? TEXT("< 上一条") : TEXT("下一条 >"),[P=PC,Next]{P->SelectLead(Next);},false,true,13);
+            };
+            Row(C,SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth()[Switch(-1)]
+                +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                    [Text(FString::Printf(TEXT("疑似情报    %d / %d"),Index+1,Leads.Num()),14,Amber,true)]
+                +SHorizontalBox::Slot().AutoWidth()[Switch(1)]);
+        }
+        Line(Card->Label,Amber,15);
+        Line(Card->Body,Bone,15);
+        Command(Action,NAME_None,PC->SelectedLead,TEXT("核验此条情报"),true);
+    }
     void Log(int32 Max)
     {
         for (int32 I=0; I<FMath::Min(Max,S.Journal.Num()); ++I)
@@ -236,8 +259,8 @@ struct FPage
         }
         if (P->bFullDay)
             Line(TEXT("随调查解锁更多案件，留意食水和供电。"),Amber,14);
-        else Line(FString::Printf(TEXT("00:00 — %02d:00    /    已值班 %d 次    ·    留存 %d 份"),
-            D->EndHour,Session->History().Completed,Session->History().Keepsakes.Num()),Muted,14);
+        else Line(FString::Printf(TEXT("00:00 — %02d:00    /    已值班 %d 次"),
+            D->EndHour,Session->History().Completed),Muted,14);
         if (Session->CanResume())
         {
             Row(C,Button(TEXT("继续上次值班"),[P]{P->ContinueShift();},true));
@@ -255,7 +278,13 @@ struct FPage
         auto O = Session->PreviewAction(Q);
         const auto* R = D->Action(Q.Action);
         Section(TEXT("CONFIRM    /    确认行动"));
-        Line(R->Label, Bone,26);
+        const auto* Lead = R->Verb==V::Verify ? Session->Clue(Q.Evidence) : nullptr;
+        Line(Lead ? FString(TEXT("核验疑似情报")) : R->Label, Bone,26);
+        if (Lead)
+        {
+            Line(Lead->Label,Cyan,20);
+            Line(Lead->Body);
+        }
         if (const auto* Person = Session->Person(Q.Subject))
         {
             if (const auto* Name = S.CaseLabels.Find(S.CaseById.FindRef(Q.Subject))) Line(*Name,Muted,14);
@@ -275,7 +304,7 @@ struct FPage
         {
             if (Verb==V::OpenBag && !S.bBagOpen)
             {
-                Line(TEXT("一只密封的纸袋。夹层里露出蓝色的复写纸。"));
+                Line(TEXT("密封的物资袋里还夹着一份案件通报。"));
                 Command(Act,NAME_None,NAME_None,{},true);
             }
             if (Verb==V::Collect && !S.DoorStock.IsEmpty())
@@ -369,12 +398,7 @@ struct FPage
             Deliveries();
             if (S.bBagOpen)
             {
-                if (const auto* Ticket = D->Clue(D->BagClue))
-                {
-                    Section(Ticket->Label);
-                    Line(Ticket->Body);
-                }
-                Link(E::Board,TEXT("去工作桌比对纸联   >"));
+                Link(E::Board,TEXT("去工作桌查看案件情报   >"));
             }
             break;
         case E::Rest:
@@ -400,13 +424,12 @@ struct FPage
             });
             if (!PC->IsRoom() && S.bBagOpen)
             {
-                Link(E::Board,TEXT("去线索板比对纸联   >"));
-                Link(E::Terminal,TEXT("去终端核验纸联   >"));
+                Link(E::Board,TEXT("去线索板比对材料   >"));
+                Link(E::Terminal,TEXT("去终端核验情报   >"));
             }
             break;
         case E::Terminal:
         {
-            if (!Person) break;
             if (!S.bBagOpen)
             {
                 if (PC->IsRoom()) Link(E::Door,TEXT("先去门口拆袋   >"));
@@ -418,22 +441,19 @@ struct FPage
             EachAction({V::Verify,V::Search,V::Hypothesis,V::Listen,V::Deepen,V::Original,V::Consult},
                 [&](FName Act,V Verb)
             {
+                if (Verb==V::Verify) CheckLead(Act);
+                if (!Person) return;
                 const bool bInvestigation = Verb==V::Verify || Verb==V::Search || Verb==V::Hypothesis;
                 if (!bInvestigation && !bResonance)
                 {
                     bResonance = true;
                     Link(E::Board,TEXT("整理证据   >   线索板"));
-                    if (S.bRosterOpen)
-                    {
-                        Section(TEXT("RESONANCE    /    监听异常信号"));
-                        if (Depth) Line(TEXT("待查  /  ") + Person->Voice,Cyan);
-                        if (Depth>=2) Line(Person->Memory,Amber);
-                    }
-                    else Line(TEXT("收到班表后可开启共鸣。"),Muted,14);
+                    Section(TEXT("RESONANCE    /    监听异常信号"));
+                    if (Depth) Line(TEXT("待查  /  ") + Person->Voice,Cyan);
+                    if (Depth>=2) Line(Person->Memory,Amber);
                 }
-                if (bInvestigation || (S.bRosterOpen &&
-                    ((Verb==V::Listen && !Depth) || (Verb==V::Deepen && Depth==1) ||
-                     (Verb==V::Original && Depth>=2) || (Verb==V::Consult && Depth>0))))
+                if (bInvestigation || (Verb==V::Listen && !Depth) || (Verb==V::Deepen && Depth==1) ||
+                    (Verb==V::Original && Depth>=2) || (Verb==V::Consult && Depth>0))
                     Command(Act,Id);
             });
             break;
@@ -450,7 +470,11 @@ struct FPage
             {
                 Section(TEXT("指控材料    /    ") + Person->Label);
                 for (const auto& Pin : S.Pins)
-                    if (const auto* Clue=Session->Clue(Pin.Clue); Pin.Person==Id && Clue) Line(Clue->Label);
+                    if (const auto* Clue=Session->Clue(Pin.Clue); Pin.Person==Id && Clue)
+                    {
+                        Line(Clue->Label,Cyan,15);
+                        Line(Clue->Body,Muted,14);
+                    }
                 Link(E::Board,TEXT("返回线索板选择材料"));
                 EachAction({V::Report},[&](FName Act,V){ Command(Act,Id); });
                 Line(TEXT("本案回执"),Muted,14);
@@ -515,7 +539,7 @@ struct FPage
                 Line(S.bDead ? TEXT("遗体未归") : S.CorrectReports() ? TEXT("举报已确认") : TEXT("交班时仍有疑点"),Amber,24);
                 Line(FString::Printf(TEXT("%s    /    正确 %d    误报 %d    材料 %d"),*Hour(S.Hour),
                     S.CorrectReports(),S.Reports.Num()-S.CorrectReports(),S.Evidence.Num()));
-                Line(TEXT("换一段记忆再听一次打印机。你愿意错过那通电话吗？"),Muted,15);
+                Line(TEXT("重新值班时，记得先核验疑似情报，再对照人物特征。"),Muted,15);
                 Log(S.Journal.Num());
             }
             else if (Screen == E::Pause)

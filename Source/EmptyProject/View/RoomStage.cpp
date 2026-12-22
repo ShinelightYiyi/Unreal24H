@@ -53,7 +53,7 @@ void FRoomStage::Display(const FOfficeSnapshot& S, const FPowerRules& Rules, boo
         if (Part->ActorHasTag("RoomWarning")) bShow = bWarning;
         if (Part->ActorHasTag("RoomStable")) bShow = !bWarning;
         if (Part->ActorHasTag("RoomEvent")) bShow = bPrinterEvent;
-        if (Part->ActorHasTag("RoomRoster")) bShow = S.bRosterOpen;
+        if (Part->ActorHasTag("RoomRoster")) bShow = !S.CasePeople.IsEmpty();
         const int32 Count = Part->ActorHasTag("RoomExtra") ? 2 : 1;
         if (Part->ActorHasTag("RoomBread")) bShow = !S.EndHour || S.Stock.FindRef(Profile.IsValid() ? Profile->BreadItem : FName("Bread")) >= Count;
         if (Part->ActorHasTag("RoomWater")) bShow = !S.EndHour || S.Stock.FindRef(Profile.IsValid() ? Profile->WaterItem : FName("Bottle")) >= Count;

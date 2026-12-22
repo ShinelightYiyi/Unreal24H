@@ -10,25 +10,25 @@ namespace
     {
         if (Property->GetOwnerStruct()==FCaseGate::StaticStruct() && Property->GetFName()=="Hour")
             return TEXT("最早公开整点  0–23    /    Hour");
-        if (Property->GetOwnerStruct()==FPersonRow::StaticStruct() && Property->GetFName()=="Memory")
-            return TEXT("共鸣记忆    /    Memory");
+        if (Property->GetOwnerStruct()==FCaseActivity::StaticStruct() && Property->GetFName()=="Action")
+            return TEXT("行为描述    /    Action");
         static const TMap<FName,FString> Names = {
             {"People",TEXT("场景人数")},{"Spies",TEXT("间谍人数")},{"TraitCount",TEXT("每人要素数")},
-            {"LeadInterval",TEXT("密报间隔 · 小时，0 同时发")},{"RandomCount",TEXT("随机抽取特征数")},{"Gate",TEXT("公开条件")},{"Slot",TEXT("人物序号 · 从 1 起")},
+            {"LeadInterval",TEXT("情报间隔 · 小时，0 同时发")},{"RandomCount",TEXT("随机抽取特征数")},{"Gate",TEXT("公开条件")},{"Slot",TEXT("人物序号 · 从 1 起")},
             {"Appearances",TEXT("另设人物公开条件")},{"RequireSolved",TEXT("需先查获该场景全部间谍")},
             {"Group",TEXT("互斥类别 ID")},{"Limit",TEXT("每场景人数上限 · 0 不限")},
             {"Requires",TEXT("同时需要的要素")},{"Excludes",TEXT("不能共存的要素")},
             {"Label",TEXT("显示名称")},{"Title",TEXT("标题")},{"Message",TEXT("事件正文")},
             {"Hour",TEXT("触发时刻 · 回访填 -1")},{"Priority",TEXT("优先级")},{"Chance",TEXT("概率 %")},
-            {"RequireClue",TEXT("需要线索")},{"GrantClue",TEXT("发放线索")},{"bHoldBrief",TEXT("延后例行材料")},
+            {"RequireClue",TEXT("需要线索")},{"LeadScene",TEXT("提前发一条情报 · 地点")},
+            {"Place",TEXT("内部地点")},{"Keyword",TEXT("地点关键词")},{"Trait",TEXT("关联人物要素")},
+            {"LeadCount",TEXT("情报总数")},{"SuspectPercent",TEXT("疑似概率 %")},{"FalsePercent",TEXT("疑似误报概率 %")},
             {"GrantItem",TEXT("发放物资 ×1")},{"TriggerCost",TEXT("触发时额外扣除")},
             {"Action",TEXT("使用行动")},{"Warning",TEXT("选择前提示")},{"bSanityRisk",TEXT("理智风险")},
             {"bNeedsPower",TEXT("需要供电")},{"FailureText",TEXT("失败反馈")},{"Result",TEXT("成功反馈")},
             {"FollowUp",TEXT("回访事件")},{"FollowHour",TEXT("回访时刻")},
             {"Hours",TEXT("耗时 · 小时")},{"MinTrust",TEXT("最低信任")},{"Cost",TEXT("额外消耗")},
-            {"Memory",TEXT("记忆")},{"Body",TEXT("线索正文")},{"SourceId",TEXT("证据来源 ID")},
-            {"bCanPin",TEXT("允许匹配")},{"Profile",TEXT("档案")},{"Tags",TEXT("人物标签")},
-            {"Voice",TEXT("共鸣声音")},{"Initial",TEXT("初始值")},
+            {"Memory",TEXT("记忆")},{"Initial",TEXT("初始值")},
             {"InBag",TEXT("袋中数量")},{"Restore",TEXT("使用后恢复")},{"Satiety",TEXT("饱食")},
             {"bRevealSanity",TEXT("持有时显示理智")},{"bRevealTrust",TEXT("持有时显示政府信任")},
             {"bShowSanityByDefault",TEXT("无需道具显示理智")},{"bShowTrustByDefault",TEXT("无需道具显示政府信任")},
@@ -40,9 +40,8 @@ namespace
             {"Power",TEXT("供电")},{"CriticalSanity",TEXT("极低理智阈值")},{"DarkSanityCost",TEXT("黑暗理智消耗")},
             {"NominalVolts",TEXT("额定电压")},{"StepVolts",TEXT("电压步长")},{"MatchSanity",TEXT("首次匹配理智奖励")},
             {"LowSanity",TEXT("低理智阈值")},{"LowFailPercent",TEXT("低理智失败 %")},{"CriticalFailPercent",TEXT("极低理智失败 %")},
-            {"LowTrust",TEXT("低信任阈值")},{"BackupRosterHour",TEXT("补发名单时刻")},{"CorrectTrust",TEXT("正确举报信任变化")},
-            {"WrongTrust",TEXT("错误举报信任变化")},{"RewardItem",TEXT("举报奖励")},{"BagClue",TEXT("开袋线索")},
-            {"HourlyClues",TEXT("例行材料 · 从 01:00 起")},
+            {"LowTrust",TEXT("低信任阈值")},{"CorrectTrust",TEXT("正确举报信任变化")},
+            {"WrongTrust",TEXT("错误举报信任变化")},{"RewardItem",TEXT("举报奖励")},
             {"Plan",TEXT("触发关系")},{"Thread",TEXT("所属任务线")},{"Threads",TEXT("任务线列表")},
             {"RequireEvent",TEXT("前置事件")},{"RequireChoice",TEXT("指定前置成功选项")},
             {"ExcludeEvents",TEXT("本轮排除事件")},{"StoryVariables",TEXT("自定义变量")},
@@ -97,10 +96,6 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         const auto Key=P->GetFName();
         const bool bSeeds=C.Page==EWorkbenchPage::Seeds;
         if (Type==UShiftSettings::StaticClass() && (bSeeds ? Key!="StoryVariables" : C.SettingsSection(Key)!=Group)) continue;
-        // Identity, visibility, material slots and evidence links are edited on the case graph.
-        if (Type==FPersonRow::StaticStruct() && (Key=="bOnFirstCard" || Key=="bTarget" ||
-            Key=="VerifyClue" || Key=="SearchClue" || Key=="LockerClue")) continue;
-        if (Type==FCaseClueRow::StaticStruct() && (Key=="MatchPersonIds" || Key=="Supports")) continue;
         if (Type==FSupplyRow::StaticStruct() && Key=="Restore")
         {
             const auto* Item=static_cast<const FSupplyRow*>(Resolve(*C.Draft.Get()));
@@ -115,7 +110,9 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         }
         if (Type==FCaseSceneRule::StaticStruct())
         {
-            if (Key=="Allowed" || Key=="Fixed" || Key=="Pool") continue;
+            if (Key=="Allowed" || Key=="Fixed" || Key=="Pool" || Key=="Activities") continue;
+            const bool bActivity=Key=="LeadCount" || Key=="LeadInterval" || Key=="SuspectPercent" || Key=="FalsePercent";
+            if ((Group=="Activities")!=bActivity) continue;
             if ((Group=="Reveal")!=(Key=="Gate" || Key=="Appearances")) continue;
         }
         if (Type==FEventScheduleRules::StaticStruct() && Key!="Threads") continue;
@@ -128,7 +125,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
             {
                 const auto* E=static_cast<const FDeskEventRow*>(Resolve(*C.Draft.Get()));
                 if (!E || (Key=="Hour" && E->IsRandom())) continue;
-                if (E->IsCallback() && (Key=="Priority" || Key=="bHoldBrief" ||
+                if (E->IsCallback() && (Key=="Priority" ||
                     (Key=="Chance" && FMath::IsWithinInclusive(E->Chance,0,100)) ||
                     (Key=="RequireClue" && E->RequireClue.IsNone()) ||
                     ((Key=="Conditions" || Key=="bAnyCondition") && E->Conditions.IsEmpty()))) continue;
@@ -228,17 +225,25 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         if (Key=="Changes") Add(Column,Label(Type==FDeskEventRow::StaticStruct() ?
             TEXT("事件触发或回访到期时执行。增减使用非负数。") : TEXT("选项成功后执行。增减使用非负数。"),9));
         if (Key=="Conditions") Add(Column,Label(TEXT("默认同时满足全部条件。供电和持有线索使用 true 或 false，库存按数量比较。"),9));
+        if (Key=="LeadScene") Add(Column,Label(TEXT("只从已公开地点提前发放下一条未到期情报。未拆袋、未公开或已发完时跳过。"),9));
         if (Key=="GrantItem")
             Add(Column,Label(Type==FDeskChoiceRow::StaticStruct() ?
                 TEXT("选项成功结算时入库，失败不发放。") : TEXT("事件触发或回访到达时入库，None 不发放。"),9));
         auto NameList = [this,Key,Type,Resolve](FName Id,FLookup Path)->FWidget{
             FName Target=AuthoringSnapshot::TargetTable(Key);
             TArray<FName> Keys;
-            if (Key=="Requires" || Key=="Excludes")
+            if (Key=="Trait" && Type==FCaseActivity::StaticStruct())
+            {
+                Target="Traits";
+                const auto& Scenes=C.Data()->CaseRules.Scenes;
+                if (Scenes.IsValidIndex(SceneIndex)) Keys=Scenes[SceneIndex].Allowed;
+            }
+            else if (Key=="RequireClue") Keys=C.Data()->CaseClueIds();
+            else if (Key=="Requires" || Key=="Excludes")
             {
                 for (const auto& Trait:C.Data()->CaseRules.Traits) if (!Trait.Id.IsNone()) Keys.AddUnique(Trait.Id);
             }
-            else if (Key=="RequireSolved")
+            else if (Key=="RequireSolved" || Key=="LeadScene")
             {
                 for (const auto& Scene:C.Data()->CaseRules.Scenes) if (!Scene.Id.IsNone()) Keys.AddUnique(Scene.Id);
             }
@@ -257,7 +262,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                 const auto Source=Type==FStoryCondition::StaticStruct() ?
                     static_cast<const FStoryCondition*>(Resolve(*C.Draft.Get()))->Source : EStorySource::Variable;
                 if (Source==EStorySource::Stock) {Target="Items"; Keys=C.Data()->Items->GetRowNames();}
-                else if (Source==EStorySource::Clue) {Target="Clues"; Keys=C.Data()->Clues->GetRowNames();}
+                else if (Source==EStorySource::Clue) {Target="Clues"; Keys=C.Data()->CaseClueIds();}
                 else if (Source==EStorySource::Variable)
                     for (const auto& Variable:C.Data()->StoryVariables) if (!Variable.Id.IsNone()) Keys.AddUnique(Variable.Id);
             }
@@ -278,7 +283,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                 return false;
             });
             Keys.Sort(FNameLexicalLess());
-            const bool bRequired=Key=="Action" || Key=="BagClue" || Key=="RewardItem" || (Key=="Prize" && C.Data()->Quiz.Seconds>0);
+            const bool bRequired=Key=="Action" || Key=="Trait" || Key=="RewardItem" || (Key=="Prize" && C.Data()->Quiz.Seconds>0);
             if (!bRequired) Keys.Insert(NAME_None,0);
             return Pick(ReferenceLabel(Target,Id),Keys,[this,Path,Type,Key,Resolve](FName Name){
                 C.Edit([&](UShiftSettings& Data){
@@ -344,7 +349,7 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                     });
                 Add(Column,SNew(SHorizontalBox)
                     +SHorizontalBox::Slot().FillWidth(.16f).VAlign(VAlign_Center)
-                        [Label(Key=="HourlyClues" ? FString::Printf(TEXT("%02d:00"),I+1) : FString::FromInt(I))]
+                        [Label(FString::FromInt(I))]
                     +SHorizontalBox::Slot().FillWidth(.71f)[Entry]
                     +SHorizontalBox::Slot().AutoWidth()[Remove]);
             }

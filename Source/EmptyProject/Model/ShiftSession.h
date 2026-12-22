@@ -23,14 +23,12 @@ public:
     const FPersonRow* Person(FName Id) const
     {
         if (!Rules || !Read().People.Contains(Id)) return nullptr;
-        if (const auto* Card=Read().CasePeople.Find(Id)) return Card;
-        return Rules->Person(Id);
+        return Read().CasePeople.Find(Id);
     }
     const FCaseClueRow* Clue(FName Id) const
     {
         if (!Rules || !Read().Evidence.Contains(Id)) return nullptr;
-        if (const auto* Card=Read().CaseEvidence.Find(Id)) return Card;
-        return Rules->Clue(Id);
+        return Read().CaseEvidence.Find(Id);
     }
     const FShiftArchive& History() const { return Model.Archive; }
     const UShiftSettings* Settings() const { return Rules; }

@@ -1,6 +1,8 @@
 #include "Tests/OfficePlayHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "View/OfficeView.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -69,7 +71,7 @@ public:
             Test.TestTrue(TEXT("unseal via door panel"), Click(P,{.79,324./810}) && S.CommitNo == 1);
             P->Back();
             Test.TestTrue(TEXT("one back closes panel at door"), P->ActiveZone=="Door" && P->Screen==K::Desk &&
-                S.bBagOpen && S.Evidence.Contains("Ticket") && S.Hour==0);
+                S.bBagOpen && S.Evidence.Contains(Lead) && S.Hour==0);
             break;
         case 7:
             Test.TestTrue(TEXT("return button restores hall"), Click(P,{1492./1600,843./900}) && P->ActiveZone=="Hall");
@@ -80,11 +82,25 @@ public:
         case 11: Shot(TEXT("RoomDesk.png")); break;
         case 12: if (!Hit(K::Notebook)) return true; P->Back(); break;
         case 13: if (!Hit(K::Printer)) return true; P->Back(); break;
-        case 14: if (!Hit(K::Terminal)) return true; Submit("Verify","Elena"); P->Back(); break;
-        case 15: if (!Hit(K::Board)) return true; Submit("Pin","Elena","Ticket"); P->Back(); break;
+        case 14:
+            if (!Hit(K::Terminal)) return true;
+            Person=P->SelectedPerson;
+            Spy=PlantSpy(*P->Session);
+            if (!Test.TestTrue(TEXT("Initial person and generated target"),!Spy.IsNone() && !Person.IsNone())) return true;
+            Submit("Verify",Person);
+            P->Back();
+            break;
+        case 15:
+            if (!Hit(K::Board)) return true;
+            Test.TestTrue(TEXT("Trace must be authenticated before matching"),P->UnverifiedLeads().Contains(Lead) &&
+                !P->Session->PreviewAction(P->Session->MakeRequest("Pin",Person,Lead)).Allowed());
+            P->Back();
+            break;
         case 16: if (!Hit(K::Clock)) return true; Submit("Wait"); break;
         case 17:
-            Test.TestTrue(TEXT("new fault has a grace hour"), S.Hour==1 && S.Power.bWarning && !S.Power.bBlackout && S.bRosterOpen);
+            Test.TestTrue(TEXT("new fault has a grace hour"), S.Hour==1 && S.Power.bWarning && !S.Power.bBlackout);
+            Submit("Pin",Person,FName(*(Person.ToString()+TEXT(".Verify"))));
+            Submit("Verify",NAME_None,Lead);
             if (!Hit(K::Clock)) return true;
             Submit("Wait");
             break;
@@ -108,6 +124,8 @@ public:
                     P->AdjustVoltage(S.Power.Volts[I]<Rules.NominalVolts);
             }
             Test.TestTrue(TEXT("restore power immediately"), !S.Power.bBlackout && !S.Power.bWarning && S.Hour==2);
+            Submit("Pin",Spy,Lead);
+            Test.TestTrue(TEXT("Use the checked incident as evidence"),S.Pinned(Spy,Lead));
             P->Back();
             break;
         }
@@ -146,9 +164,10 @@ public:
         case 38: Shot(TEXT("RoomEvent.png")); break;
         case 39: Submit("CallDuty","CallDuty"); break;
         case 40:
-            Test.TestTrue(TEXT("printer resolved"), S.Hour==4 && S.ActiveEvent.IsNone() && S.Evidence.Contains("Roster"));
+            Test.TestTrue(TEXT("Printer disclosed an early lead"), S.Hour==4 && S.ActiveEvent.IsNone() &&
+                S.Evidence.Contains(FCaseFiles::LeadId("Plant",5)));
             if (!Hit(K::Phone)) return true;
-            Submit("Report","Elena");
+            Submit("Report",Spy);
             break;
         case 41:
             Test.TestTrue(TEXT("physical delivery at door"), S.Hour==5 && S.CorrectReports()==1 && !S.DoorStock.IsEmpty());
@@ -190,9 +209,34 @@ public:
             Test.TestTrue(TEXT("Cat door camera and panel"),P->ActiveZone=="Door" && P->Screen==K::Door);
             Shot(TEXT("RoomCat.png"));
             break;
-        default:
+        case 57:
             Submit("CatWelcome","CatWelcome");
             Test.TestTrue(TEXT("Reply is immediate and resolves only this event"),S.Hour==6 && S.ActiveEvent.IsNone());
+            P->OpenStation(K::Board);
+            break;
+        case 58:
+        case 59:
+        {
+            TArray<UUserWidget*> Views;
+            UWidgetBlueprintLibrary::GetAllWidgetsOfClass(P,Views,UOfficeView::StaticClass());
+            if (!Test.TestTrue(TEXT("Visible board with two live cases"),Views.Num()==1 && Views[0]->GetCachedWidget().IsValid() &&
+                P->Screen==K::Board && S.CaseScenes.Contains("Station") && S.CaseScenes.Contains("Plant"))) return true;
+            const auto Root=Views[0]->GetCachedWidget().ToSharedRef();
+            const FName Target=P->SelectedCase=="Plant" ? FName("Station") : FName("Plant");
+            const auto Point=LabelCenter(P,Root,S.CaseLabels.FindRef(Target));
+            const int32 Before=S.CommitNo;
+            if (!Test.TestTrue(TEXT("Clicking a case switches its people and pending lead without consuming an action"),
+                Point.IsSet() && Click(P,Point.GetValue()) && P->SelectedCase==Target &&
+                S.CaseById.FindRef(P->SelectedPerson)==Target &&
+                (P->SelectedLead.IsNone() || S.CaseById.FindRef(P->SelectedLead)==Target) &&
+                S.Hour==6 && S.CommitNo==Before)) return true;
+            for (const auto& Pair:S.CaseEvidence)
+                Test.TestTrue(TEXT("Only this case's reports are drawn"),
+                    FindCaseText(Root,Pair.Value.Label).IsValid()==(S.CaseById.FindRef(Pair.Key)==Target));
+            break;
+        }
+        default:
+            Test.TestTrue(TEXT("Returned to original pending lead"),P->SelectedCase=="Plant" && P->SelectedLead==Lead);
             P->ReturnHome();
             return true;
         }
@@ -200,6 +244,8 @@ public:
     }
 private:
     FAutomationTestBase& Test;
+    const FName Lead=FCaseFiles::LeadId("Plant",0);
+    FName Person,Spy;
     TWeakObjectPtr<AOfficeController> Owner;
     int32 Step = 0;
     double Next = 0;

@@ -156,6 +156,7 @@ bool FRoomRehearsalProfileTest::RunTest(const FString&)
         !P->Session->HasConsumedCue("PrinterInspection") && !P->Session->CanResume() && !P->Session->HasUnsavedChanges());
     P->Submit(P->Session->MakeRequest("OpenBag",NAME_None,NAME_None));
     TestTrue(TEXT("The preview remains playable and isolated"),P->Session->IsSandbox() && S.bBagOpen && S.Hour==0 &&
+        S.CaseEvidence.Contains(FCaseFiles::LeadId("Plant",0)) &&
         S.CommitNo==1 && !P->Session->HasUnsavedChanges() && !P->Session->HasConsumedCue("PrinterInspection"));
     P->ReturnHome();
     TestTrue(TEXT("The rehearsal menu offers no readback or resume"),P->Screen==EDeskStation::Home &&

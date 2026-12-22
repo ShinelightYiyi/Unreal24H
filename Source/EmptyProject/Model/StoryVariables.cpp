@@ -117,7 +117,7 @@ bool ValidCondition(const UShiftSettings& Data, const FStoryCondition& C)
     case ESource::Trust:
         return ReadNumber(EType::Integer, C.Value, Number) && Number >= 0 && Number <= 100 * StoryScale;
     case ESource::Stock: return Data.Item(C.Key) && ReadNumber(EType::Integer, C.Value, Number) && Number >= 0;
-    case ESource::Clue: return Data.Clue(C.Key) && Equality && IsBoolean(C.Value);
+    case ESource::Clue: return Data.CaseClueIds().Contains(C.Key) && Equality && IsBoolean(C.Value);
     case ESource::Power: return Equality && IsBoolean(C.Value);
     default: return false;
     }

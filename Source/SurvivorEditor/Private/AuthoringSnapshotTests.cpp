@@ -19,7 +19,6 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
 
     auto* Draft = DuplicateObject<UShiftSettings>(Source, GetTransientPackage());
     Draft->Events = DuplicateObject<UDataTable>(Source->Events, Draft);
-    Draft->Clues = DuplicateObject<UDataTable>(Source->Clues, Draft);
     const FString Original = AuthoringSnapshot::Export(*Source);
     TestTrue(TEXT("Duplicated assets have identical portable content"), Original == AuthoringSnapshot::Export(*Draft));
     auto HasLocalPaths = [](const FString& Json)
@@ -32,7 +31,7 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     TSharedPtr<FJsonObject> Baseline;
     if (!TestTrue(TEXT("Readable JSON"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Original), Baseline))) return false;
     TestTrue(TEXT("Versioned read-only export"), Baseline->GetBoolField(TEXT("readOnly")) &&
-        Baseline->GetNumberField(TEXT("formatVersion")) == 1 && !Baseline->HasField(TEXT("room")) &&
+        Baseline->GetNumberField(TEXT("formatVersion")) == 3 && !Baseline->HasField(TEXT("room")) &&
         Baseline->GetNumberField(TEXT("rulesVersion")) == Source->RulesVersion);
     const auto Schema = Baseline->GetObjectField(TEXT("schema"));
     const auto Actions = Schema->GetObjectField(TEXT("Actions"));
@@ -61,71 +60,27 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     CheckRows(TEXT("Events"), Source->Events);
     CheckRows(TEXT("Options"), Source->Options);
     CheckRows(TEXT("Actions"), Source->Actions);
-    CheckRows(TEXT("Characters"), Source->Characters);
-    CheckRows(TEXT("Clues"), Source->Clues);
     CheckRows(TEXT("Items"), Source->Items);
 
     const auto Graph = Baseline->GetObjectField(TEXT("caseGraph"));
     if (!TestTrue(TEXT("Versioned author-only graph"), Graph.IsValid() &&
-        Graph->GetNumberField(TEXT("version")) == 1 && Graph->GetBoolField(TEXT("authorOnly")))) return false;
+        Graph->GetNumberField(TEXT("version")) == 2 && Graph->GetBoolField(TEXT("authorOnly")))) return false;
     TestTrue(TEXT("Graph diagnostics are exported"), Graph->HasField(TEXT("warnings")) &&
         Graph->GetArrayField(TEXT("errors")).IsEmpty());
-    const auto& Edges = Graph->GetArrayField(TEXT("edges"));
-    for (const auto& Value : Edges)
+    const auto& Leads=Graph->GetArrayField(TEXT("leads"));
+    int32 Total=0;
+    for (const auto& Scene:Source->CaseRules.Scenes) Total+=Scene.LeadCount;
+    TestTrue(TEXT("Complete derived plan for the fixed seed"),Graph->HasField(TEXT("plan")) &&
+        Graph->GetNumberField(TEXT("seed"))==Source->EventRules.FixedSeed && Leads.Num()==Total && Total>0);
+    const auto Ids=Source->CaseClueIds();
+    for (const auto& Value:Leads)
     {
-        const auto Edge = Value->AsObject();
-        auto Id = [&](const TCHAR* Key) { return FName(*Edge->GetStringField(Key)); };
-        TestTrue(TEXT("Edge identifiers resolve to the expected tables"), Source->Clue(Id(TEXT("clue"))) &&
-            (!Edge->HasField(TEXT("event")) || Source->Event(Id(TEXT("event")))) &&
-            (!Edge->HasField(TEXT("option")) || Source->Choice(Id(TEXT("option")))) &&
-            (!Edge->HasField(TEXT("person")) || Source->Person(Id(TEXT("person")))));
-        TestTrue(TEXT("Unscheduled edges omit the hour"), !Edge->HasField(TEXT("hour")) || Edge->GetNumberField(TEXT("hour")) >= 0);
+        const auto Row=Value->AsObject();
+        TestTrue(TEXT("Generated lead can be delivered and matched"),Ids.Contains(FName(*Row->GetStringField(TEXT("id")))) &&
+            !Row->GetStringField(TEXT("body")).IsEmpty() && !Row->GetArrayField(TEXT("matches")).IsEmpty());
     }
-    TestTrue(TEXT("Taking the sheet grants Third upon completion"), Edges.ContainsByPredicate([](const auto& Value)
-    {
-        const auto Edge = Value->AsObject();
-        return Edge->GetStringField(TEXT("kind")) == TEXT("Choice") && Edge->GetStringField(TEXT("clue")) == TEXT("Third") &&
-            Edge->GetStringField(TEXT("event")) == TEXT("EVT_PRINT_03") && Edge->GetStringField(TEXT("option")) == TEXT("TakeSheet") &&
-            Edge->GetNumberField(TEXT("hour")) == 4 && !Edge->HasField(TEXT("person"));
-    }));
-    auto HasThirdLink = [](const TSharedPtr<FJsonObject>& Case, const TCHAR* Kind, const TCHAR* Person)
-    {
-        return Case->GetArrayField(TEXT("edges")).ContainsByPredicate([&](const auto& Value)
-        {
-            const auto Edge = Value->AsObject();
-            return Edge->GetStringField(TEXT("kind")) == Kind && Edge->GetStringField(TEXT("clue")) == TEXT("Third") &&
-                Edge->GetStringField(TEXT("person")) == Person && !Edge->HasField(TEXT("event")) &&
-                !Edge->HasField(TEXT("option")) && !Edge->HasField(TEXT("hour"));
-        });
-    };
-    TestTrue(TEXT("Ownership and support are separate edges"), HasThirdLink(Graph, TEXT("Match"), TEXT("Elena")) &&
-        HasThirdLink(Graph, TEXT("Support"), TEXT("Elena")));
-    TSet<FName> Sources, Grouped;
-    for (const auto& Value : Graph->GetArrayField(TEXT("sourceGroups")))
-    {
-        const auto Group = Value->AsObject();
-        const FName SourceId(*Group->GetStringField(TEXT("sourceId")));
-        TestFalse(TEXT("One group per independent source"), Sources.Contains(SourceId));
-        Sources.Add(SourceId);
-        const auto& Members = Group->GetArrayField(TEXT("clues"));
-        TestFalse(TEXT("No empty groups"), Members.IsEmpty());
-        for (const auto& Member : Members)
-        {
-            const FName Id(*Member->AsString());
-            const auto* Clue = Source->Clue(Id);
-            TestTrue(TEXT("Source membership agrees with clue row"), Clue && Clue->SourceId == SourceId && !Grouped.Contains(Id));
-            Grouped.Add(Id);
-        }
-    }
-    TestEqual(TEXT("All clues have source groups"), Grouped.Num(), Source->Clues->GetRowMap().Num());
-
     auto* Paper = Draft->Events->FindRow<FDeskEventRow>("EVT_PRINT_03", TEXT("Snapshot"));
     if (!TestNotNull(TEXT("Printer event"), Paper)) return false;
-    auto* Third = Draft->Clues->FindRow<FCaseClueRow>("Third", TEXT("Snapshot"));
-    if (!TestNotNull(TEXT("Third clue"), Third)) return false;
-    Third->MatchPersonIds = {TEXT("Aaron")};
-    Third->Supports.Reset();
-    Third->SourceId = TEXT("K7");
     Paper->Message = TEXT("纸联\n“第二页”");
     Paper->GrantItem = "Bottle";
     Paper->TriggerCost.Water = .5f;
@@ -150,24 +105,14 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     Paper->Changes.SetNum(1);
     Paper->Changes[0].Key = Variable.Id;
     Paper->Changes[0].Value = TEXT("信任");
-    Draft->HourlyClues = {NAME_None, TEXT("Boots")};
+    Draft->CaseRules.Scenes[0].Label=TEXT("新区电厂");
     TSharedPtr<FJsonObject> Edited;
     if (!TestTrue(TEXT("Readable edited draft"), FJsonSerializer::Deserialize(
         TJsonReaderFactory<>::Create(AuthoringSnapshot::Export(*Draft)), Edited))) return false;
     TestTrue(TEXT("Content revision changes"), Edited->GetStringField(TEXT("revision")) != Baseline->GetStringField(TEXT("revision")));
-    const auto Changed = Edited->GetObjectField(TEXT("caseGraph"));
-    TestTrue(TEXT("Rebuilding the graph replaces old links without implying support"),
-        HasThirdLink(Changed, TEXT("Match"), TEXT("Aaron")) && !HasThirdLink(Changed, TEXT("Match"), TEXT("Elena")) &&
-        !HasThirdLink(Changed, TEXT("Support"), TEXT("Aaron")) && !HasThirdLink(Changed, TEXT("Support"), TEXT("Elena")));
-    TestTrue(TEXT("Reassigned clue joins its new source group"),
-        Changed->GetArrayField(TEXT("sourceGroups")).ContainsByPredicate([](const auto& Value)
-        {
-            const auto Group = Value->AsObject();
-            return Group->GetStringField(TEXT("sourceId")) == TEXT("K7") &&
-                Group->GetArrayField(TEXT("clues")).ContainsByPredicate([](const auto& Id) { return Id->AsString() == TEXT("Third"); });
-        }));
-    const auto& Clues = Edited->GetObjectField(TEXT("settings"))->GetArrayField(TEXT("HourlyClues"));
-    TestTrue(TEXT("Null occupies its original slot"), Clues.Num() == 2 && Clues[0]->IsNull() && Clues[1]->AsString() == TEXT("Boots"));
+    const auto Changed=Edited->GetObjectField(TEXT("caseGraph"));
+    TestTrue(TEXT("Generated text follows the editable scene"),Changed->GetArrayField(TEXT("leads")).Num()>0 &&
+        Changed->GetArrayField(TEXT("leads"))[0]->AsObject()->GetStringField(TEXT("body")).Contains(TEXT("新区电厂")));
     const auto& Events = Edited->GetObjectField(TEXT("tables"))->GetArrayField(TEXT("Events"));
     const int32 Index = Draft->Events->GetRowNames().IndexOfByKey(FName(TEXT("EVT_PRINT_03")));
     if (!TestTrue(TEXT("Printer row retained"), Events.IsValidIndex(Index))) return false;
@@ -201,7 +146,7 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
         Cases->GetArrayField(TEXT("Scenes")).Num()==Source->CaseRules.Scenes.Num() &&
         Cases->GetArrayField(TEXT("Names")).Num()==Source->CaseRules.Names.Num() &&
         !Cases->HasField(TEXT("CasePlan")) && HasReference("Traits","Night",TEXT("CaseRules.Scenes[0].Fixed[0]")) &&
-        HasReference("Clues","Ticket",TEXT("CaseRules.Scenes[0].Appearances[0].Gate.RequireClue")));
+        HasReference("Scenes","Plant",TEXT("TakeSheet · LeadScene")));
     TestTrue(TEXT("Event links to option"), HasReference("Options", "TakeSheet", TEXT("EVT_PRINT_03 · Choices[0]")));
     TestTrue(TEXT("Task links, exclusions, and source-dependent keys are indexed"),
         HasReference("Threads", Thread.Id, TEXT("Plan.Thread")) &&
@@ -216,7 +161,7 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     TestTrue(TEXT("Item usage includes passive devices and trigger awards"),
         HasReference("Items","MindGauge",TEXT("TakeSheet · GrantItem")) &&
         HasReference("Items","Bottle",TEXT("EVT_PRINT_03 · GrantItem")));
-    TestTrue(TEXT("Indexed briefing"), HasReference("Clues", "Boots", TEXT("HourlyClues[1]")));
+    TestTrue(TEXT("Generated lead dependency"),HasReference("Clues","Case.Plant.Trace.1",TEXT("Voice · RequireClue")));
     TestTrue(TEXT("References are included in the document"), Edited->GetArrayField(TEXT("references")).ContainsByPredicate(
         [](const TSharedPtr<FJsonValue>& Value)
         {
@@ -235,7 +180,7 @@ bool FAuthoringSnapshotTest::RunTest(const FString&)
     const FString Paired = AuthoringSnapshot::Export(*Source, Room);
     TSharedPtr<FJsonObject> Full;
     if (!TestTrue(TEXT("Version 2 adds a room object"), FJsonSerializer::Deserialize(
-        TJsonReaderFactory<>::Create(Paired), Full) && Full->GetNumberField(TEXT("formatVersion")) == 2 &&
+        TJsonReaderFactory<>::Create(Paired), Full) && Full->GetNumberField(TEXT("formatVersion")) == 3 &&
         Full->GetBoolField(TEXT("readOnly")) && Full->HasTypedField<EJson::Object>(TEXT("room")))) return false;
     TestFalse(TEXT("Default room is portable"), HasLocalPaths(Paired));
     const auto Space = Full->GetObjectField(TEXT("room"));

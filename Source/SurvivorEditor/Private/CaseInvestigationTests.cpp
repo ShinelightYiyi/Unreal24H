@@ -9,109 +9,86 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAuthoringCaseInvestigationTest, "Survivor.Auth
 
 bool FAuthoringCaseInvestigationTest::RunTest(const FString&)
 {
-    auto* Source = LoadObject<UShiftSettings>(nullptr, TEXT("/Game/Survivor/Data/DA_GameSettings.DA_GameSettings"));
+    auto* Source=LoadObject<UShiftSettings>(nullptr,TEXT("/Game/Survivor/Data/DA_GameSettings.DA_GameSettings"));
     FAuthoringDraft Draft;
     FString Error;
-    if (!TestTrue(TEXT("Load a detached case"), Draft.Load(Source, Error)) ||
-        !TestNotNull(TEXT("Printer event"), Source->Event("EVT_PRINT_03")) ||
-        !TestNotNull(TEXT("Take paper option"), Source->Choice("TakeSheet")) ||
-        !TestNotNull(TEXT("Original paper"), Source->Clue("Third")) ||
-        !TestNotNull(TEXT("Bag evidence"), Source->Clue("Ticket")) ||
-        !TestNotNull(TEXT("First suspect"), Source->Person("Elena")) ||
-        !TestNotNull(TEXT("Second suspect"), Source->Person("Aaron"))) return false;
-
-    const FName Margin("CaseTestMargin");
-    const FName OriginalGrant = Source->Choice("TakeSheet")->GrantClue;
-    const int32 OriginalHour = Source->Event("EVT_PRINT_03")->Hour;
-    const bool bOriginalTarget = Source->Person("Elena")->bTarget;
-    if (!TestNull(TEXT("New ID available"), Source->Clue(Margin))) return false;
-    Draft.Edit([&](UShiftSettings& D)
-    {
-        FCaseClueRow Paper = *D.Clue("Third");
-        Paper.Label = TEXT("纸边压痕");
-        Paper.SourceId = D.Clue("Ticket")->SourceId;
-        Paper.bCanPin = true;
-        Paper.MatchPersonIds = { "Elena" };
-        Paper.Supports.Reset();
-        D.Clues->AddRow(Margin, Paper);
-        D.Characters->FindRow<FPersonRow>("Elena", TEXT("Case"))->bTarget = true;
-        D.Options->FindRow<FDeskChoiceRow>("TakeSheet", TEXT("Case"))->GrantClue = Margin;
-        // Resolve the new branch and the 01:00 Gate brief before the first possible blackout.
-        D.Events->FindRow<FDeskEventRow>("EVT_PRINT_03", TEXT("Case"))->Hour = 0;
-        D.Initial.Sanity = 60;
-        D.Initial.Trust = 29;
-        D.LowTrust = 30;
-        D.MatchSanity = 15;
+    if (!TestTrue(TEXT("Detached demo"),Draft.Load(Source,Error) && !Source->CaseRules.Scenes.IsEmpty())) return false;
+    const int32 OriginalInterval=Source->CaseRules.Scenes[0].LeadInterval;
+    Draft.Edit([](UShiftSettings& D){
+        // Force immediate distribution to isolate evidence and reporting from time gates.
+        auto& Rule=D.CaseRules.Scenes[0];
+        Rule.Appearances.Reset();
+        Rule.LeadInterval=0;
+        Rule.SuspectPercent=0;
+        D.Initial.Sanity=60;
+        D.Initial.Trust=50;
+        D.LowTrust=60;
+        D.MatchSanity=15;
+        for (FName Id:D.Events->GetRowNames())
+            D.Events->FindRow<FDeskEventRow>(Id,TEXT("Case"))->Chance=0;
     });
-
-    auto Exercise = [&](bool bCorroborated, bool bCorrect)
-    {
-        if (!TestTrue(TEXT("Case passes runtime validation"), Draft.Validate().IsEmpty())) return false;
+    if (!TestTrue(TEXT("Valid investigation configuration"),Draft.Validate().IsEmpty())) return false;
+    auto Exercise=[&](bool bSpy){
         FShiftModel Model;
-        Model.Data = Draft.Get();
-        const auto& S = Model.View();
-        auto Request = [&](FName Action, FName Subject = NAME_None, FName Evidence = NAME_None)
-        {
-            return FDeskRequest{ Action, Subject, Evidence, S.Revision, S.RunId };
+        Model.Data=Draft.Get();
+        const auto& S=Model.View();
+        auto Request=[&](FName Action,FName Subject=NAME_None,FName Evidence=NAME_None){
+            return FDeskRequest{Action,Subject,Evidence,S.Revision,S.RunId};
         };
-        auto Do = [&](FName Action, FName Subject = NAME_None, FName Evidence = NAME_None)
-        {
-            const auto Result = Model.Execute(Request(Action, Subject, Evidence));
-            return TestTrue(FString::Printf(TEXT("%s %s %s  %s"), *Action.ToString(), *Subject.ToString(),
-                *Evidence.ToString(), *Result.Reason), Result.bAccepted);
+        auto Do=[&](FName Action,FName Subject=NAME_None,FName Evidence=NAME_None){
+            const auto Result=Model.Execute(Request(Action,Subject,Evidence));
+            return TestTrue(FString::Printf(TEXT("%s %s %s  %s"),*Action.ToString(),*Subject.ToString(),
+                *Evidence.ToString(),*Result.Reason),Result.bAccepted);
         };
-        if (!TestTrue(TEXT("Re-timed printer is active on arrival"), Model.Start(EShiftMemory::Worker, 240011).bAccepted &&
-            S.ActiveEvent == "EVT_PRINT_03") || !Do("OpenBag") || !Do("TakeSheet", "TakeSheet")) return false;
-        TestTrue(TEXT("Choice delivers the replacement clue alongside the regular brief"), S.Hour == 1 &&
-            S.Evidence.Contains(Margin) && S.Evidence.Contains("Gate") && !S.Evidence.Contains("Third"));
-
-        const int32 Before = S.Vitals.Sanity;
-        if (!Do("Pin", "Aaron", Margin)) return false;
-        TestTrue(TEXT("Wrong person neither pins nor earns sanity"), S.Pins.IsEmpty() && S.Vitals.Sanity == Before);
-        if (!Do("Pin", "Elena", Margin)) return false;
-        TestTrue(TEXT("First match restores 15 even for an alibi"), S.Pinned("Elena", Margin) && S.Vitals.Sanity == Before + 15);
-        if (!Do("Pin", "Elena", Margin)) return false;
-        TestFalse(TEXT("Unpin removes the link"), S.Pinned("Elena", Margin));
-        if (!Do("Pin", "Elena", Margin)) return false;
-        TestTrue(TEXT("Re-pin never pays twice"), S.Pinned("Elena", Margin) && S.Vitals.Sanity == Before + 15);
-
-        if (!Do("Pin", "Elena", "Ticket")) return false;
-        TestTrue(TEXT("Two papers from one source do not meet low-trust reporting requirements"),
-            S.Pins.Num() == 2 && !Model.Preview(Request("Report", "Elena")).Allowed());
-        if (!Do("Pin", "Elena", "Ticket") || !Do("Pin", "Elena", "Gate")) return false;
-        TestTrue(TEXT("Independent second source permits a report regardless of corroboration"),
-            S.Pins.Num() == 2 && Model.Preview(Request("Report", "Elena")).Allowed());
-
-        const FName Reward = Model.Data->RewardItem;
-        const int32 Stock = S.Stock.FindRef(Reward);
-        if (!Do("Test", "Elena") || !Do("Report", "Elena")) return false;
-        const TCHAR* Assessment = bCorroborated ? TEXT("两份材料支持指控") : TEXT("材料无法同时印证此人");
-        TestTrue(TEXT("Hypothesis uses supporting sources only"), S.Journal.ContainsByPredicate(
-            [Assessment](const FString& Entry) { return Entry.Contains(Assessment); }));
-        TestTrue(TEXT("Report follows the configured identity"), S.Reports.Contains("Elena") &&
-            S.Reports.FindRef("Elena") == bCorrect);
-        TestEqual(TEXT("Delivery does not credit inventory"), S.Stock.FindRef(Reward), Stock);
-        TestEqual(TEXT("Only correct reports dispatch a parcel"), S.DoorStock.FindRef(Reward), bCorrect ? 1 : 0);
-        if (bCorrect && !Do("Collect")) return false;
-        TestEqual(TEXT("Door pickup credits exactly one reward"), S.Stock.FindRef(Reward), Stock + (bCorrect ? 1 : 0));
-        TestFalse(TEXT("No duplicate or undeserved pickup"), Model.Preview(Request("Collect")).Allowed());
+        if (!TestTrue(TEXT("Seeded opening"),Model.Start(EShiftMemory::Worker,240011).bAccepted) || !Do("OpenBag")) return false;
+        const auto& Scene=Model.Run.CasePlan.Scenes[0];
+        const auto* Suspect=Scene.People.FindByPredicate([bSpy](const auto& P){return P.bSpy==bSpy;});
+        if (!TestTrue(TEXT("Visible generated suspect"),Suspect && S.People.Contains(Suspect->Id))) return false;
+        const FName Person=Suspect->Id;
+        FName First,Second;
+        if (bSpy)
+        {
+            // Each mandatory observation is an independent source about the spy.
+            First=FCaseFiles::LeadId(Scene.Id,0);
+            Second=FCaseFiles::LeadId(Scene.Id,1);
+            if (!TestTrue(TEXT("Two available generated leads"),Scene.Signature.Num()>=2 &&
+                S.CaseEvidence.Contains(First) && S.CaseEvidence.Contains(Second))) return false;
+        }
+        else
+        {
+            // Personal evidence can be linked to an innocent subject but never supports an accusation.
+            if (!Do("Verify",Person) || !Do("Search",Person)) return false;
+            First=FName(*(Person.ToString()+TEXT(".Verify")));
+            Second=FName(*(Person.ToString()+TEXT(".Search")));
+            if (!TestTrue(TEXT("Independent personal papers delivered together"),
+                S.Hour==1 && S.CaseEvidence.Contains(First) && S.CaseEvidence.Contains(Second))) return false;
+            const auto* Other=Scene.People.FindByPredicate([](const auto& P){return P.bSpy;});
+            const int32 Before=S.Vitals.Sanity;
+            if (!Other || !Do("Pin",Other->Id,First)) return false;
+            TestTrue(TEXT("No sanity for a mismatch"),S.Pins.IsEmpty() && S.Vitals.Sanity==Before);
+        }
+        const int32 Before=S.Vitals.Sanity;
+        if (!Do("Pin",Person,First)) return false;
+        TestTrue(TEXT("Matching even an alibi restores sanity"),S.Pinned(Person,First) && S.Vitals.Sanity==Before+15);
+        if (!Do("Pin",Person,First) || !Do("Pin",Person,First)) return false;
+        TestTrue(TEXT("No duplicate source or recurring reward"),S.Pins.Num()==1 && S.Vitals.Sanity==Before+15 &&
+            !Model.Preview(Request("Report",Person)).Allowed());
+        if (!Do("Pin",Person,Second) || !Do("Test",Person) || !Do("Report",Person)) return false;
+        const TCHAR* Assessment=bSpy ? TEXT("两份材料支持指控") : TEXT("材料无法同时印证此人");
+        TestTrue(TEXT("Only corroborating material supports the hypothesis"),S.Journal.ContainsByPredicate(
+            [Assessment](const FString& Entry){return Entry.Contains(Assessment);}));
+        TestTrue(TEXT("Report follows this seed's identity"),S.Reports.Contains(Person) &&
+            S.Reports.FindRef(Person)==bSpy && !Model.Preview(Request("Report",Person)).Allowed());
+        const FName Reward=Model.Data->RewardItem;
+        TestEqual(TEXT("Correct reports alone create parcels"),S.DoorStock.FindRef(Reward),bSpy ? 1 : 0);
+        const int32 Stock=S.Stock.FindRef(Reward);
+        if (bSpy && !Do("Collect")) return false;
+        TestEqual(TEXT("Collection credits once"),S.Stock.FindRef(Reward),Stock+(bSpy?1:0));
+        TestFalse(TEXT("No undeserved or duplicate parcel"),Model.Preview(Request("Collect")).Allowed());
         return true;
     };
-
-    if (!Exercise(false, true)) return false;
-    Draft.Edit([&](UShiftSettings& D)
-    {
-        D.Clues->FindRow<FCaseClueRow>(Margin, TEXT("Case"))->Supports.Add("Elena");
-    });
-    if (!Exercise(true, true)) return false;
-    Draft.Edit([](UShiftSettings& D)
-    {
-        D.Characters->FindRow<FPersonRow>("Elena", TEXT("Case"))->bTarget = false;
-        D.Characters->FindRow<FPersonRow>("Aaron", TEXT("Case"))->bTarget = true;
-    });
-    if (!Exercise(true, false)) return false;
-    TestTrue(TEXT("Original assets untouched"), !Source->Clue(Margin) && Source->Event("EVT_PRINT_03")->Hour == OriginalHour &&
-        Source->Choice("TakeSheet")->GrantClue == OriginalGrant && Source->Person("Elena")->bTarget == bOriginalTarget);
+    if (!Exercise(true) || !Exercise(false)) return false;
+    TestEqual(TEXT("Unmodified source"),Source->CaseRules.Scenes[0].LeadInterval,OriginalInterval);
     return true;
 }
 #endif

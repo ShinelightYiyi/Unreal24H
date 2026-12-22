@@ -38,6 +38,7 @@ void SAuthoringWorkbench::SeedControls()
     Add(0,SNew(SHorizontalBox)
         +SHorizontalBox::Slot()[Button(TEXT("换一个种子"),[this]{C.Seed=int32(FGuid::NewGuid().A & MAX_int32); SeedHour=INDEX_NONE; C.ResetTrace();})]
         +SHorizontalBox::Slot()[Button(TEXT("恢复默认"),[this]{C.Seed=C.Data()->EventRules.FixedSeed; C.ResetTrace(); SeedHour=INDEX_NONE;})]);
+    if (C.Page==EWorkbenchPage::Case) return;
     Title(0,TEXT("正式新局"));
     Add(0,Label(FString::Printf(TEXT("已配置的固定种子   %d"),Rules.FixedSeed)));
     Add(0,Button(TEXT("每局随机"),[this]{C.Edit([](auto& Data){Data.EventRules.bRandomSeed=true;});},Rules.bRandomSeed));

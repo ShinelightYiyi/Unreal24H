@@ -31,13 +31,13 @@ bool FShiftCommitContract::RunTest(const FString&)
     TestTrue(TEXT("instant command emits ordered facts"),
         Opened.bAccepted && Opened.CommitNo == 1 && Opened.RunId == S.RunId && S.Hour == 0 &&
         Opened.Facts.Num() >= 2 && Opened.Facts[0].Type == EShiftFact::ActionCommitted &&
-        Opened.Facts[1].Type == EShiftFact::ClueReceived && Opened.Facts[1].Id == Settings->BagClue);
+        Opened.Facts[1].Type == EShiftFact::ClueReceived && Opened.Facts[1].Id == "Case.Plant.Trace.1");
     const auto Duplicate = M.Execute(Bag);
     TestTrue(TEXT("reject without new facts, effects or revision"),
         !Duplicate.bAccepted && Duplicate.Facts.IsEmpty() && !Duplicate.Reason.IsEmpty() &&
         S.CommitNo == 1 && S.Revision == Bag.Revision + 1);
 
-    M.Execute(Request("Verify","Elena"));
+    M.Execute(Request("Verify","Case.Plant.1"));
     if (!TestEqual(TEXT("one pending consultation"),M.Run.Queue.Num(),1)) return false;
     const int32 Id = M.Run.Queue[0].DeliveryId;
     auto Bad = M.Run;
@@ -49,25 +49,25 @@ bool FShiftCommitContract::RunTest(const FString&)
     Bad = M.Run;
     Bad.Queue.Add(M.Run.Queue[0]);
     TestFalse(TEXT("reject duplicate delivery ID"), M.Compatible(Bad));
-    const auto Received = M.Execute(Request("Wait"));
+    const auto Received = M.Execute(Request("Rest"));
     TestTrue(TEXT("advance once, then settle earlier promises"),
         Received.bAccepted && S.Hour == 1 && S.CommitNo == 3 && Received.Facts.Num() >= 4 &&
         Received.Facts[1].Type == EShiftFact::HourAdvanced && Received.Facts[1].Hour == 1 &&
         Received.Facts[2].Type == EShiftFact::DeliveryArrived && Received.Facts[2].Id == "Verify" &&
-        Received.Facts[2].DeliveryId == Id && Received.Facts[2].Subject == "Elena" &&
+        Received.Facts[2].DeliveryId == Id && Received.Facts[2].Subject == "Case.Plant.1" &&
         Received.Facts[3].Type == EShiftFact::ClueReceived && S.PendingConsult.IsEmpty());
-    TestTrue(TEXT("match both clues before the blackout"),
-        M.Execute(Request("Pin","Elena","Ticket")).bAccepted &&
-        M.Execute(Request("Pin","Elena","Log17")).bAccepted);
-    M.Execute(Request("Wait"));
-    M.Execute(Request("Wait"));
+    TestTrue(TEXT("Match verified personal record before the blackout"),
+        M.Execute(Request("Pin","Case.Plant.1","Case.Plant.1.Verify")).bAccepted && S.Pins.Num()==1);
+    // Keep the receipt-order test above the risk threshold even after one hour in darkness.
+    M.Execute(Request("Rest"));
+    M.Execute(Request("Rest"));
     TestTrue(TEXT("test the guaranteed success path"), S.Vitals.Sanity >= Settings->LowSanity);
     const auto Sheet = M.Execute(Request("TakeSheet","TakeSheet"));
     TArray<int32> Arrivals;
     for (const auto& Fact : Sheet.Facts)
         if (Fact.Type == EShiftFact::DeliveryArrived) Arrivals.Add(Fact.DeliveryId);
-    TestTrue(TEXT("supplement and action settle once, in order"), S.Hour == 4 &&
-        Arrivals.Num() == 2 && Arrivals[0] > Id && Arrivals[1] > Arrivals[0] && M.Compatible(M.Run));
+    TestTrue(TEXT("action advances one unreleased record without duplicate deliveries"), S.Hour == 4 &&
+        Arrivals.Num() == 1 && Arrivals[0] > Id && S.Evidence.Contains("Case.Plant.Trace.6") && M.Compatible(M.Run));
     M.Execute(Request("Wait"));
     const auto Closing = M.Execute(Request("Wait"));
     TestTrue(TEXT("callback at closing, then final fact"), Closing.bAccepted && S.bEnded &&

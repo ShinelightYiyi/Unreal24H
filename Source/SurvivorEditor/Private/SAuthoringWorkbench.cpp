@@ -126,7 +126,16 @@ FString SAuthoringWorkbench::ReferenceLabel(FName Table,FName Id) const
     const auto& D=*C.Data();
     FString LabelText;
     if (Table=="Items") {if (const auto* Row=D.Item(Id)) LabelText=Row->Label;}
-    else if (Table=="Clues") {if (const auto* Row=D.Clue(Id)) LabelText=Row->Label;}
+    else if (Table=="Scenes" || Table=="Traits" || Table=="Clues")
+    {
+        if (Table=="Traits")
+        {
+            for (const auto& T:D.CaseRules.Traits) if (T.Id==Id) LabelText=T.Label;
+        }
+        else for (const auto& Scene:D.CaseRules.Scenes)
+            if (Table=="Scenes" ? Id==Scene.Id : Id.ToString().StartsWith(TEXT("Case.")+Scene.Id.ToString()+TEXT(".")))
+                LabelText=Scene.Label;
+    }
     else if (Table=="Events") {if (const auto* Row=D.Event(Id)) LabelText=Row->Title;}
     else if (Table=="Actions" || Table=="Options")
     {
@@ -165,7 +174,6 @@ void SAuthoringWorkbench::Show(EWorkbenchPage Page)
 {
     const bool bLeavingRoom=C.Page>=EWorkbenchPage::Space && C.Page<=EWorkbenchPage::Cues;
     C.Page = Page;
-    CaseInspector=NAME_None;
     // The engine can restore the tab before level editor startup. Read the world on demand.
     if (Page==EWorkbenchPage::Space || Page==EWorkbenchPage::Camera) C.RoomMap.Read();
     if (Page>=EWorkbenchPage::Space && Page<=EWorkbenchPage::Cues)
@@ -235,10 +243,6 @@ void SAuthoringWorkbench::Refresh()
     }
     else if (bRoomPage)
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("排练房间草稿"),[this]{C.PreviewRoom(false);})];
-    else if (bCasePage)
-        Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 纸边压痕"),[this]{
-            if (C.ExampleEvidence()) { CaseInspector=NAME_None; CaseCategory="Events"; bResetScroll=true; }
-        })];
     else if (C.Page==EWorkbenchPage::Flow) Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 改到 05:00"),[this]{C.Example(); bRoot=false; bResetScroll=true;})];
     Header->SetContent(Bar);
     switch(C.Page)
@@ -260,7 +264,7 @@ void SAuthoringWorkbench::CopyControls(int32 Column, const FString& Caption, TFu
 {
     const FName Key=C.Page==EWorkbenchPage::Library ? C.LibrarySection :
         C.Page==EWorkbenchPage::Cues ? FName("Cues") :
-        C.Page==EWorkbenchPage::Case ? FName(CaseInspector=="Characters" ? "CasePerson" : "CaseClue") : FName(Column==0 ? "Events" : "Options");
+        FName(Column==0 ? "Events" : "Options");
     Add(Column,SNew(SEditableTextBox).Text(Txt(PendingIds.FindRef(Key))).HintText(Txt(TEXT("输入新 ID")))
         .OnTextChanged_Lambda([this,Key](const FText& T){PendingIds.Add(Key,T.ToString());}));
     Add(Column,Button(Caption,[this,OnCreate,Key]{
@@ -311,7 +315,7 @@ void SAuthoringWorkbench::RenderFlow()
 {
     RenderEventList();
     Add(0,Button(TEXT("配置调度与任务线  →"),[this]{OpenSeedEvent(C.EventId,bRoot ? NAME_None : C.OptionId);}));
-    Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase("Events",C.EventId,C.OptionId);}));
+    Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase();}));
     Title(0,TEXT("新增事件"));
     Add(0,Label(TEXT("复制后共享原选项。普通事件初始概率为 0%。")));
     CopyControls(0,TEXT("复制所选事件"),[this](FName Id){if(C.Duplicate(Id,true)) bRoot=true;});
@@ -330,7 +334,7 @@ void SAuthoringWorkbench::RenderFlow()
         FString::Printf(TEXT("     ·     %d%%"),E->Chance)),[this]{bRoot=true; Columns[2]->SetScrollOffset(0);},bRoot));
     Add(1,Label(E->Message,11));
     if (!E->RequireClue.IsNone()) Add(1,Label(TEXT("需要线索   ")+E->RequireClue.ToString()));
-    if (!E->GrantClue.IsNone()) Add(1,Label(TEXT("发放线索   ")+E->GrantClue.ToString()));
+    if (!E->LeadScene.IsNone()) Add(1,Label(TEXT("提前发一条情报   ")+E->LeadScene.ToString()));
     if (!E->TriggerCost.IsZero()) Add(1,Label(FString::Printf(TEXT("触发扣除    饱食 %.1f    水分 %.1f"),
         E->TriggerCost.Satiety,E->TriggerCost.Water),10,true));
     auto ItemLink=[this,D](FName Id,const TCHAR* When){
@@ -343,12 +347,6 @@ void SAuthoringWorkbench::RenderFlow()
         }));
     };
     ItemLink(E->GrantItem,TEXT("触发入库"));
-    if (E->bHoldBrief && E->IsRandom()) Add(1,Label(TEXT("↓  暂扣触发整点的例行材料，下一小时补发"),10,true));
-    if (E->bHoldBrief && !E->IsRandom() && E->Hour > 0 && E->Hour <= D->HourlyClues.Num())
-    {
-        const auto Brief = D->HourlyClues[E->Hour-1];
-        if (!Brief.IsNone()) Add(1,Label(TEXT("↓  暂扣  ")+Brief.ToString()+TEXT("    /    补发    ")+TimeLabel(E->Hour+1),10,true));
-    }
     if (!E->IsCallback()) Title(1,TEXT("选择分支  /  点击编辑"));
     for (FName Id : E->Choices)
     {
@@ -367,8 +365,8 @@ void SAuthoringWorkbench::RenderFlow()
         if (A->MinTrust) Detail+=FString::Printf(TEXT("信任 ≥ %d   "),A->MinTrust);
         if (!A->Cost.IsZero()) Detail+=FString::Printf(TEXT("消耗  食 %.1f / 水 %.1f / 信 %d / 智 %d"),A->Cost.Satiety,A->Cost.Water,A->Cost.Trust,A->Cost.Sanity);
         if (!Detail.IsEmpty()) Add(1,Label(Detail,9,true));
-        if (!O->Result.IsEmpty() || !O->GrantClue.IsNone())
-            Add(1,Label(TEXT("→  ")+O->Result+(O->GrantClue.IsNone() ? FString() : TEXT("   + ")+O->GrantClue.ToString())));
+        if (!O->Result.IsEmpty() || !O->LeadScene.IsNone())
+            Add(1,Label(TEXT("→  ")+O->Result+(O->LeadScene.IsNone() ? FString() : TEXT("   + 提前发一条情报 ")+O->LeadScene.ToString())));
         ItemLink(O->GrantItem,TEXT("成功入库"));
         if (O->bSanityRisk) Add(1,Label(TEXT("失败    ")+O->FailureText));
         if (auto* Follow=D->Event(O->FollowUp))

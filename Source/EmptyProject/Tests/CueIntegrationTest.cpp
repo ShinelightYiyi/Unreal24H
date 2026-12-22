@@ -60,7 +60,8 @@ bool FOfficeCueIntegration::RunTest(const FString&)
         Table->AddRow(Id,Row);
     };
     AddCue("FirstDoor", EPresentationHook::ZoneEntered, "Door");
-    AddCue("BagTicket", EPresentationHook::ClueReceived, "Ticket");
+    const auto Lead=FCaseFiles::LeadId("Plant",0);
+    AddCue("BagLead", EPresentationHook::ClueReceived, Lead);
     AddCue("PrinterStop", EPresentationHook::BeforeOptions, "EVT_PRINT_03");
     P->Director->Initialize(P,Table);
     P->RestartTest();
@@ -85,7 +86,7 @@ bool FOfficeCueIntegration::RunTest(const FString&)
 
     P->Submit(Bag);
     TestTrue(TEXT("instant receipt starts its own cue after commit"), P->IsPresenting() &&
-        P->Session->HasConsumedCue("BagTicket") && S.Hour == 0 && S.CommitNo == 1 && S.Evidence.Contains("Ticket"));
+        P->Session->HasConsumedCue("BagLead") && S.Hour == 0 && S.CommitNo == 1 && S.Evidence.Contains(Lead));
     P->SkipPresentation();
     P->Submit(Bag);
     TestTrue(TEXT("duplicate bag cannot replay or repay"), !P->IsPresenting() && S.CommitNo == 1 && S.Hour == 0);

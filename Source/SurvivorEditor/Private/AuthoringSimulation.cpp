@@ -22,8 +22,7 @@ void AppendResult(FString& Log, const FOfficeSnapshot& State, const FShiftResult
         case EShiftFact::PowerLost: Label = TEXT("停电"); break;
         case EShiftFact::PowerRestored: Label = TEXT("复电"); break;
         case EShiftFact::DeliveryArrived:
-            Label = Fact.DeliveryKind == EDeliveryKind::Supplement ? TEXT("补件") :
-                Fact.DeliveryKind == EDeliveryKind::FollowUp ? TEXT("回访") : TEXT("回执");
+            Label = Fact.DeliveryKind == EDeliveryKind::FollowUp ? TEXT("回访") : TEXT("回执");
             break;
         case EShiftFact::ShiftEnded: Label = State.bDead ? TEXT("死亡") : TEXT("交班"); break;
         default: break;
@@ -87,7 +86,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         Memory == EShiftMemory::Operator ? TEXT("终端熟练工") : TEXT("无");
     FString Log = FString::Printf(TEXT("草稿试跑  %s → %s  |  %d 小时  |  记忆 %s  |  种子 %d  |  规则 v%d\n"),
         *EventId.ToString(), OptionId.IsNone() ? TEXT("自动") : *OptionId.ToString(), S.EndHour, Memo, Seed, Settings->RulesVersion);
-    Log += TEXT("跳过抢答，开袋后自动补给、按真值调压并等待。未指定或受阻的选择走免费出口。\n");
+    Log += TEXT("跳过抢答，开袋后自动补给、按真值调压并等待。等待前若终端可用，按收到顺序申请核验一条疑似情报。未指定或受阻的选择走免费出口。\n");
     if (bBlackout) Log += TEXT("断电路线在目标时点前不调压，选项处理完再修复。\n");
     AppendResult(Log, S, Opening);
 
@@ -160,6 +159,7 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
     };
     const FName Wait = ActionFor(EDeskVerb::Wait);
     const FName Use = ActionFor(EDeskVerb::UseItem);
+    const FName Verify = ActionFor(EDeskVerb::Verify);
     const auto Items = Settings->Items->GetRowNames();
     Commit(Request(ActionFor(EDeskVerb::OpenBag)));
 
@@ -250,6 +250,17 @@ FString Run(UShiftSettings* Settings, FName EventId, FName OptionId, EShiftMemor
         if (S.Hour == Hour)
         {
             if (bHoldPower && (bTarget || Hour==Target->LastHour()) && !Repair()) return Log;
+            // Verify only before an ordinary wait. A paid choice has already
+            // used the hour, and an active event may block terminal actions.
+            const auto* Pending=S.Evidence.FindByPredicate([&](FName Id){
+                const auto* Clue=S.CaseEvidence.Find(Id);
+                return Clue && Clue->bNeedsVerification;
+            });
+            if (Pending && !Verify.IsNone())
+            {
+                const auto Inquiry=Request(Verify,NAME_None,*Pending);
+                if (Model.Preview(Inquiry).Allowed() && !Commit(Inquiry)) return Log;
+            }
             if (!Commit(Request(Wait))) return Log;
         }
     }

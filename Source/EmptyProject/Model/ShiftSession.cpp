@@ -40,7 +40,7 @@ void UShiftSession::Configure(UShiftSettings* InSettings)
     if (InSettings)
     {
         Rules = DuplicateObject<UShiftSettings>(InSettings,this);
-        for (auto* Ref : {&Rules->Items,&Rules->Actions,&Rules->Characters,&Rules->Clues,&Rules->Options,&Rules->Events})
+        for (auto* Ref : {&Rules->Items,&Rules->Actions,&Rules->Options,&Rules->Events})
             if (*Ref) *Ref = DuplicateObject<UDataTable>(Ref->Get(),Rules);
     }
 #endif
@@ -52,6 +52,7 @@ void UShiftSession::Configure(UShiftSettings* InSettings)
     {
         SaveSerial = Old->SaveSerial;
         Model.Archive = Old->Archive;
+        Model.Archive.Keepsakes.Reset();
         if (Model.Compatible(Old->Run)) bResume = !Old->Run.State.bEnded;
         else Problem = TEXT("本轮配置已改变，无法继续上次值班。已保留有效的跨轮档案。");
     }
@@ -115,6 +116,7 @@ bool UShiftSession::Resume()
     Model.RestoreCases();
     Model.RefreshPower();
     Model.Archive = Old->Archive;
+    Model.Archive.Keepsakes.Reset();
     ConsumedCues = Old->ConsumedCues;
     Model.Run.State.Revision = FMath::Max(LastRevision,Read().Revision) + 1;
     return true;

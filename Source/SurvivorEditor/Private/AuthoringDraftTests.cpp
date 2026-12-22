@@ -22,8 +22,7 @@ bool FAuthoringDraftTest::RunTest(const FString&)
     const int32 OriginalHour = Source->Choice("TakeSheet")->FollowHour;
     TestTrue(TEXT("Entire graph detached"), Draft.Get() != Source && Draft.Get()->Options != Source->Options &&
         Draft.Get()->Events != Source->Events && Draft.Get()->Actions != Source->Actions &&
-        Draft.Get()->Items != Source->Items && Draft.Get()->Characters != Source->Characters &&
-        Draft.Get()->Clues != Source->Clues);
+        Draft.Get()->Items != Source->Items && Draft.Get()->CaseRules.Scenes.GetData()!=Source->CaseRules.Scenes.GetData());
     TestFalse(TEXT("No-op creates no history"), Draft.Edit([](UShiftSettings&) {}));
     TestTrue(TEXT("Rules-only use keeps the room optional"), !Draft.Room() && !Draft.EditRoom([](URoomProfile&) {}));
     TestFalse(TEXT("Cannot rebind a live table"), Draft.Edit([&](UShiftSettings& D){ D.Items = Source->Items; }));
@@ -114,7 +113,7 @@ bool FAuthoringSaveTest::RunTest(const FString&)
             UPackage::SavePackage(Asset->GetPackage(), Asset, *(Dir + Asset->GetName() + TEXT(".uasset")), Args);
     };
     UShiftSettings* Live = Copy(Source);
-    for (auto* Ref : {&Live->Items, &Live->Actions, &Live->Characters, &Live->Clues, &Live->Events, &Live->Options})
+    for (auto* Ref : {&Live->Items, &Live->Actions, &Live->Events, &Live->Options})
     {
         *Ref = Copy(Ref->Get());
         if (!TestTrue(TEXT("Persist temporary table"), Save(Ref->Get()))) return false;
@@ -149,8 +148,7 @@ bool FAuthoringSaveTest::RunTest(const FString&)
         Item.Initial = Item.InBag = 0;
         D.Items->AddRow("IsolatedItem", Item);
         D.Actions->FindRow<FDeskActionRow>("Rest", TEXT("Test"))->Label += TEXT("测试");
-        D.Characters->FindRow<FPersonRow>(D.Characters->GetRowNames()[0], TEXT("Test"))->Tags.Add(TEXT("临时标签"));
-        D.Clues->FindRow<FCaseClueRow>(D.BagClue, TEXT("Test"))->Body += TEXT("\n材料");
+        D.CaseRules.Scenes[0].Activities[0].Action+=TEXT("测试");
         D.Events->FindRow<FDeskEventRow>("EVT_PRINT_03", TEXT("Test"))->Title += TEXT("测试");
         D.Options->FindRow<FDeskChoiceRow>("TakeSheet", TEXT("Test"))->FollowHour = NewHour;
     });

@@ -224,12 +224,15 @@ FWidget Dossier(TSharedRef<FBoardSelection> Board, FName Id, const FPersonRow& P
 FWidget Evidence(TSharedRef<FBoardSelection> Board, FName Id, const FCaseClueRow& Row, const FString& Source, bool bMatched)
 {
     const FString State = !Row.bCanPin ? TEXT("只读") : bMatched ? TEXT("已匹配过") : TEXT("待比对");
+    auto Status=Row.bNeedsVerification ?
+        Button(TEXT("去终端核验"),[Board,Id]{if(auto* PC=Board->Owner.Get()) PC->SelectLead(Id);},true) :
+        Label(State,12,Rust,true);
     auto Slip = Block(SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("来源   /   ") + Source,12,Green,true)]
-            + SHorizontalBox::Slot().AutoWidth()[Label(State,12,Rust,true)]
+            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(TEXT("来源   /   ") + Source,12,Green,true)]
+            + SHorizontalBox::Slot().AutoWidth()[Status]
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0,6)[Label(Row.Label,17,Ink,true)]
         + SVerticalBox::Slot().AutoHeight()[Label(Row.Body,14,Ink)],
@@ -252,7 +255,6 @@ TSharedRef<SWidget> BuildCaseTabs(AOfficeController* PC)
         Tabs->AddSlot().Padding(0,0,6,0).VAlign(VAlign_Center)[Tab];
         if (bSelected) Tabs->ScrollDescendantIntoView(Tab,false);
     };
-    Add(NAME_None,TEXT("西门记录"));
     for (FName Id : S.CaseScenes) Add(Id,S.CaseLabels.FindRef(Id));
     return SNew(SBox).HeightOverride(50)[Tabs];
 }
@@ -283,7 +285,8 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     }
     if (bScrollable) People->AddSlot()[Rail];
     if (Roster.IsEmpty())
-        People->AddSlot().VAlign(VAlign_Center).HAlign(HAlign_Center)[Label(TEXT("暂未收到此案的人物档案。"),18,Paper)];
+        People->AddSlot().VAlign(VAlign_Center).HAlign(HAlign_Center)[Label(S.CaseScenes.IsEmpty() ?
+            TEXT("等待新的案件通报。") : TEXT("暂未收到此案的人物档案。"),18,Paper)];
     auto Brief = SNew(SVerticalBox);
     if (const auto* Message = S.CaseBriefs.Find(PC->SelectedCase); Message && !Message->IsEmpty())
         Brief->AddSlot().AutoHeight().Padding(20,0,20,10)
@@ -302,8 +305,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
         const auto* Row = PC->Session->Clue(Id);
         if (!Row) continue;
         // Number generated sources in receipt order, including pinned slips. Never print internal keys.
-        const auto Source = PC->SelectedCase.IsNone() ? Row->SourceId.ToString() :
-            FString::Printf(TEXT("%02d"),Sources.AddUnique(Row->SourceId)+1);
+        const auto Source = FString::Printf(TEXT("%02d"),Sources.AddUnique(Row->SourceId)+1);
         if (S.Pins.ContainsByPredicate([Id](const FDeskPin& Pin) { return Pin.Clue == Id; })) continue;
         Grid->AddSlot(Count % 4, Count / 4)[Evidence(Board,Id,*Row,Source,S.MatchedClues.Contains(Id))];
         ++Count;
@@ -316,7 +318,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     else
     {
         const TCHAR* FirstClue = PC->IsRoom() ? TEXT("还没有收到线索。先去门口拆开纸袋。") : TEXT("还没有收到线索。先去 6 补给架拆开纸袋。");
-        if (S.bBagOpen) FirstClue = TEXT("尚未收到此案的材料。可去终端核验或搜查。");
+        if (S.bBagOpen) FirstClue = S.CaseScenes.IsEmpty() ? TEXT("尚无公开的案件。") : TEXT("尚未收到此案的材料。可去终端核验或搜查。");
         Shelf->AddSlot().Padding(8,30)[Label(!Total ? FirstClue
             : TEXT("线索都已挂上。点击人物卡上的「撤下」可重新整理。"),16,Paper)];
     }
@@ -358,7 +360,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
             ]
             + SVerticalBox::Slot().AutoHeight()[Brief]
             + SVerticalBox::Slot().AutoHeight().Padding(14,0)
-                [SNew(SBox).HeightOverride(PC->SelectedCase.IsNone() ? 278 : 244)[People]]
+                [SNew(SBox).HeightOverride(244)[People]]
             + SVerticalBox::Slot().AutoHeight().Padding(20,0)
             [
                 SNew(SBox).HeightOverride(60).VAlign(VAlign_Center)
@@ -368,8 +370,8 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                     [Label(FString::Printf(TEXT("线索   /   %02d"),Count),17,Amber,true)]
                     + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
                     [Label(S.bShowSanity ?
-                        FString::Printf(TEXT("每份线索首次匹配正确，理智 +%d。整理不耗时，线索也可能证明此人清白。"),Data->MatchSanity) :
-                        FString(TEXT("首次匹配正确能帮你冷静下来。整理不耗时，线索也可能证明此人清白。")),14,Cream)]
+                        FString::Printf(TEXT("每份线索首次匹配正确，理智 +%d。疑似情报须先核验，滚动查看其余线索。"),Data->MatchSanity) :
+                        FString(TEXT("首次匹配正确能帮你冷静下来。疑似情报须先核验，滚动查看其余线索。")),14,Cream)]
                 ]
             ]
             + SVerticalBox::Slot().FillHeight(1).Padding(14,0,14,8)[Shelf]

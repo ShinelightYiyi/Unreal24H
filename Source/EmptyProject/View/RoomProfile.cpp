@@ -176,7 +176,7 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
             bKnown=Id=="SanityNormal" || Id=="SanityLow" || Id=="SanityCritical" || Id=="TrustNormal" || Id=="TrustLow";
             break;
         case Hook::DeliveryArrived: bKnown=Rules.Action(Id) || Rules.Event(Id); break;
-        case Hook::ClueReceived: case Hook::ClueMatched: bKnown=Rules.Clue(Id)!=nullptr; break;
+        case Hook::ClueReceived: case Hook::ClueMatched: bKnown=Rules.CaseClueIds().Contains(Id); break;
         case Hook::ActionCommitted: bKnown=Rules.Action(Id)!=nullptr; break;
         case Hook::ChoiceFailed: bKnown=Rules.Choice(Id)!=nullptr; break;
         default: break;

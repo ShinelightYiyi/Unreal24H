@@ -51,16 +51,19 @@ void SAuthoringWorkbench::RenderPlayerCase()
     for (int32 I=Frame.Evidence.Num()-1;I>=0;--I)
     {
         const auto Id=Frame.Evidence[I];
-        if (const auto* Paper=Frame.CaseEvidence.Contains(Id) ? Frame.CaseEvidence.Find(Id) : D.Clue(Id))
+        if (const auto* Paper=Frame.CaseEvidence.Find(Id))
         {
-            Add(1,Label((IsNew(Id,false)?TEXT("本小时   ·   "):TEXT(""))+Paper->Label,11,true));
+            const auto* Previous=Index>0 ? Frames[Index-1].CaseEvidence.Find(Id) : nullptr;
+            const bool bChecked=Previous && Previous->bNeedsVerification && !Paper->bNeedsVerification;
+            const FString Prefix=bChecked ? TEXT("核验回执   ·   ") : IsNew(Id,false) ? TEXT("本小时   ·   ") : TEXT("");
+            Add(1,Label(Prefix+Paper->Label,11,true));
             Add(1,Label(Paper->Body));
         }
     }
     Title(2,FString::Printf(TEXT("已知嫌疑人   /   %d"),Frame.People.Num()));
     for (FName Id : Frame.People)
     {
-        if (const auto* Person=Frame.CasePeople.Contains(Id) ? Frame.CasePeople.Find(Id) : D.Person(Id))
+        if (const auto* Person=Frame.CasePeople.Find(Id))
         {
             Title(2,Person->Label);
             Add(2,Label(FString::Join(Person->Tags,TEXT("    /    ")),10,true));

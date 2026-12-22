@@ -23,8 +23,7 @@ bool FStoryVariableTest::RunTest(const FString&)
     };
     D->Items = MakeTable(FSupplyRow::StaticStruct());
     D->Items->AddRow("Food", FSupplyRow());
-    D->Clues = MakeTable(FCaseClueRow::StaticStruct());
-    D->Clues->AddRow("Note", FCaseClueRow());
+    D->CaseRules.Scenes.AddDefaulted_GetRef().Id="Office";
     D->Events = MakeTable(FDeskEventRow::StaticStruct());
     D->Options = MakeTable(FDeskChoiceRow::StaticStruct());
     D->StoryVariables = {
@@ -46,7 +45,7 @@ bool FStoryVariableTest::RunTest(const FString&)
         {Source::Trust, NAME_None, Compare::Equal, TEXT("50")},
         {Source::Sanity, NAME_None, Compare::Less, TEXT("45")},
         {Source::Stock, "Food", Compare::Greater, TEXT("0")},
-        {Source::Clue, "Note", Compare::Equal, TEXT("true")},
+        {Source::Clue, "Case.Office.Trace.1", Compare::Equal, TEXT("true")},
         {Source::Power, NAME_None, Compare::Equal, TEXT("true")}
     };
     FDeskChoiceRow Choice;
@@ -63,7 +62,7 @@ bool FStoryVariableTest::RunTest(const FString&)
     auto& Values = Run.StoryValues;
     Run.State.Vitals = {1.f, 2.5f, 50, 32};
     Run.State.Stock.Add("Food", 1);
-    Run.State.Evidence.Add("Note");
+    Run.State.Evidence.Add("Case.Office.Trace.1");
     Vars::Initialize(*D, Values);
     FString Reason;
     TestTrue(TEXT("Failed all-of explains the first blocker"), !Vars::Matches(*D, Run, Gate, &Reason) && Reason.Contains(TEXT("Cat.Found")));

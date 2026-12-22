@@ -2,6 +2,7 @@
 #include "Model/CasePlan.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace
@@ -46,6 +47,7 @@ void SAuthoringWorkbench::RenderCaseSeeds()
         Total+=FMath::Clamp(Row.People,0,12);
         Add(0,Button(FString::Printf(TEXT("%s    /    %d 人   %d 间谍"),*Row.Label,Row.People,Row.Spies),[this,I]{
             SceneIndex=I;
+            ActivityIndex=0;
             if (CaseTab==ECaseTab::Names || CaseTab==ECaseTab::Traits) CaseTab=ECaseTab::Matrix;
             Columns[1]->SetScrollOffset(0);
             Columns[2]->SetScrollOffset(0);
@@ -59,6 +61,7 @@ void SAuthoringWorkbench::RenderCaseSeeds()
             SceneIndex=Entries.Add(MoveTemp(Entry));
         });
         CaseTab=ECaseTab::Rules;
+        ActivityIndex=0;
         bResetScroll=true;
     };
     Add(0,SNew(SHorizontalBox)
@@ -70,17 +73,19 @@ void SAuthoringWorkbench::RenderCaseSeeds()
     Add(0,Button(FString::Printf(TEXT("要素库    /    %d 项"),Rules.Traits.Num()),
         [this]{CaseTab=ECaseTab::Traits; Columns[2]->SetScrollOffset(0);},CaseTab==ECaseTab::Traits));
     Add(0,Label(TEXT("开局一次生成所有场景。点「全天试跑」检查玩家实际获知的顺序。"),9));
+    Add(0,Button(TEXT("预览案件关系  →"),[this]{OpenCase();},false,!Scenes.IsEmpty()));
 
     const auto* Rule=Scenes.IsValidIndex(SceneIndex)?&Scenes[SceneIndex]:nullptr;
     TArray<FString> Errors=C.Data()->CheckRules();
-    FCasePlan Plan;
-    if (!Errors.IsEmpty() || !FCasePlan::Build(Rules,C.Seed,Plan,Errors))
+    const auto Graph=AuthoringCase::Build(*C.Data(),C.Seed);
+    if (!Graph.Errors.IsEmpty()) Errors=Graph.Errors;
+    if (!Errors.IsEmpty())
     {
         Title(1,TEXT("请先修复草稿"));
         for (const auto& Error:Errors) Add(1,Label(Error));
         Add(1,Button(TEXT("检查全部配置  →"),[this]{Show(EWorkbenchPage::Review);}));
     }
-    else if (const auto* Scene=Plan.Scenes.FindByPredicate([Rule](const auto& Item){return Rule && Rule->Id==Item.Id;}))
+    else if (const auto* Scene=Rule && Graph.Plan.Scenes.IsValidIndex(SceneIndex) ? &Graph.Plan.Scenes[SceneIndex] : nullptr)
     {
         Title(1,FString::Printf(TEXT("%s    /    作者预览    %d"),*Scene->Label,C.Seed));
         Add(1,Label(TEXT("场景公开     ")+GateSummary(Rule->Gate,TEXT("开局公开"))));
@@ -96,48 +101,78 @@ void SAuthoringWorkbench::RenderCaseSeeds()
         Add(1,SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
             .BorderBackgroundColor(FLinearColor(.014f,.095f,.085f)).Padding(FMargin(12,9))
             [Label(TEXT("固定特征     ")+List(Rule->Fixed)+TEXT("      /      本轮抽中     ")+List(Drawn),11,true)]);
-        Add(1,Label(Rule->LeadInterval==0 ? TEXT("拆袋后一次收齐已公开场景的特征。") :
-            FString::Printf(TEXT("从场景公开起每隔 %d 小时投放一项特征，拆袋时补齐。"),Rule->LeadInterval),9,true));
-        Add(1,Label(TEXT("下表含未公开人物及真实身份。命中数按本轮全部间谍特征计算。"),9));
-        for (int32 I=0;I<Scene->People.Num();++I)
+        const auto& Check=Graph.Reviews[SceneIndex];
+        Add(1,Label(FString::Printf(TEXT("本轮 %d 条线索    /    疑似 %d    /    其中误报 %d    /    特征覆盖 %d / %d"),
+            Scene->Leads.Num(),Check.Pending,Check.Incorrect,Check.Covered.Num(),Scene->Signature.Num()),10,true));
+        if (CaseTab==ECaseTab::Activities)
         {
-            const auto& Person=Scene->People[I];
-            const auto* Extra=Rule->Appearances.FindByPredicate([I](const auto& Entry){return Entry.Slot==I+1;});
-            const FString When=Extra ? GateSummary(Extra->Gate,TEXT("随场景公开")) : TEXT("随场景公开");
-            int32 Matches=0;
-            for (FName Trait:Scene->Signature) if (Person.Traits.Contains(Trait)) ++Matches;
-            const FLinearColor Tint=Person.bSpy ? FLinearColor(1.f,.68f,.28f) : FLinearColor(.67f,.79f,.89f);
-            auto Card=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                .BorderBackgroundColor(Person.bSpy?FLinearColor(.15f,.076f,.031f):FLinearColor(.045f,.062f,.080f))
-                .Padding(FMargin(12,8))[
-                    SNew(SVerticalBox)
-                    +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-                        +SHorizontalBox::Slot().FillWidth(1.0f)[Label(FString::Printf(TEXT("%02d    %s"),I+1,*Person.Label),11,true)]
-                        +SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).ColorAndOpacity(Tint)
-                            .Text(FText::FromString(FString::Printf(TEXT("%s     /     命中 %d / %d"),
-                                Person.bSpy?TEXT("间谍"):TEXT("普通人"),Matches,Scene->Signature.Num())))]]
-                    +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[SNew(SHorizontalBox)
-                        +SHorizontalBox::Slot().FillWidth(2)[Label(List(Person.Traits))]
-                        +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Label(When,9,Extra!=nullptr)]]
-                ];
-            Card->SetTag(Person.Id);
-            Add(1,Card);
+            Add(1,Label(TEXT("按投放顺序预览。时间为案发时刻。下方核验结论仅供作者查看。点击记录可定位右侧的地点行为。"),9));
+            const auto& Ids=Graph.Files.Leads.FindChecked(Scene->Id);
+            for (int32 I=0;I<Scene->Leads.Num();++I)
+            {
+                const auto& Lead=Scene->Leads[I];
+                const auto& Row=Graph.Files.Clues.FindChecked(Ids[I]);
+                const int32 At=Rule->Activities.IndexOfByPredicate([&](const auto& A){return A.Id==Lead.Activity;});
+                const auto& Actor=Graph.Files.People.FindChecked(Lead.Person);
+                Add(1,Button(FString::Printf(TEXT("%02d    %s"),I+1,*Row.Body),[this,At]{
+                    ActivityIndex=At;
+                    Columns[2]->SetScrollOffset(0);
+                },At==ActivityIndex,At!=INDEX_NONE));
+                Add(1,Label(FString::Printf(TEXT("%s    /    %s    /    %s    /    %s"),
+                    Lead.bSuspected ? (Lead.bTrue ? TEXT("核验属实") : TEXT("核验误报")) : TEXT("确定"),
+                    *Actor.Label,Actor.bTarget ? TEXT("间谍") : TEXT("非间谍"),*Labels.FindRef(Lead.Trait)),9,!Lead.bTrue));
+            }
+        }
+        else
+        {
+            Add(1,Label(Rule->LeadInterval==0 ? TEXT("地点公开且已拆袋时发放全部线索。") :
+                FString::Printf(TEXT("从地点公开起每隔 %d 小时发放一条线索，拆袋时补齐。"),Rule->LeadInterval),9));
+            Add(1,Label(TEXT("下表含未公开人物及真实身份。命中数按本轮全部间谍特征计算。"),9));
+            for (int32 I=0;I<Scene->People.Num();++I)
+            {
+                const auto& Person=Scene->People[I];
+                const auto* Extra=Rule->Appearances.FindByPredicate([I](const auto& Entry){return Entry.Slot==I+1;});
+                const FString When=Extra ? GateSummary(Extra->Gate,TEXT("随场景公开")) : TEXT("随场景公开");
+                int32 Matches=0;
+                for (FName Trait:Scene->Signature) if (Person.Traits.Contains(Trait)) ++Matches;
+                const FLinearColor Tint=Person.bSpy ? FLinearColor(1.f,.68f,.28f) : FLinearColor(.67f,.79f,.89f);
+                auto Card=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                    .BorderBackgroundColor(Person.bSpy?FLinearColor(.15f,.076f,.031f):FLinearColor(.045f,.062f,.080f))
+                    .Padding(FMargin(12,8))[
+                        SNew(SVerticalBox)
+                        +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+                            +SHorizontalBox::Slot().FillWidth(1.0f)[Label(FString::Printf(TEXT("%02d    %s"),I+1,*Person.Label),11,true)]
+                            +SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).ColorAndOpacity(Tint)
+                                .Text(FText::FromString(FString::Printf(TEXT("%s     /     命中 %d / %d"),
+                                    Person.bSpy?TEXT("间谍"):TEXT("普通人"),Matches,Scene->Signature.Num())))]]
+                        +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[SNew(SHorizontalBox)
+                            +SHorizontalBox::Slot().FillWidth(2)[Label(List(Person.Traits))]
+                            +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Label(When,9,Extra!=nullptr)]]
+                    ];
+                Card->SetTag(Person.Id);
+                Add(1,Card);
+            }
         }
     }
     else Add(1,Label(TEXT("新建案件场景，配置人物和间谍特征。")));
 
-    auto Tabs=SNew(SHorizontalBox);
-    const TCHAR* Titles[]={TEXT("场景规则"),TEXT("要素分配"),TEXT("公开条件"),TEXT("姓名池"),TEXT("要素库")};
+    auto Tabs=SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2,2));
+    const TCHAR* Titles[]={TEXT("场景规则"),TEXT("要素分配"),TEXT("公开条件"),TEXT("地点行为"),TEXT("姓名池"),TEXT("要素库")};
     for (int32 I=0;I<UE_ARRAY_COUNT(Titles);++I)
     {
         const auto Tab=ECaseTab(I);
-        Tabs->AddSlot().Padding(1,0)[Button(Titles[I],[this,Tab]{CaseTab=Tab; Columns[2]->SetScrollOffset(0);},Tab==CaseTab)];
+        Tabs->AddSlot()[Button(Titles[I],[this,Tab]{
+            CaseTab=Tab;
+            Columns[1]->SetScrollOffset(0);
+            Columns[2]->SetScrollOffset(0);
+        },Tab==CaseTab)];
     }
     Add(2,Tabs);
     if (CaseTab==ECaseTab::Names || CaseTab==ECaseTab::Traits) {CasePools(); return;}
     if (!Rule) {Add(2,Label(TEXT("请先在左侧创建场景。"))); return;}
     Title(2,Rule->Label+TEXT("    /    ")+Rule->Id.ToString());
     if (CaseTab==ECaseTab::Matrix) {CaseMatrix(); return;}
+    if (CaseTab==ECaseTab::Activities) {CaseActivities(); return;}
     const bool bGate=CaseTab==ECaseTab::Reveal;
     Add(2,Label(bGate ? TEXT("先公开场景，再检查人物的额外条件。用中栏编号指定人物，编号从 1 起。未指定的人物随场景公开。") :
         TEXT("每个场景最多 12 人。固定与随机特征之和不能超过人均要素数。在「要素分配」选择可用范围。")));
@@ -151,6 +186,45 @@ void SAuthoringWorkbench::RenderCaseSeeds()
         });
         bResetScroll=true;
     }));
+}
+
+void SAuthoringWorkbench::CaseActivities()
+{
+    const auto& Rule=C.Data()->CaseRules.Scenes[SceneIndex];
+    const auto& Rows=Rule.Activities;
+    ActivityIndex=FMath::Clamp(ActivityIndex,0,FMath::Max(0,Rows.Num()-1));
+    Add(2,Label(TEXT("每个地点生成 1–24 条。先用真实行为覆盖间谍特征，疑似记录可能误报身份。地点关键词可配多条行为。"),9));
+    RenderFields(2,FCaseSceneRule::StaticStruct(),[Index=SceneIndex](UShiftSettings& Data)->void*{
+        auto& Scenes=Data.CaseRules.Scenes;
+        return Scenes.IsValidIndex(Index) ? &Scenes[Index] : nullptr;
+    },"Activities");
+    Title(2,FString::Printf(TEXT("地点关键词与行为    /    %d"),Rows.Num()));
+    auto Create=[this](int32 Source){
+        const int32 Added=C.AddActivity(SceneIndex,Source);
+        if (Added!=INDEX_NONE) ActivityIndex=Added;
+    };
+    Add(2,SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().Padding(1)[Button(TEXT("+ 新建行为"),[Create]{Create(INDEX_NONE);})]
+        +SHorizontalBox::Slot().Padding(1)[Button(TEXT("复制行为"),[Create,I=ActivityIndex]{Create(I);},false,!Rows.IsEmpty())]);
+    if (Rows.IsEmpty())
+    {
+        Add(2,Label(TEXT("先在「要素分配」选择可用要素，给每个固定和参与抽取的间谍特征至少配置一条行为。")));
+        return;
+    }
+    TArray<FName> Options;
+    for (const auto& A:Rows)
+        Options.Emplace(*FString::Printf(TEXT("%02d    %s    ·    %s    /    %s"),Options.Num()+1,
+            *A.Place.Left(24),*A.Keyword.Left(24),*A.Id.ToString().Left(64)));
+    Add(2,Pick(Options[ActivityIndex].ToString(),Options,[this,Options](FName Id){
+        ActivityIndex=Options.IndexOfByKey(Id);
+    }));
+    Add(2,Label(TEXT("示例　西门 · 汽车 · 驾车进入厂区 · 有车。行为只写动作，时间、地点、状态词与身份会自动补齐。"),9));
+    RenderFields(2,FCaseActivity::StaticStruct(),[Scene=SceneIndex,Index=ActivityIndex](UShiftSettings& Data)->void*{
+        if (!Data.CaseRules.Scenes.IsValidIndex(Scene)) return nullptr;
+        auto& List=Data.CaseRules.Scenes[Scene].Activities;
+        return List.IsValidIndex(Index) ? &List[Index] : nullptr;
+    });
+    Add(2,Button(TEXT("移除此行为"),[this,Scene=SceneIndex,Index=ActivityIndex]{C.RemoveActivity(Scene,Index);}));
 }
 
 void SAuthoringWorkbench::CaseMatrix()
@@ -256,7 +330,12 @@ void SAuthoringWorkbench::CasePools()
         return Traits.IsValidIndex(Index) ? &Traits[Index] : nullptr;
     });
     for (const auto& Scene:Rules.Scenes)
+    {
         if (Scene.Allowed.Contains(Trait.Id)) Add(2,Label(TEXT("场景引用    ")+Scene.Label,9));
+        for (const auto& Activity:Scene.Activities)
+            if (Activity.Trait==Trait.Id)
+                Add(2,Label(TEXT("行为引用    ")+Scene.Label+TEXT("  /  ")+Activity.Id.ToString(),9));
+    }
     for (const auto& Other:Rules.Traits)
         if (Other.Requires.Contains(Trait.Id) || Other.Excludes.Contains(Trait.Id))
             Add(2,Label(TEXT("要素引用    ")+Other.Label,9));

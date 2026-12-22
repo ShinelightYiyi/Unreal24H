@@ -3,10 +3,15 @@
 #include "Controller/OfficeController.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+class SWidget;
+
 namespace OfficePlay
 {
 bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction, FName Zone = NAME_None);
 bool Click(AOfficeController* P, FVector2D Fraction, TOptional<FVector2D> DragTo = {});
 void Shot(const TCHAR* Label);
+FName PlantSpy(const UShiftSession& Session);
+TSharedPtr<SWidget> FindCaseText(TSharedRef<SWidget> Widget, const FString& Value);
+TOptional<FVector2D> LabelCenter(AOfficeController* P, TSharedRef<SWidget> Root, const FString& Value);
 }
 #endif

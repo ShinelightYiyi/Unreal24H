@@ -6,7 +6,7 @@
 // Display values and stable IDs only. All changes go back through the authoring controller.
 namespace CaseCanvas
 {
-    enum class ELine : uint8 { Gives, Requires, Match, Support };
+    enum class ELine : uint8 { Activity, Match, Actor };
 
     const FLinearColor Blue(.27f,.65f,1.f);
     const FLinearColor Mint(.22f,.89f,.65f);
@@ -18,9 +18,7 @@ namespace CaseCanvas
         FString Title, Detail, Hint;
         FLinearColor Color;
         bool bSelected;
-        FName DragId;
         TFunction<void()> Select;
-        TFunction<void(FName)> Drop;
     };
     struct FWire
     {

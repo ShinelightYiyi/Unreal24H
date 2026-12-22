@@ -8,20 +8,38 @@
 
 namespace ShiftTest
 {
+FName Lead(int32 Number) { return FCaseFiles::LeadId("Plant",Number-1); }
+FName Reply(FName Person) { return FName(*(Person.ToString()+TEXT(".Verify"))); }
+
 struct FCase
 {
     FShiftModel M;
     FAutomationTestBase& Test;
     explicit FCase(FAutomationTestBase& InTest) : Test(InTest) {}
-    bool Setup(EShiftMemory Memory = EShiftMemory::None)
+    bool Setup(EShiftMemory Memory = EShiftMemory::None,bool bAllDisclosed=false)
     {
         M.Data = LoadObject<UShiftSettings>(nullptr,TEXT("/Game/Survivor/Data/DA_GameSettings.DA_GameSettings"));
         if (!Test.TestNotNull(TEXT("Data asset loads"),M.Data)) return false;
+        if (bAllDisclosed)
+        {
+            // Exercise first-hour reporting for any spy slot without altering the shipped schedule.
+            auto* Rules=DuplicateObject<UShiftSettings>(M.Data,GetTransientPackage());
+            for (auto& Scene:Rules->CaseRules.Scenes) if (Scene.Id=="Plant") Scene.Appearances.Reset();
+            M.Data=Rules;
+        }
         auto Errors = M.Data->CheckRules();
         for (const auto& Error : Errors) Test.AddError(Error);
         if (!Errors.IsEmpty()) return false;
-        M.Start(Memory,240011);
-        return true;
+        return Test.TestTrue(TEXT("Default generated cast"),M.Start(Memory,240011).bAccepted && M.View().People.Num()>=2);
+    }
+    FName DisclosedSubject(bool bSpy) const
+    {
+        for (const auto& Scene:M.Run.CasePlan.Scenes)
+            if (Scene.Id=="Plant")
+                for (const auto& Person:Scene.People)
+                    if (Person.bSpy==bSpy && M.View().People.Contains(Person.Id)) return Person.Id;
+        Test.AddError(TEXT("Missing disclosed test subject"));
+        return NAME_None;
     }
     FDeskRequest Q(FName A,FName Subject=NAME_None,FName Proof=NAME_None) const
     {
@@ -64,9 +82,11 @@ struct FCase
     void Morning()
     {
         Do("OpenBag");
-        Do("Pin","Elena","Ticket");
-        Do("Verify","Elena");
-        Do("Wait"); Do("Wait");
+        const FName Person=M.View().People[0];
+        Do("Verify",Person);
+        Do("Wait");
+        Do("Pin",Person,Reply(Person));
+        Do("Wait");
         RestorePower();
         Do("Wait");
     }
@@ -83,7 +103,8 @@ bool FOfficeRoutes::RunTest(const FString&)
         C.Morning();
         auto& M = C.M;
         const auto& S = M.View();
-        TestTrue(TEXT("jam intercepts briefing"), S.ActiveEvent=="EVT_PRINT_03" && !S.Evidence.Contains("Boots"));
+        TestTrue(TEXT("Jam preserves routine leads"), S.ActiveEvent=="EVT_PRINT_03" &&
+            S.Evidence.Contains(ShiftTest::Lead(4)) && !S.Evidence.Contains(ShiftTest::Lead(5)));
         TestFalse(TEXT("no time skip during jam"),M.Execute(C.Q("Wait")).bAccepted);
         TestEqual(TEXT("memory gate"),M.Preview(C.Q("TakeSheet","TakeSheet")).Allowed(),Memo==EShiftMemory::Worker);
         const FName Route = Memo==EShiftMemory::Worker ? "TakeSheet" : Memo==EShiftMemory::Operator ? "ReadQueue" : "CallDuty";
@@ -104,18 +125,21 @@ bool FOfficeRoutes::RunTest(const FString&)
             TestTrue(TEXT("restored equipment reveals its readings"),
                 Reward && (!Reward->bRevealSanity || S.bShowSanity) && (!Reward->bRevealTrust || S.bShowTrust));
         }
-        TestTrue(TEXT("04:00 supplement and routine"),S.Hour==4 && S.Evidence.Contains("Boots") && S.Evidence.Contains("Bus"));
+        TestTrue(TEXT("04:00 ordinary and advance receipt"),S.Hour==4 && S.Evidence.Contains(ShiftTest::Lead(5)) &&
+            S.Evidence.Contains(ShiftTest::Lead(6)) && !S.Evidence.Contains(ShiftTest::Lead(7)) &&
+            M.Run.EarlyLeads.FindRef(ShiftTest::Lead(6))==Route);
         if (Memo==EShiftMemory::Worker)
-            TestTrue(TEXT("low water still returns paper at 04"),S.Hour==4 && S.Evidence.Contains("Third"));
-        else TestTrue(TEXT("receipt matches"),S.Evidence.Contains(Memo==EShiftMemory::Operator ? "Index" : "Roster"));
+            TestTrue(TEXT("Dry shift still receives its lead at 04"),S.Hour==4 && S.Vitals.Water==0);
         TestFalse(TEXT("callbacks not delivered early"),M.Run.Seen.Contains("Union") || M.Run.Seen.Contains("Audit"));
         for (int I=0;I<2 && !S.bEnded; ++I) C.Do("Wait");
         TestTrue(TEXT("finish at six"),S.Hour==6 && S.bEnded && !S.bDead && S.Promises.IsEmpty());
         TestEqual(TEXT("union callback"),M.Run.Seen.Contains("Union"),Memo==EShiftMemory::Worker);
         TestEqual(TEXT("audit callback"),M.Run.Seen.Contains("Audit"),Memo==EShiftMemory::Operator);
+        TestTrue(TEXT("No repeated source when an advance lead becomes due"),
+            S.Evidence.FilterByPredicate([](FName Id){return Id==ShiftTest::Lead(6);}).Num()==1);
         TestTrue(TEXT("archive persisted"),C.Reload() && M.Archive.Completed==1);
         M.Start(EShiftMemory::None,1);
-        TestTrue(TEXT("new case has no old proof"),M.View().Evidence.IsEmpty() && !M.Archive.Keepsakes.IsEmpty());
+        TestTrue(TEXT("new case has no old proof"),M.View().Evidence.IsEmpty() && M.Archive.Completed==1 && M.Archive.Keepsakes.IsEmpty());
     }
     return true;
 }
@@ -124,44 +148,49 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOfficeInvestigation,"Survivor.Model.Investigat
 bool FOfficeInvestigation::RunTest(const FString&)
 {
     ShiftTest::FCase C(*this);
-    if (!C.Setup()) return false;
+    if (!C.Setup(EShiftMemory::None,true)) return false;
     auto& M=C.M;
     const auto& S=M.View();
+    const FName Spy=C.DisclosedSubject(true);
+    const FName Other=C.DisclosedSubject(false);
+    const FName Dossier=ShiftTest::Reply(Spy);
+    const FName Original(*(Spy.ToString()+TEXT(".Locker")));
     C.Do("OpenBag");
     TestFalse(TEXT("no duplicate bag"),M.Execute(C.Q("OpenBag")).bAccepted);
-    C.Do("Verify","Elena");
-    TestFalse(TEXT("one consultation per hour"),M.Execute(C.Q("Verify","Aaron")).bAccepted);
+    C.Do("Verify",Spy);
+    TestFalse(TEXT("one consultation per hour"),M.Execute(C.Q("Verify",Other)).bAccepted);
+    TestFalse(TEXT("lead shares consultation slot"),M.Execute(C.Q("Verify",NAME_None,ShiftTest::Lead(1))).bAccepted);
     TestTrue(TEXT("resume pending"),C.Reload() && S.Hour==0);
     C.Do("Wait");
-    TestTrue(TEXT("four authored gatehouse people"),S.People.Num()-S.CasePeople.Num()==4 && S.PendingConsult.IsEmpty());
+    TestTrue(TEXT("All dossiers are generated"),S.People.Num()==S.CasePeople.Num() && S.People.Num()==4 &&
+        S.Evidence.Contains(Dossier) && S.PendingConsult.IsEmpty());
     const auto BeforeHear=S.Vitals;
     if (!TestTrue(TEXT("Both resonance actions configured"),M.Data->Action("Hear") && M.Data->Action("Deep"))) return false;
     const auto& Hear=M.Data->Action("Hear")->Cost;
     const auto& Deep=M.Data->Action("Deep")->Cost;
-    C.Do("Hear","Elena");
-    TestFalse(TEXT("one voice"),M.Execute(C.Q("Hear","Aaron")).bAccepted);
-    C.Do("Deep","Elena");
+    C.Do("Hear",Spy);
+    TestFalse(TEXT("one voice"),M.Execute(C.Q("Hear",Other)).bAccepted);
+    C.Do("Deep",Spy);
     TestTrue(TEXT("resonance cost only"),S.Hour==1 &&
         S.Vitals.Satiety==BeforeHear.Satiety-Hear.Satiety-Deep.Satiety &&
         S.Vitals.Water==BeforeHear.Water-Hear.Water-Deep.Water &&
         S.Vitals.Sanity==BeforeHear.Sanity-Hear.Sanity-Deep.Sanity);
-    TestFalse(TEXT("subjective note is not proof"),M.Execute(C.Q("Pin","Elena","Voice")).bAccepted);
-    C.Do("Fetch","Elena");
+    TestFalse(TEXT("subjective note is not proof"),M.Execute(C.Q("Pin",Spy,"Voice")).bAccepted);
+    C.Do("Fetch",Spy);
     TestTrue(TEXT("resume after payout"),C.Reload());
-    TestFalse(TEXT("one original"),M.Execute(C.Q("Fetch","Elena")).bAccepted);
+    TestFalse(TEXT("one original"),M.Execute(C.Q("Fetch",Spy)).bAccepted);
     M.Run.State.Vitals.Trust=24;
-    C.Do("Pin","Elena","Ticket");
-    C.Do("Pin","Elena","Log17");
-    TestFalse(TEXT("same source excluded"),M.Execute(C.Q("Report","Elena")).bAccepted);
-    C.Do("Pin","Elena","Gate");
+    C.Do("Pin",Spy,Dossier);
+    TestFalse(TEXT("Low trust requires a second source"),M.Execute(C.Q("Report",Spy)).bAccepted);
+    C.Do("Pin",Spy,Original);
     const auto N=S.Stock.FindRef("Bread");
-    const auto Report = C.Q("Report","Elena");
+    const auto Report = C.Q("Report",Spy);
     TestTrue(TEXT("report accepted"),M.Execute(Report).bAccepted);
     TestTrue(TEXT("correct receipt goes to the door"),S.CorrectReports()==1 && S.Stock.FindRef("Bread")==N &&
         S.DoorStock.FindRef("Bread")==1 && S.Vitals.Trust==39);
     TestTrue(TEXT("resume again"),C.Reload());
     TestFalse(TEXT("stale report rejected after reload"),M.Execute(Report).bAccepted);
-    TestFalse(TEXT("no duplicate receipt"),M.Execute(C.Q("Report","Elena")).bAccepted);
+    TestFalse(TEXT("no duplicate receipt"),M.Execute(C.Q("Report",Spy)).bAccepted);
     C.Do("Collect");
     TestTrue(TEXT("no second reward"),S.Hour==2 && S.Stock.FindRef("Bread")==N+1 && S.Vitals.Trust==39);
     return true;
@@ -171,9 +200,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOfficeRoomInteractions,"Survivor.Model.RoomInt
 bool FOfficeRoomInteractions::RunTest(const FString&)
 {
     ShiftTest::FCase C(*this);
-    if (!C.Setup()) return false;
+    if (!C.Setup(EShiftMemory::None,true)) return false;
     auto& M = C.M;
     const auto& S = M.View();
+    const FName Spy=C.DisclosedSubject(true);
     const FName Reward = M.Data->RewardItem;
     TestFalse(TEXT("no delivery at start"),M.Preview(C.Q("Collect")).Allowed());
     const auto Before = S.Vitals;
@@ -186,13 +216,16 @@ bool FOfficeRoomInteractions::RunTest(const FString&)
         S.Vitals.Satiety==Before.Satiety-M.Data->HourlyCost.Satiety &&
         S.Vitals.Water==Before.Water-M.Data->HourlyCost.Water);
     TestFalse(TEXT("no double rest"),M.Execute(Rest).bAccepted);
+    M.Start(EShiftMemory::None,240011);
     C.Do("OpenBag");
-    C.Do("Pin","Elena","Ticket");
+    C.Do("Verify",NAME_None,ShiftTest::Lead(1));
+    C.Do("Rest");
+    C.Do("Pin",Spy,ShiftTest::Lead(1));
     const int32 Original = S.Stock.FindRef(Reward);
-    const auto Receipt = M.Execute(C.Q("Report","Elena"));
+    const auto Receipt = M.Execute(C.Q("Report",Spy));
     TestTrue(TEXT("delivery occurs once at the report hour"),Receipt.bAccepted && S.Hour==2 && S.Power.bBlackout &&
-        Receipt.Facts.ContainsByPredicate([Reward](const FShiftFact& Fact){
-            return Fact.Type==EShiftFact::SuppliesDelivered && Fact.Id==Reward && Fact.Subject=="Elena" && Fact.Hour==2;
+        Receipt.Facts.ContainsByPredicate([Reward,Spy](const FShiftFact& Fact){
+            return Fact.Type==EShiftFact::SuppliesDelivered && Fact.Id==Reward && Fact.Subject==Spy && Fact.Hour==2;
         }));
     const int32 InDark = S.Vitals.Sanity;
     const auto DarkOffer = M.Preview(C.Q("Rest"));
@@ -234,7 +267,7 @@ bool FOfficeRoomInteractions::RunTest(const FString&)
     C.Do("Wait"); C.Do("Wait"); C.Do("Wait");
     C.Do("OpenBag");
     TestTrue(TEXT("delayed bag available during event"),S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" &&
-        S.bBagOpen && S.Evidence.Contains(M.Data->BagClue));
+        S.bBagOpen && S.Evidence.Contains(ShiftTest::Lead(1)) && S.Evidence.Contains(ShiftTest::Lead(4)));
     return true;
 }
 
@@ -249,37 +282,46 @@ bool FOfficeBoundary::RunTest(const FString&)
     C.Do("Wait"); C.Do("Wait");
     C.RestorePower();
     S.Vitals.Water=1.f;
-    TestEqual(TEXT("low water search preview"),M.Preview(C.Q("Search","Elena")).Hours,1);
-    C.Do("Search","Elena");
-    TestTrue(TEXT("search resolved before jam"),S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" && S.Evidence.Contains("Ink"));
+    const FName Person=FCasePlan::PersonId("Plant",1);
+    const FName SearchPaper(*(Person.ToString()+TEXT(".Search")));
+    TestEqual(TEXT("low water search preview"),M.Preview(C.Q("Search",Person)).Hours,1);
+    C.Do("Search",Person);
+    TestTrue(TEXT("search resolved before jam"),S.Hour==3 && S.ActiveEvent=="EVT_PRINT_03" && S.Evidence.Contains(SearchPaper));
     TestTrue(TEXT("restore at choice"),C.Reload() && S.ActiveEvent=="EVT_PRINT_03");
     C.Do("Leave","Leave");
-    TestTrue(TEXT("leaving is instant, search paid once"),S.Hour==3 && S.ActiveEvent.IsNone() && S.Evidence.Contains("Ink") && S.Vitals.Trust==35);
+    TestTrue(TEXT("leaving is instant, search paid once"),S.Hour==3 && S.ActiveEvent.IsNone() && S.Evidence.Contains(SearchPaper) && S.Vitals.Trust==35);
     auto* LongCase=DuplicateObject<UShiftSettings>(M.Data,GetTransientPackage());
     LongCase->EndHour=24;
+    for (auto& Scene:LongCase->CaseRules.Scenes)
+        if (Scene.Id=="Plant")
+        {
+            Scene.Appearances.Reset();
+            Scene.SuspectPercent=0;
+        }
     M.Data=LongCase;
     M.Start(EShiftMemory::None,7);
     C.Do("OpenBag");
     S.Hour=23;
     S.Vitals.Water=.5f;
-    C.Do("Search","Elena");
-    TestTrue(TEXT("last hour search delivered before end"),S.Hour==24 && S.bEnded && S.Evidence.Contains("Ink"));
+    C.Do("Search",Person);
+    TestTrue(TEXT("last hour search delivered before end"),S.Hour==24 && S.bEnded && S.Evidence.Contains(SearchPaper));
     for (bool Death : {false,true})
     {
         M.Start(EShiftMemory::None,7);
         C.Do("OpenBag");
-        C.Do("Pin","Elena","Ticket");
+        const auto Spy=C.DisclosedSubject(true);
+        C.Do("Pin",Spy,ShiftTest::Lead(1));
         S.Hour=23;
         S.Vitals.Water=.5f;
         S.Vitals.Satiety=M.Data->HourlyCost.Satiety+(Death ? 0.f : .5f);
-        C.Do("Verify","Elena");
-        C.Do("Report","Elena");
+        C.Do("Verify",Spy);
+        C.Do("Report",Spy);
         TestTrue(TEXT("midnight"),S.Hour==24 && S.bEnded && S.bDead==Death);
         TestEqual(TEXT("death before delivery"),S.CorrectReports(),Death ? 0 : 1);
         TestTrue(TEXT("no midnight parcel"),S.DoorStock.IsEmpty() && !M.Execute(C.Q("Collect")).bAccepted);
         TestEqual(TEXT("midnight trust requires a surviving report"),S.Vitals.Trust,
             M.Data->Initial.Trust+(Death ? 0 : M.Data->CorrectTrust));
-        TestEqual(TEXT("consult and report at 24"),S.Evidence.Contains("Log17"),!Death);
+        TestEqual(TEXT("consult and report at 24"),S.Evidence.Contains(ShiftTest::Reply(Spy)),!Death);
         TestFalse(TEXT("no next day"),M.Execute(C.Q("Wait")).bAccepted);
     }
     M.Start(EShiftMemory::None,7);
@@ -290,17 +332,18 @@ bool FOfficeBoundary::RunTest(const FString&)
         C.Do("Use","Bottle");
     }
     TestFalse(TEXT("inventory cannot go negative"),M.Execute(C.Q("Use","Bottle")).bAccepted);
-    C.Do("Verify","Aaron");
+    const auto Innocent=C.DisclosedSubject(false);
+    C.Do("Verify",Innocent);
     C.Do("Wait");
-    C.Do("Pin","Aaron","Log23");
-    C.Do("Report","Aaron");
+    C.Do("Pin",Innocent,ShiftTest::Reply(Innocent));
+    C.Do("Report",Innocent);
     TestEqual(TEXT("mistake penalty"),S.Vitals.Trust,25);
     TestTrue(TEXT("no parcel for incorrect reports"),S.DoorStock.IsEmpty());
     C.RestorePower();
     S.Vitals.Trust=M.Data->Initial.Trust;
-    if (!TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear","Elena")).Allowed())) return false;
+    if (!TestTrue(TEXT("resonance available before lowering satiety"),M.Preview(C.Q("Hear",Person)).Allowed())) return false;
     S.Vitals.Satiety=M.Data->Action("Hear")->Cost.Satiety;
-    TestFalse(TEXT("resonance cannot pay last point"),M.Execute(C.Q("Hear","Elena")).bAccepted);
+    TestFalse(TEXT("resonance cannot pay last point"),M.Execute(C.Q("Hear",Person)).bAccepted);
     ++LongCase->RulesVersion;
     TestFalse(TEXT("mismatched save version"),M.Compatible(M.Run));
     LongCase->Actions = DuplicateObject<UDataTable>(M.Data->Actions.Get(),LongCase);
@@ -339,7 +382,7 @@ bool FOfficeBoundary::RunTest(const FString&)
     TestTrue(TEXT("late callback rejected"),LongCase->CheckRules().Num()>0);
     Choice->FollowHour = 6;
     TestTrue(TEXT("restored rules"),LongCase->CheckRules().IsEmpty());
-    LongCase->BagClue="Missing";
+    Signal->RequireClue="Case.Missing.Trace.1";
     TestTrue(TEXT("bad link detected"),LongCase->CheckRules().Num()>0);
     return true;
 }
@@ -352,30 +395,38 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     auto& M = C.M;
     const auto& S = M.View();
     C.Do("OpenBag");
+    const FName First=S.People[0],Second=S.People[1];
+    const FName Note=ShiftTest::Reply(First);
+    const FName OtherNote=ShiftTest::Reply(Second);
+    C.Do("Verify",First);
+    C.Do("Wait");
     const int32 Start = S.Vitals.Sanity;
-    const auto Stale = C.Q("Pin","Elena","Ticket");
-    TestTrue(TEXT("no answer leaked on preview"),M.Preview(C.Q("Pin","Aaron","Ticket")).Allowed() && M.Preview(Stale).Allowed());
-    C.Do("Pin","Aaron","Ticket");
-    TestTrue(TEXT("miss leaves ticket available"),S.Pins.IsEmpty() && S.MatchedClues.IsEmpty() && S.Vitals.Sanity==Start);
+    const auto Stale = C.Q("Pin",First,Note);
+    TestTrue(TEXT("no answer leaked on preview"),M.Preview(C.Q("Pin",Second,Note)).Allowed() && M.Preview(Stale).Allowed());
+    C.Do("Pin",Second,Note);
+    TestTrue(TEXT("miss leaves the reply available"),S.Pins.IsEmpty() && S.MatchedClues.IsEmpty() && S.Vitals.Sanity==Start);
     TestFalse(TEXT("reject drag from stale board"),M.Execute(Stale).bAccepted);
-    auto Match = M.Execute(C.Q("Pin","Elena","Ticket"));
+    auto Match = M.Execute(C.Q("Pin",First,Note));
     TestTrue(TEXT("first match fact precedes any threshold notification"),Match.Facts.Num()>=2 && Match.Facts[1].Type==EShiftFact::ClueMatched &&
-        Match.Facts[1].Id=="Ticket" && Match.Facts[1].Subject=="Elena" && Match.Facts[1].SanityGained==M.Data->MatchSanity);
-    C.Do("Pin","Elena","Ticket");
-    TestTrue(TEXT("detached reward persists"),C.Reload() && S.Pins.IsEmpty() && S.MatchedClues.Contains("Ticket"));
-    C.Do("Pin","Elena","Ticket");
-    TestTrue(TEXT("no farming"),S.Hour==0 && S.Vitals.Sanity==Start+M.Data->MatchSanity);
+        Match.Facts[1].Id==Note && Match.Facts[1].Subject==First && Match.Facts[1].SanityGained==M.Data->MatchSanity);
+    C.Do("Pin",First,Note);
+    TestTrue(TEXT("detached reward persists"),C.Reload() && S.Pins.IsEmpty() && S.MatchedClues.Contains(Note));
+    C.Do("Pin",First,Note);
+    TestTrue(TEXT("no farming"),S.Hour==1 && S.Vitals.Sanity==Start+M.Data->MatchSanity);
+    if (!TestTrue(TEXT("Pin restored"),S.Pinned(First,Note))) return false;
     auto Invalid = M.Run;
-    Invalid.State.Pins[0].Person = "Aaron";
+    Invalid.State.Pins[0].Person = Second;
     TestFalse(TEXT("invalid saved association rejected"),M.Compatible(Invalid));
     TestFalse(TEXT("unknown line denied"),M.Preview(C.Q("AdjustVoltage","Line4","Raise")).Allowed());
 
     M.Start(EShiftMemory::Worker,240011);
     C.Do("OpenBag");
+    C.Do("Verify",First);
     C.Do("Wait");
+    C.Do("Verify",Second);
     C.Do("Wait");
     TestTrue(TEXT("trip does not charge retroactive darkness"),S.Power.bBlackout && S.Vitals.Sanity==Start);
-    TestFalse(TEXT("offline at model boundary"),M.Preview(C.Q("Verify","Elena")).Allowed());
+    TestFalse(TEXT("offline at model boundary"),M.Preview(C.Q("Verify",FCasePlan::PersonId("Plant",3))).Allowed());
     const auto After = M.Preview(C.Q("Wait")).After;
     C.Do("Wait");
     TestTrue(TEXT("one dark hour matches preview"),S.Vitals.Sanity==Start-M.Data->Power.DarkSanityCost &&
@@ -388,13 +439,13 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     TestFalse(TEXT("hidden sanity cannot reveal the numeric chance in the warning"),
         M.Preview(C.Q("TakeSheet","TakeSheet")).Warning.Contains(FString::Printf(TEXT("%d%%"),Risk())));
     const auto Before = M.Run;
-    C.Do("Pin","Elena","Ticket");
+    C.Do("Pin",First,Note);
     TestTrue(TEXT("recover clear gauges while power still out"),!S.Power.bDistorted && S.Power.bBlackout && Risk()==M.Data->LowFailPercent);
-    C.Do("Pin","Elena","Gate");
+    C.Do("Pin",Second,OtherNote);
     TestTrue(TEXT("recovered before choosing"),S.Hour==3 && Risk()==0 && !S.ActiveEvent.IsNone());
     C.RestorePower();
     C.Do("TakeSheet","TakeSheet");
-    TestTrue(TEXT("successful option includes callback"),S.Evidence.Contains("Third") && !S.Promises.IsEmpty());
+    TestTrue(TEXT("successful option includes callback"),S.Evidence.Contains(ShiftTest::Lead(6)) && !S.Promises.IsEmpty());
 
     auto* Forced = DuplicateObject<UShiftSettings>(M.Data,GetTransientPackage());
     Forced->CriticalFailPercent=100;
@@ -405,9 +456,9 @@ bool FOfficeBoardRisk::RunTest(const FString&)
     const int32 BeforeFailure=S.Stock.FindRef(FailedItem);
     const auto Failure = M.Execute(Request);
     TestTrue(TEXT("failure spends hour without reward or callback"),Failure.bAccepted && S.Hour==4 &&
-        S.ActiveEvent.IsNone() && !S.Evidence.Contains("Third") && S.Evidence.Contains("Boots") && S.Promises.IsEmpty() &&
+        S.ActiveEvent.IsNone() && !S.Evidence.Contains(ShiftTest::Lead(6)) && S.Evidence.Contains(ShiftTest::Lead(5)) && S.Promises.IsEmpty() &&
         Failure.Facts.ContainsByPredicate([](const FShiftFact& F){return F.Type==EShiftFact::ChoiceFailed && F.Id=="TakeSheet";}));
-    TestTrue(TEXT("failure is final"),!M.Execute(Request).bAccepted && C.Reload() && !S.Evidence.Contains("Third"));
+    TestTrue(TEXT("failure is final"),!M.Execute(Request).bAccepted && C.Reload() && !S.Evidence.Contains(ShiftTest::Lead(6)));
     TestEqual(TEXT("failure never grants a successful choice's equipment"),S.Stock.FindRef(FailedItem),BeforeFailure);
     return true;
 }
@@ -418,10 +469,10 @@ bool FOfficeSignals::RunTest(const FString&)
     ShiftTest::FCase C(*this);
     if (!C.Setup()) return false;
     auto& M = C.M;
-    auto Signal = [&](int32 Seed, bool bTicket)
+    auto Signal = [&](int32 Seed, bool bHasLead)
     {
         M.Start(EShiftMemory::None,Seed);
-        if (bTicket) C.Do("OpenBag");
+        if (bHasLead) C.Do("OpenBag");
         C.Do("Wait");
         TestTrue(TEXT("one signal"),M.Run.Seen.Contains("Voice") != M.Run.Seen.Contains("Static"));
         return M.Run.Seen.Contains("Voice");
@@ -432,7 +483,7 @@ bool FOfficeSignals::RunTest(const FString&)
         const bool bVoice = Signal(Seed,true);
         Hits += bVoice;
         TestEqual(TEXT("same seed reproduces signal"),Signal(Seed,true),bVoice);
-        TestFalse(TEXT("ticket prerequisite"),Signal(Seed,false));
+        TestFalse(TEXT("generated lead prerequisite"),Signal(Seed,false));
     }
     TestTrue(TEXT("both paths reachable"),Hits > 0 && Hits < 32);
     return true;
@@ -460,17 +511,18 @@ bool FOfficeDiskTest::RunTest(const FString&)
         return Session->Execute({Action,Subject,NAME_None,S.Revision,S.RunId}).bAccepted;
     };
     TestTrue(TEXT("open"),Submit(A,"OpenBag"));
-    TestTrue(TEXT("ask"),Submit(A,"Verify","Elena"));
+    const auto Person=FCasePlan::PersonId("Plant",1);
+    TestTrue(TEXT("ask"),Submit(A,"Verify",Person));
     auto* B = MakeSession();
     TestTrue(TEXT("pending after restart"),B->CanResume() && B->Resume() && !B->Read().PendingConsult.IsEmpty());
     TestTrue(TEXT("receive once"),Submit(B,"Wait") &&
-        B->Read().Evidence.Contains("Log17") && B->Read().PendingConsult.IsEmpty());
+        B->Read().Evidence.Contains(ShiftTest::Reply(Person)) && B->Read().PendingConsult.IsEmpty());
     const auto Count = B->Read().Journal.Num();
     TestTrue(TEXT("sandbox restart"),B->Start(EShiftMemory::Operator,456,true));
     auto* C = MakeSession();
     TestTrue(TEXT("sandbox keeps real progress"),C->Resume() && C->Read().Hour == 1 &&
         C->Seed() == 123 && C->Read().Memory == EShiftMemory::Worker && C->Read().Journal.Num() == Count);
-    TestFalse(TEXT("no repeat on reload"),Submit(C,"Verify","Elena"));
+    TestFalse(TEXT("no repeat on reload"),Submit(C,"Verify",Person));
     TestTrue(TEXT("remove isolated test slot"),UGameplayStatics::DeleteGameInSlot(Slot,0));
     TestTrue(TEXT("remove second test slot"),UGameplayStatics::DeleteGameInSlot(Slot + TEXT("_B"),0));
     return true;

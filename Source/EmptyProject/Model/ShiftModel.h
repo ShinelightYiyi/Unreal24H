@@ -79,7 +79,6 @@ struct EMPTYPROJECT_API FOfficeSnapshot
     UPROPERTY(BlueprintReadOnly) TArray<FString> Journal;
     UPROPERTY(BlueprintReadOnly) FName ActiveEvent;
     UPROPERTY(BlueprintReadOnly) bool bBagOpen = false;
-    UPROPERTY(BlueprintReadOnly) bool bRosterOpen = false;
     UPROPERTY(BlueprintReadOnly) bool bDead = false;
     UPROPERTY(BlueprintReadOnly) bool bEnded = false;
     UPROPERTY(BlueprintReadOnly) FString PendingConsult;
@@ -105,11 +104,11 @@ struct FShiftDelivery
     UPROPERTY() FName Reward;
     UPROPERTY() FName GrantItem;
     UPROPERTY() FShiftVitals TriggerCost;
+    UPROPERTY() FName LeadScene;
     UPROPERTY() FName ChoiceEvent;
     UPROPERTY() bool bFailed = false;
     UPROPERTY() TArray<FStoryChange> Changes;
     UPROPERTY() TArray<FName> ExcludeEvents;
-    UPROPERTY() bool bRoster = false;
     UPROPERTY() FString Promise;
 };
 
@@ -132,6 +131,8 @@ struct FShiftRun
     UPROPERTY() FName HeardThisHour;
     UPROPERTY() TArray<FName> Seen;
     UPROPERTY() TArray<FName> Verified;
+    UPROPERTY() TArray<FName> CheckedLeads;
+    UPROPERTY() TMap<FName,FName> EarlyLeads;
     UPROPERTY() TArray<FName> Redeemed;
     UPROPERTY() int32 NextDeliveryId = 1;
     UPROPERTY() TArray<FShiftDelivery> Queue;
@@ -158,16 +159,16 @@ public:
 };
 
 // Derived lookup tables, rebuilt from the saved truth. Never inserted into the authored tables.
-struct FCaseFiles
+struct EMPTYPROJECT_API FCaseFiles
 {
     TMap<FName,FPersonRow> People;
     TMap<FName,FCaseClueRow> Clues;
     TMap<FName,FName> Locations;
     TMap<FName,TArray<FName>> Leads;
     TMap<FName,FString> Traits;
+    TMap<FName,FString> Corrections;
+    static FName LeadId(FName Scene,int32 Index);
     void Build(const FCasePlan& Plan,const FCaseRules& Rules);
-    const FCaseClueRow* Clue(const UShiftSettings& Data,FName Id) const;
-    const FPersonRow* Person(const UShiftSettings& Data,FName Id) const;
     bool ValidDisclosure(const UShiftSettings& Data,const FShiftRun& Candidate) const;
 };
 
@@ -194,13 +195,13 @@ public:
 private:
     FCaseFiles Cases;
     void ProjectCases();
+    void GrantLead(FName Scene,FName Source,FString& Receipt,FShiftResult& Out);
     void Apply(const FDeskRequest& Request, const FDeskOffer& Offer, FShiftResult& Out);
     void Step(const FDeskOffer& Offer, FShiftResult& Out);
     void Give(FName Id, FShiftResult& Out);
     void GrantSupply(FName Item, FString& Receipt, FShiftResult& Out);
     void ApplyStory(const TArray<FStoryChange>& Changes, const TArray<FName>& ExcludeEvents);
     bool ApplyEventCost(const FShiftVitals& Cost, FString& Receipt, FShiftResult& Out);
-    void Roster(FShiftResult& Out);
     void Schedule(FShiftDelivery D);
     FString Resolve(FShiftResult& Out);
     void RefreshPromises();

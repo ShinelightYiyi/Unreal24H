@@ -34,7 +34,16 @@ FCaseRules CaseGenerationFixture()
         S.People=Id=="Plant" ? 6 : 4;
         S.Spies=2;
         S.TraitCount=4;
-        for (const auto& T:Rules.Traits) S.Allowed.Add(T.Id);
+        for (const auto& T:Rules.Traits)
+        {
+            S.Allowed.Add(T.Id);
+            auto& A=S.Activities.AddDefaulted_GetRef();
+            A.Id=T.Id;
+            A.Place=TEXT("Lobby");
+            A.Keyword=T.Label;
+            A.Action=TEXT("Used ")+T.Label;
+            A.Trait=T.Id;
+        }
         S.Fixed={"Night"};
         S.Pool={"Car","Badge"};
         S.RandomCount=1;
@@ -53,6 +62,8 @@ bool FCaseGenerationTest::RunTest(const FString&)
     TSet<FName> Draws;
     TSet<FString> Names;
     TSet<FName> SpySlots;
+    TSet<int32> IncidentTimes;
+    bool bCertain=false,bSuspect=false,bFalse=false;
     FCasePlan Plan;
     TArray<FString> Errors;
     for (int32 Seed=0; Seed<64; ++Seed)
@@ -89,18 +100,73 @@ bool FCaseGenerationTest::RunTest(const FString&)
                 if (!I && Person.bSpy) SpySlots.Add(Person.Id);
             }
             TestTrue(TEXT("Limits are per scene, shared traits allowed"),Spies==Rule.Spies && Cars<=3 && Badges<=2);
+            if (!TestEqual(TEXT("A full pool is prepared even for a locked case"),Scene.Leads.Num(),Rule.LeadCount)) return false;
+            TSet<int32> Minutes;
+            bool bCivilian=false;
+            for (int32 L=0; L<Scene.Leads.Num(); ++L)
+            {
+                const auto& Lead=Scene.Leads[L];
+                const auto* Actor=Scene.People.FindByPredicate([&](const auto& P){return P.Id==Lead.Person;});
+                const auto* Activity=Rule.Activities.FindByPredicate([&](const auto& A){return A.Id==Lead.Activity;});
+                if (!TestTrue(TEXT("Activities belong to the scene and actor"),Actor && Activity &&
+                    Lead.Trait==Activity->Trait && Actor->Traits.Contains(Lead.Trait) &&
+                    (!Actor->bSpy || Scene.Signature.Contains(Lead.Trait)))) return false;
+                TestTrue(TEXT("Only suspected claims can be false"),(Lead.bTrue || Lead.bSuspected) &&
+                    (Lead.bReportedSpy==Actor->bSpy)==Lead.bTrue);
+                TestTrue(TEXT("Distinct valid incident minutes"),FMath::IsWithinInclusive(Lead.Minute,0,1439) &&
+                    !Minutes.Contains(Lead.Minute));
+                Minutes.Add(Lead.Minute);
+                if (!L) IncidentTimes.Add(Lead.Minute);
+                if (Scene.Signature.IsValidIndex(L))
+                    TestTrue(TEXT("All required traits can be recovered by verification"),
+                        Actor->bSpy && Lead.Trait==Scene.Signature[L]);
+                bCivilian|=!Actor->bSpy;
+                bCertain|=!Lead.bSuspected;
+                bSuspect|=Lead.bSuspected;
+                bFalse|=!Lead.bTrue;
+            }
+            TestTrue(TEXT("Use an available civilian record when space allows"),bCivilian);
         }
         Names.Add(Plan.Scenes[0].People[0].Label);
     }
     TestTrue(TEXT("Different seeds vary names, spy positions and signatures"),Names.Num()>1 && SpySlots.Num()>2 && Draws.Num()==2);
+    TestTrue(TEXT("Time, status and false claims vary across seeds"),IncidentTimes.Num()>1 && bCertain && bSuspect && bFalse);
     auto Reordered=Rules;
     Reordered.Scenes.Swap(0,1);
     Reordered.Names.Swap(0,1);
     Reordered.Traits.Swap(0,1);
+    Reordered.Scenes[0].Activities.Swap(0,1);
     Plan.Scenes.Swap(0,1);
-    TestTrue(TEXT("Scene ID and name pool do not depend on list order"),Plan.Compatible(Reordered,63));
+    TestTrue(TEXT("Scene, name and activity pools do not depend on list order"),Plan.Compatible(Reordered,63));
+    auto Modified=Plan;
+    Modified.Scenes[0].Leads[0].bTrue=!Modified.Scenes[0].Leads[0].bTrue;
+    TestFalse(TEXT("Reject tampered report truth"),Modified.Compatible(Reordered,63));
+    Modified=Plan;
+    Modified.Scenes[0].Leads[0].Person=Plan.Scenes[1].People[0].Id;
+    TestFalse(TEXT("Reject an actor from another scene"),Modified.Compatible(Reordered,63));
+    Modified=Plan;
+    Modified.Scenes[0].Leads[0].Minute++;
+    TestFalse(TEXT("Reject a tampered time"),Modified.Compatible(Reordered,63));
     Plan.Scenes[0].People[0].bSpy=!Plan.Scenes[0].People[0].bSpy;
     TestFalse(TEXT("Reject tampered identity"),Plan.Compatible(Reordered,63));
+
+    auto Status=Rules;
+    Status.Scenes[0].SuspectPercent=100;
+    Status.Scenes[0].FalsePercent=100;
+    Status.Scenes[0].LeadCount=24;
+    FCasePlan Suspected;
+    if (!TestTrue(TEXT("Maximum uncertainty"),FCasePlan::Build(Status,7,Suspected,Errors))) return false;
+    Status.Scenes[0].SuspectPercent=0;
+    if (!TestTrue(TEXT("Certain claims override false alarm rate"),FCasePlan::Build(Status,7,Plan,Errors))) return false;
+    for (int32 I=0; I<24; ++I)
+    {
+        const auto& A=Suspected.Scenes[0].Leads[I];
+        const auto& B=Plan.Scenes[0].Leads[I];
+        TestTrue(TEXT("All suspected roles can be wrong, even for required traits"),
+            A.bSuspected && !A.bTrue && !B.bSuspected && B.bTrue);
+        TestTrue(TEXT("Changing uncertainty never rerolls the underlying events"),
+            A.Activity==B.Activity && A.Person==B.Person && A.Minute==B.Minute);
+    }
 
     auto Tight=Rules;
     Tight.Traits[2].Limit=1;
@@ -116,6 +182,7 @@ bool FCaseGenerationTest::RunTest(const FString&)
     Single.Spies=1;
     Single.TraitCount=2;
     Single.Allowed={"Night","Day","Car","Walk"};
+    Single.Activities.SetNum(4);
     Single.Pool.Reset();
     Single.RandomCount=0;
     Backtrack.Traits[1].Requires={"Car"};
@@ -124,6 +191,10 @@ bool FCaseGenerationTest::RunTest(const FString&)
         FCasePlan::Build(Backtrack,13,Plan,Errors) && Plan.Scenes[0].People.Num()==2)) return false;
     for (const auto& P:Plan.Scenes[0].People)
         TestTrue(TEXT("Cap satisfied for both roles"),P.Traits.Contains("Car")!=P.bSpy);
+    Single.Activities.SetNum(1);
+    if (!TestTrue(TEXT("Only signature activities are required"),FCasePlan::Build(Backtrack,13,Plan,Errors))) return false;
+    for (const auto& Lead:Plan.Scenes[0].Leads)
+        TestTrue(TEXT("No civilian is invented without an eligible action"),Lead.Trait=="Night" && Lead.bTrue==Lead.bReportedSpy);
     auto Reject=[&](const TCHAR* Why,const FCaseRules& Invalid)
     {
         Errors.Reset();
@@ -167,8 +238,33 @@ bool FCaseGenerationTest::RunTest(const FString&)
     Invalid=Rules;
     Invalid.Scenes[0].Allowed.SetNum(65);
     Reject(TEXT("Oversized draft rejected before scene masks"),Invalid);
-    Errors.Reset();
-    TestTrue(TEXT("Authored cases alone are still valid"),FCasePlan::Build({},1,Plan,Errors) && Plan.Scenes.IsEmpty());
+    Reject(TEXT("At least one case location required"),{});
+    Invalid=Rules;
+    Invalid.Scenes[0].LeadCount=1;
+    Reject(TEXT("Missing space for mandatory traits"),Invalid);
+    Invalid.Scenes[0].LeadCount=25;
+    Reject(TEXT("Oversized lead pool"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[0].FalsePercent=101;
+    Reject(TEXT("Invalid false claim rate"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[0].SuspectPercent=-1;
+    Reject(TEXT("Invalid suspicion rate"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[0].Activities.RemoveAt(0);
+    Reject(TEXT("Missing activity for fixed trait"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[0].Activities.RemoveAt(2);
+    Reject(TEXT("Missing activity for random trait"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[1].Activities[0].Id=Invalid.Scenes[1].Activities[1].Id;
+    Reject(TEXT("Duplicate activity ID in one scene"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[0].Activities[0].Place=TEXT(" ");
+    Reject(TEXT("A report needs a location"),Invalid);
+    Invalid=Rules;
+    Invalid.Scenes[1].Activities[1].Trait="Unknown";
+    Reject(TEXT("Activities cannot require unavailable traits"),Invalid);
     return true;
 }
 #endif

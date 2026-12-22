@@ -186,7 +186,7 @@ void AOfficeController::Enter(const FShiftResult* Opening)
     bFullDay = S.bFullDay;
     SelectedLine = 0;
     SelectedCase = NAME_None;
-    SelectedPerson = S.People.IsEmpty() ? NAME_None : S.People[0];
+    SelectedPerson = SelectedLead = NAME_None;
     Screen = S.bEnded ? EStation::Summary : IsRoom() ? EStation::Desk : EventStation();
     Feedback = S.bBagOpen ? TEXT("本班次已恢复，查看笔记确认待办。") :
         IsRoom() ? TEXT("去门口拆开密封纸袋。") : TEXT("点 6 补给架，拆开密封纸袋。");
@@ -424,15 +424,27 @@ void AOfficeController::Back()
 
 TArray<FName> AOfficeController::CasePeople() const
 {
-    if (!Session) return {};
+    if (!Session || SelectedCase.IsNone()) return {};
     const auto& S = Session->Read();
     return S.People.FilterByPredicate([&](FName Id){ return S.CaseById.FindRef(Id)==SelectedCase; });
+}
+
+TArray<FName> AOfficeController::UnverifiedLeads() const
+{
+    if (!Session || SelectedCase.IsNone()) return {};
+    const auto& S = Session->Read();
+    return S.Evidence.FilterByPredicate([&](FName Id){
+        const auto* Card=S.CaseEvidence.Find(Id);
+        return Card && Card->bNeedsVerification && S.CaseById.FindRef(Id)==SelectedCase;
+    });
 }
 
 void AOfficeController::RefreshSelection()
 {
     const auto& S = Session->Read();
-    if (!S.CaseScenes.Contains(SelectedCase)) SelectedCase = NAME_None;
+    if (!S.CaseScenes.Contains(SelectedCase)) SelectedCase = S.CaseScenes.IsEmpty() ? NAME_None : S.CaseScenes[0];
+    const auto Leads=UnverifiedLeads();
+    if (!Leads.Contains(SelectedLead)) SelectedLead = Leads.IsEmpty() ? NAME_None : Leads[0];
     if (S.People.Contains(SelectedPerson) && S.CaseById.FindRef(SelectedPerson)==SelectedCase) return;
     // Newly disclosed people can arrive while an empty case is selected.
     const auto People = CasePeople();
@@ -442,7 +454,7 @@ void AOfficeController::RefreshSelection()
 void AOfficeController::SelectCase(FName SceneId)
 {
     if (!CanInteract() || !bStarted || bConfirm || SelectedCase==SceneId ||
-        (!SceneId.IsNone() && !Session->Read().CaseScenes.Contains(SceneId))) return;
+        !Session->Read().CaseScenes.Contains(SceneId)) return;
     SelectedCase = SceneId;
     RefreshSelection();
     OnDisplay.Broadcast();
@@ -453,7 +465,17 @@ void AOfficeController::SelectPerson(FName Person)
     if (!CanInteract() || !bStarted || bConfirm || !Session->Read().People.Contains(Person)) return;
     SelectedCase = Session->Read().CaseById.FindRef(Person);
     SelectedPerson = Person;
+    RefreshSelection();
     OnDisplay.Broadcast();
+}
+
+void AOfficeController::SelectLead(FName Clue)
+{
+    if (!CanInteract() || !bStarted || bConfirm || (Screen!=EStation::Board && Screen!=EStation::Terminal) ||
+        !UnverifiedLeads().Contains(Clue)) return;
+    SelectedLead = Clue;
+    if (Screen==EStation::Board) OpenStation(EStation::Terminal);
+    else OnDisplay.Broadcast();
 }
 
 void AOfficeController::SelectLine(int32 Line)

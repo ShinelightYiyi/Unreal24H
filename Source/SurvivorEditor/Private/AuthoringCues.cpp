@@ -48,7 +48,7 @@ TArray<FName> CueTargets(ECueHook Hook,const URoomProfile& Profile,const UShiftS
         if (Hook==ECueHook::BeforeOptions)
             Ids.RemoveAll([&](FName Id){const auto* E=Data.Event(Id); return !E || E->Choices.IsEmpty();});
         break;
-    case ECueHook::ClueReceived: case ECueHook::ClueMatched: Append(Data.Clues); break;
+    case ECueHook::ClueReceived: case ECueHook::ClueMatched: Ids=Data.CaseClueIds(); break;
     case ECueHook::SuppliesDelivered: case ECueHook::SuppliesCollected: Append(Data.Items); break;
     case ECueHook::PowerRestored: Ids={"Line1","Line2","Line3"}; break;
     case ECueHook::CaseRevealed:

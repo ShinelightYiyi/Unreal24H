@@ -73,7 +73,6 @@ struct EMPTYPROJECT_API FPersonRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Profile;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FString> Tags;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bOnFirstCard = false;
     UPROPERTY(EditAnywhere) bool bTarget = false;
     UPROPERTY(EditAnywhere) FName VerifyClue;
     UPROPERTY(EditAnywhere) FName SearchClue;
@@ -89,7 +88,8 @@ struct EMPTYPROJECT_API FCaseClueRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Label;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Body;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FName SourceId;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bCanPin = true;
+    UPROPERTY(BlueprintReadOnly) bool bCanPin = true;
+    UPROPERTY(BlueprintReadOnly) bool bNeedsVerification = false;
     // Who the clue concerns. A true association may even be an alibi.
     UPROPERTY(EditAnywhere) TArray<FName> MatchPersonIds;
     // For assessment only. Never expose the case solution in the player snapshot.
@@ -106,7 +106,7 @@ struct EMPTYPROJECT_API FDeskChoiceRow : public FTableRowBase
     UPROPERTY(EditAnywhere) bool bNeedsPower = false;
     UPROPERTY(EditAnywhere) FString FailureText;
     UPROPERTY(EditAnywhere) FString Result;
-    UPROPERTY(EditAnywhere) FName GrantClue;
+    UPROPERTY(EditAnywhere) FName LeadScene;
     UPROPERTY(EditAnywhere) FName GrantItem;
     UPROPERTY(EditAnywhere) FName FollowUp;
     UPROPERTY(EditAnywhere) int32 FollowHour = 0;
@@ -125,10 +125,9 @@ struct EMPTYPROJECT_API FDeskEventRow : public FTableRowBase
     UPROPERTY(EditAnywhere) FName RequireClue;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Title;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine=true)) FString Message;
-    UPROPERTY(EditAnywhere) FName GrantClue;
+    UPROPERTY(EditAnywhere) FName LeadScene;
     UPROPERTY(EditAnywhere) FName GrantItem;
     UPROPERTY(EditAnywhere) FShiftVitals TriggerCost;
-    UPROPERTY(EditAnywhere) bool bHoldBrief = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> Choices;
     UPROPERTY(EditAnywhere) FEventPlacement Plan;
     UPROPERTY(EditAnywhere) TArray<FStoryCondition> Conditions;
@@ -166,7 +165,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Case") FCaseRules CaseRules;
     UPROPERTY(EditAnywhere, Category="Events") FEventScheduleRules EventRules;
     UPROPERTY(EditAnywhere, Category="Events") TArray<FStoryVariable> StoryVariables;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") int32 RulesVersion = 7;
     // Food and water start full. Their initial values also define the refill caps.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals Initial = {5.f, 5.f, 50, 80};
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shift") FShiftVitals HourlyCost = {.5f, .5f, 0, 0};
@@ -180,16 +179,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 LowFailPercent = 45;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=100)) int32 CriticalFailPercent = 75;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") int32 LowTrust = 30;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case", meta=(ClampMin=0, ClampMax=24)) int32 BackupRosterHour = 4;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") int32 CorrectTrust = 15;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") int32 WrongTrust = -25;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") FName RewardItem;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") FName BagClue;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Case") TArray<FName> HourlyClues;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables", meta=(RequiredAssetDataTags="RowStructure=/Script/EmptyProject.SupplyRow")) TObjectPtr<UDataTable> Items;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables") TObjectPtr<UDataTable> Actions;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables") TObjectPtr<UDataTable> Characters;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables") TObjectPtr<UDataTable> Clues;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables") TObjectPtr<UDataTable> Events;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Tables") TObjectPtr<UDataTable> Options;
 
@@ -198,10 +192,10 @@ public:
         return Table && !Id.IsNone() ? Table->FindRow<T>(Id, TEXT("Office"), false) : nullptr;
     }
     const FDeskActionRow* Action(FName Id) const { return Row<FDeskActionRow>(Actions, Id); }
-    const FPersonRow* Person(FName Id) const { return Row<FPersonRow>(Characters, Id); }
-    const FCaseClueRow* Clue(FName Id) const { return Row<FCaseClueRow>(Clues, Id); }
     const FDeskEventRow* Event(FName Id) const { return Row<FDeskEventRow>(Events, Id); }
     const FDeskChoiceRow* Choice(FName Id) const { return Row<FDeskChoiceRow>(Options, Id); }
+    TArray<FName> CaseClueIds() const;
+    bool HasCaseScene(FName Id) const {return CaseRules.Scenes.ContainsByPredicate([Id](const auto& Scene){return Scene.Id==Id;});}
     const FSupplyRow* Item(FName Id) const { return Row<FSupplyRow>(Items, Id); }
 
     UFUNCTION(BlueprintPure, Category="Survivor") bool IsDehydrated(float Water) const { return Water < DryBelow; }

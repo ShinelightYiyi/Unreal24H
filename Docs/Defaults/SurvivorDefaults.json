@@ -144,6 +144,81 @@
 					"TraitCount": 4,
 					"RandomCount": 2,
 					"LeadInterval": 1,
+					"LeadCount": 8,
+					"SuspectPercent": 100,
+					"FalsePercent": 35,
+					"Activities": [
+						{
+							"Id": "NightLog",
+							"Place": "值班室",
+							"Keyword": "交班簿",
+							"Action": "签署了夜班交接记录",
+							"Trait": "Night"
+						},
+						{
+							"Id": "Parking",
+							"Place": "南门",
+							"Keyword": "汽车",
+							"Action": "驾驶登记在本人名下的汽车进入厂区",
+							"Trait": "Car"
+						},
+						{
+							"Id": "Cable",
+							"Place": "配电室",
+							"Keyword": "电缆",
+							"Action": "凭电工证领走一卷电缆",
+							"Trait": "Electrician"
+						},
+						{
+							"Id": "Key",
+							"Place": "涡轮机房",
+							"Keyword": "门禁",
+							"Action": "用高级权限卡打开了隔离门",
+							"Trait": "High"
+						},
+						{
+							"Id": "Patrol",
+							"Place": "围墙",
+							"Keyword": "巡逻",
+							"Action": "使用保安巡更器打卡",
+							"Trait": "Guard"
+						},
+						{
+							"Id": "Shift",
+							"Place": "食堂",
+							"Keyword": "配餐",
+							"Action": "刷早班工卡取走了配餐",
+							"Trait": "Day"
+						},
+						{
+							"Id": "Ride",
+							"Place": "班车站",
+							"Keyword": "班车",
+							"Action": "在无车职工班车名单上签名",
+							"Trait": "Foot"
+						},
+						{
+							"Id": "Duty",
+							"Place": "控制室",
+							"Keyword": "调度表",
+							"Action": "在值班长一栏签字",
+							"Trait": "Chief"
+						},
+						{
+							"Id": "Visitor",
+							"Place": "工具间",
+							"Keyword": "通行证",
+							"Action": "登记了普通权限通行证",
+							"Trait": "Normal"
+						},
+						{
+							"Id": "Switch",
+							"Place": "变压器间",
+							"Keyword": "断路器",
+							"Action": "以电工身份检修了断路器",
+							"Trait": "Electrician"
+						}
+					],
 					"Allowed": [
 						"Day",
 						"Night",
@@ -178,8 +253,8 @@
 							"Slot": 3,
 							"Gate":
 							{
-								"Hour": 0,
-								"RequireClue": "Ticket",
+								"Hour": 1,
+								"RequireClue": null,
 								"RequireEvent": null,
 								"RequireSolved": null,
 								"Conditions": [],
@@ -208,6 +283,74 @@
 					"TraitCount": 4,
 					"RandomCount": 2,
 					"LeadInterval": 1,
+					"LeadCount": 8,
+					"SuspectPercent": 50,
+					"FalsePercent": 35,
+					"Activities": [
+						{
+							"Id": "Vehicle",
+							"Place": "货场",
+							"Keyword": "车辆",
+							"Action": "开走自己登记的车辆",
+							"Trait": "Car"
+						},
+						{
+							"Id": "Night",
+							"Place": "站台",
+							"Keyword": "巡查簿",
+							"Action": "填写了夜班巡查簿",
+							"Trait": "Night"
+						},
+						{
+							"Id": "Morning",
+							"Place": "候车厅",
+							"Keyword": "徽章",
+							"Action": "领取早班徽章",
+							"Trait": "Day"
+						},
+						{
+							"Id": "Route",
+							"Place": "信号楼",
+							"Keyword": "信号",
+							"Action": "以调度员身份改动道岔信号",
+							"Trait": "Dispatcher"
+						},
+						{
+							"Id": "Vault",
+							"Place": "行包库",
+							"Keyword": "保险柜",
+							"Action": "使用高级权限打开了保险柜",
+							"Trait": "High"
+						},
+						{
+							"Id": "Whistle",
+							"Place": "二号站台",
+							"Keyword": "列车",
+							"Action": "使用列车员证登车",
+							"Trait": "Conductor"
+						},
+						{
+							"Id": "Luggage",
+							"Place": "寄存处",
+							"Keyword": "行李",
+							"Action": "出示行李员工牌领取手推车",
+							"Trait": "Porter"
+						},
+						{
+							"Id": "Bus",
+							"Place": "北广场",
+							"Keyword": "班车",
+							"Action": "凭无车职工证搭乘班车",
+							"Trait": "Foot"
+						},
+						{
+							"Id": "Pass",
+							"Place": "票务室",
+							"Keyword": "通行证",
+							"Action": "登记普通权限证件",
+							"Trait": "Normal"
+						}
+					],
 					"Allowed": [
 						"Day",
 						"Night",
@@ -307,7 +450,7 @@
 				"Choices": []
 			}
 		],
-		"RulesVersion": 6,
+		"RulesVersion": 7,
 		"Initial":
 		{
 			"Satiety": 5,
@@ -338,18 +481,9 @@
 		"LowFailPercent": 45,
 		"CriticalFailPercent": 75,
 		"LowTrust": 30,
-		"BackupRosterHour": 4,
 		"CorrectTrust": 15,
 		"WrongTrust": -25,
-		"RewardItem": "Bread",
-		"BagClue": "Ticket",
-		"HourlyClues": [
-			"Gate",
-			"Memo",
-			"Boots",
-			"Bus",
-			"Duty"
-		]
+		"RewardItem": "Bread"
 	},
 	"tables":
 	{
@@ -362,9 +496,9 @@
 					"Priority": 100,
 					"Chance": 100,
 					"RequireClue": null,
-					"Title": "第三联    /    03:00",
-					"Message": "打印机吐出半张日志，旧纸仍卡在里面。电话响了。值班员只在四点前接听。例行情报将在下一整点补发。",
-					"GrantClue": "Jam",
+					"Title": "卡纸警报",
+					"Message": "电厂的加急传真卡在机器里。电话响了，值班员只在四点前接听。",
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -373,7 +507,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": true,
 					"Choices": [
 						"CallDuty",
 						"TakeSheet",
@@ -402,8 +535,8 @@
 					"Chance": 100,
 					"RequireClue": null,
 					"Title": "旧同事来电",
-					"Message": "“别交出原件。看看背面的时间，你比节目更早出现在这里。”",
-					"GrantClue": null,
+					"Message": "“注意电厂的传真。身份代号可能有误，先去终端核实。”",
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -412,7 +545,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -436,8 +568,8 @@
 					"Chance": 100,
 					"RequireClue": null,
 					"Title": "信息部来电",
-					"Message": "“请把 11 号登记目录留下，连同你查过它的证明。”",
-					"GrantClue": null,
+					"Message": "“你查阅过的传输记录已经封存。还有人知道线路编号吗？”",
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -446,7 +578,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -468,10 +599,10 @@
 					"Hour": 1,
 					"Priority": 0,
 					"Chance": 35,
-					"RequireClue": "Ticket",
+					"RequireClue": "Case.Plant.Trace.1",
 					"Title": "异常信号",
 					"Message": "电话线里传来演播室的掌声。你猛地转身，碰翻了水杯。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -480,7 +611,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -504,8 +634,8 @@
 					"Chance": 100,
 					"RequireClue": null,
 					"Title": "班次开始",
-					"Message": "电台反复报时。门已封闭。核对工卡和西门记录。",
-					"GrantClue": null,
+					"Message": "电台反复报时。门已封闭。核对各地的情报，查出潜伏者。",
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -514,7 +644,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -539,7 +668,7 @@
 					"RequireClue": null,
 					"Title": "门口的猫",
 					"Message": "门缝底下伸进来一只沾着紫色复写墨的猫爪。走廊的扩音器说，禁止与访客接触。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -548,7 +677,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [
 						"CatWelcome",
 						"CatDismiss"
@@ -578,7 +706,7 @@
 					"RequireClue": null,
 					"Title": "两下爪声",
 					"Message": "门缝外传来熟悉的两下。你把指尖贴上门板，一阵微弱的震动从另一侧传来。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -587,7 +715,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -620,7 +747,7 @@
 					"RequireClue": null,
 					"Title": "访客登记",
 					"Message": "一张空白访客证被塞进门缝。照片的位置印着一枚紫色爪印，下面盖了拒绝入内的章。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -629,7 +756,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -656,7 +782,7 @@
 					"RequireClue": null,
 					"Title": "猫的谢礼",
 					"Message": "门外传来两下爪声。一小包面包被推进门缝，包装纸上是你的笔迹。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": "Bread",
 					"TriggerCost":
 					{
@@ -665,7 +791,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -699,7 +824,7 @@
 					"RequireClue": null,
 					"Title": "试音",
 					"Message": "墙内传出试音声。数到十一，声音停住了。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -708,7 +833,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -735,7 +859,7 @@
 					"RequireClue": null,
 					"Title": "复写纸",
 					"Message": "你在袖口发现一层紫色粉末，擦掉后又沾上了指尖。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -744,7 +868,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -771,7 +894,7 @@
 					"RequireClue": null,
 					"Title": "点名",
 					"Message": "走廊里有人挨个念工号。轮到你时，答到声从门后传来。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -780,7 +903,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -807,7 +929,7 @@
 					"RequireClue": null,
 					"Title": "杯底",
 					"Message": "桌上的咖啡早已凉透。杯底的水印刚好圈住一行小字，下一班请勿开门。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -816,7 +938,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -843,7 +964,7 @@
 					"RequireClue": null,
 					"Title": "第二声",
 					"Message": "翻页钟走了一下。天花板上传来同样的一声。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -852,7 +973,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -879,7 +999,7 @@
 					"RequireClue": null,
 					"Title": "请稍候",
 					"Message": "听筒还在原位。你却听见自己的声音在哼热线的等待曲。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -888,7 +1008,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -915,7 +1034,7 @@
 					"RequireClue": null,
 					"Title": "皮鞋",
 					"Message": "脚步在门前停了十秒，然后原路退了回去。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -924,7 +1043,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -951,7 +1069,7 @@
 					"RequireClue": null,
 					"Title": "空频道",
 					"Message": "一段广播从墙上的通风口漏进来。播音员正在念今天的失物清单。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -960,7 +1078,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -987,7 +1104,7 @@
 					"RequireClue": null,
 					"Title": "午间休息",
 					"Message": "铃声过后，隔墙传来一排椅子同时挪动的声音。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -996,7 +1113,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1023,7 +1139,7 @@
 					"RequireClue": null,
 					"Title": "名牌",
 					"Message": "桌沿有块拆过名牌的浅色印子。螺孔里还夹着一根红线。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1032,7 +1148,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1059,7 +1174,7 @@
 					"RequireClue": null,
 					"Title": "空白磁带",
 					"Message": "抽屉深处传来倒带声。拉开抽屉，里面只有一只空盒。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1068,7 +1183,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1095,7 +1209,7 @@
 					"RequireClue": null,
 					"Title": "楼层通告",
 					"Message": "广播通知三楼人员撤离。门上贴的疏散图只画了两层。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1104,7 +1218,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1131,7 +1244,7 @@
 					"RequireClue": null,
 					"Title": "迟到的新闻",
 					"Message": "整点新闻从昨天的日期开始。播音员咳了一声，又从头念起。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1140,7 +1253,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1167,7 +1279,7 @@
 					"RequireClue": null,
 					"Title": "接班人",
 					"Message": "有人从门外问你还要多久。你正想回答，他先说出了答案。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1176,7 +1288,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1203,7 +1314,7 @@
 					"RequireClue": null,
 					"Title": "收播",
 					"Message": "扩音器播放了一遍收播曲。末尾有人小声说，再来一遍。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1212,7 +1323,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1239,7 +1349,7 @@
 					"RequireClue": null,
 					"Title": "门把手",
 					"Message": "金属门把手还留着掌心的温度。你已经很久没有碰过它了。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1248,7 +1358,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1275,7 +1384,7 @@
 					"RequireClue": null,
 					"Title": "熄灯检查",
 					"Message": "一束窄光从门缝下扫过，停在你的影子上。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1284,7 +1393,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1311,7 +1419,7 @@
 					"RequireClue": null,
 					"Title": "最后一份副本",
 					"Message": "你在椅子底下摸到一张复写纸。上面有你坐在这把椅子上的轮廓。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"TriggerCost":
 					{
@@ -1320,7 +1428,6 @@
 						"Trust": 0,
 						"Sanity": 0
 					},
-					"bHoldBrief": false,
 					"Choices": [],
 					"Plan":
 					{
@@ -1344,12 +1451,12 @@
 				"fields":
 				{
 					"Action": "CallDuty",
-					"Warning": "得到换岗证词。旧纸退回机内。",
+					"Warning": "请值班员转述电厂情报。原件会退回。",
 					"bSanityRisk": true,
 					"bNeedsPower": false,
 					"FailureText": "你报错了接线暗号。电话被挂断，没拿到证词。",
-					"Result": "值班员挂断了。纸角留着 K7。",
-					"GrantClue": "Roster",
+					"Result": "值班员读出了电厂的加急情报。",
+					"LeadScene": "Plant",
 					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0,
@@ -1365,9 +1472,9 @@
 					"Warning": "取纸会错过电话。",
 					"bSanityRisk": true,
 					"bNeedsPower": false,
-					"FailureText": "手指一抖，第三联在滚轴里碎了。",
-					"Result": "你取出了第三联。听筒里只有忙音。",
-					"GrantClue": "Third",
+					"FailureText": "手指一抖，传真在滚轴里碎了。",
+					"Result": "你抽出卡住的传真，听筒里只有忙音。",
+					"LeadScene": "Plant",
 					"GrantItem": "MindGauge",
 					"FollowUp": "Union",
 					"FollowHour": 6,
@@ -1385,7 +1492,7 @@
 					"bNeedsPower": true,
 					"FailureText": "输错了工号。队列已清空。",
 					"Result": "旧目录还在。信息部已记录本次访问。",
-					"GrantClue": "Index",
+					"LeadScene": "Plant",
 					"GrantItem": "GovReceiver",
 					"FollowUp": "Audit",
 					"FollowHour": 6,
@@ -1402,8 +1509,8 @@
 					"bSanityRisk": false,
 					"bNeedsPower": false,
 					"FailureText": "",
-					"Result": "机器继续运转。半页日志已收好。",
-					"GrantClue": null,
+					"Result": "传真退回机内。常规情报仍会按时送达。",
+					"LeadScene": null,
 					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0,
@@ -1421,7 +1528,7 @@
 					"bNeedsPower": false,
 					"FailureText": "",
 					"Result": "门外安静了片刻。两下轻轻的爪声，和你敲的一样。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0,
@@ -1447,7 +1554,7 @@
 					"bNeedsPower": false,
 					"FailureText": "",
 					"Result": "爪声退到走廊尽头。有人模仿着你的节奏，拍了两下。",
-					"GrantClue": null,
+					"LeadScene": null,
 					"GrantItem": null,
 					"FollowUp": null,
 					"FollowHour": 0,
@@ -1521,7 +1628,7 @@
 				"id": "Verify",
 				"fields":
 				{
-					"Label": "核验纸联",
+					"Label": "核验人物档案",
 					"Verb": "Verify",
 					"Hours": 0,
 					"bStrenuous": false,
@@ -1711,7 +1818,7 @@
 				"id": "TakeSheet",
 				"fields":
 				{
-					"Label": "取出旧纸联",
+					"Label": "取出加急传真",
 					"Verb": "Option",
 					"Hours": 1,
 					"bStrenuous": true,
@@ -1860,323 +1967,6 @@
 				}
 			}
 		],
-		"Characters": [
-			{
-				"id": "Elena",
-				"fields":
-				{
-					"Label": "伊莲娜",
-					"Profile": "档案员  /  蓝联  /  工号 17。她说自己一直在资料室。",
-					"Tags": [
-						"夜班",
-						"无车"
-					],
-					"bOnFirstCard": true,
-					"bTarget": true,
-					"VerifyClue": "Log17",
-					"SearchClue": "Ink",
-					"LockerClue": "Glass",
-					"Voice": "雨声。有人走了七步，在西门停下。",
-					"Memory": "她念出了你的工号。玻璃底片，柜号 17。"
-				}
-			},
-			{
-				"id": "Aaron",
-				"fields":
-				{
-					"Label": "亚伦",
-					"Profile": "检修工  /  蓝联  /  工号 23。袖口留有蓝色印泥。",
-					"Tags": [
-						"夜班",
-						"有车"
-					],
-					"bOnFirstCard": true,
-					"bTarget": false,
-					"VerifyClue": "Log23",
-					"SearchClue": "Valve",
-					"LockerClue": "Pump",
-					"Voice": "录音里有水泵的低鸣，又夹着广播声。",
-					"Memory": "他在替另一个人打卡。泵房记录在 23 号柜。"
-				}
-			},
-			{
-				"id": "Rosa",
-				"fields":
-				{
-					"Label": "罗莎",
-					"Profile": "会计  /  白联  /  工号 32。她听到过两次打卡声。",
-					"Tags": [
-						"早班",
-						"无车"
-					],
-					"bOnFirstCard": false,
-					"bTarget": false,
-					"VerifyClue": "Duty",
-					"SearchClue": "Bus",
-					"LockerClue": "Pump",
-					"Voice": "有人把两张卡叠在一起。",
-					"Memory": "她在车上记下泵房的轮值时间。柜号 23。"
-				}
-			},
-			{
-				"id": "Miller",
-				"fields":
-				{
-					"Label": "米勒",
-					"Profile": "调度员  /  黄联  /  工号 44。他收过一份换岗申请。",
-					"Tags": [
-						"早班",
-						"有车"
-					],
-					"bOnFirstCard": false,
-					"bTarget": false,
-					"VerifyClue": "Duty",
-					"SearchClue": "Roster",
-					"LockerClue": "Glass",
-					"Voice": "他对着观察窗说，这不是第一次。",
-					"Memory": "有人取走了登记本。17 号柜留着玻璃底片。"
-				}
-			}
-		],
-		"Clues": [
-			{
-				"id": "Ticket",
-				"fields":
-				{
-					"Label": "袋底的纸联",
-					"Body": "西门补领单   /   22:09。蓝联领取人勾了两栏，夜班、无私家车。",
-					"SourceId": "K7",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Log17",
-				"fields":
-				{
-					"Label": "蓝联底册 · 17",
-					"Body": "22:09，17 号在西门签领蓝联。当事人自称没有离开档案室。",
-					"SourceId": "K7",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Log23",
-				"fields":
-				{
-					"Label": "蓝联底册 · 23",
-					"Body": "23 号的蓝联于 21:40 作废。他没有补领。",
-					"SourceId": "K7",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Aaron"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Gate",
-				"fields":
-				{
-					"Label": "西门记录",
-					"Body": "22:10 交接记录被换。唯一进门者步行，胸牌末位是 7。",
-					"SourceId": "WEST",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Memo",
-				"fields":
-				{
-					"Label": "值班员便笺",
-					"Body": "03:00 到 04:00 只接一次电话。听见打印机响就回拨。",
-					"SourceId": "NOTE",
-					"bCanPin": false,
-					"MatchPersonIds": [],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Boots",
-				"fields":
-				{
-					"Label": "门房照片",
-					"Body": "西门水渍里只有一双平底鞋印。档案室发的是平底鞋。",
-					"SourceId": "PHOTO",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Bus",
-				"fields":
-				{
-					"Label": "夜班车票",
-					"Body": "22:08，32 和 44 号在东站上车，距西门二十分钟。",
-					"SourceId": "BUS",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Rosa",
-						"Miller"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Duty",
-				"fields":
-				{
-					"Label": "轮值签收",
-					"Body": "西门只收蓝联。罗莎和米勒均无蓝联。",
-					"SourceId": "SHIFT",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Rosa",
-						"Miller"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Ink",
-				"fields":
-				{
-					"Label": "搜查 · 复写带",
-					"Body": "17 号桌下有一截复写带。上面印着西门交接单新改过的编号。",
-					"SourceId": "TAPE",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Valve",
-				"fields":
-				{
-					"Label": "搜查 · 借用单",
-					"Body": "22:05，亚伦借走泵房钥匙。",
-					"SourceId": "TOOLS",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Aaron"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Glass",
-				"fields":
-				{
-					"Label": "原件 · 玻璃底片",
-					"Body": "22:10，玻璃映出西门内侧的 17 号工牌，持有人正在替换纸页。",
-					"SourceId": "FILM",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Pump",
-				"fields":
-				{
-					"Label": "原件 · 泵房签字",
-					"Body": "22:10，亚伦在泵房签字，另有两名目击者。",
-					"SourceId": "PUMP",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Aaron"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Roster",
-				"fields":
-				{
-					"Label": "值班员证词",
-					"Body": "值班员确认，工号 17 和 23 昨夜换过岗。两张蓝联只有一张仍然有效。",
-					"SourceId": "CALL",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena",
-						"Aaron"
-					],
-					"Supports": []
-				}
-			},
-			{
-				"id": "Third",
-				"fields":
-				{
-					"Label": "第三联 · 18:40",
-					"Body": "署名 17。背面印着 K7 受试登记：18:40，11 号。节目在 20:10 才开奖。",
-					"SourceId": "PAPER",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Index",
-				"fields":
-				{
-					"Label": "打印队列 · 19:00",
-					"Body": "17 号重印过交接记录。K7 目录里，11 号的工号与你相同。",
-					"SourceId": "QUEUE",
-					"bCanPin": true,
-					"MatchPersonIds": [
-						"Elena"
-					],
-					"Supports": [
-						"Elena"
-					]
-				}
-			},
-			{
-				"id": "Jam",
-				"fields":
-				{
-					"Label": "半页日志",
-					"Body": "每七天重复一次异常测试，署名被卷在打印机里。",
-					"SourceId": "SCRAP",
-					"bCanPin": false,
-					"MatchPersonIds": [],
-					"Supports": []
-				}
-			}
-		],
 		"Items": [
 			{
 				"id": "Bread",
@@ -2294,11 +2084,11 @@
 				"editable": true,
 				"type": "string"
 			},
-			"GrantClue":
+			"LeadScene":
 			{
 				"editable": true,
 				"type": "id",
-				"targetTable": "Clues"
+				"targetTable": "Scenes"
 			},
 			"GrantItem":
 			{
@@ -2343,11 +2133,6 @@
 						"unit": "points"
 					}
 				}
-			},
-			"bHoldBrief":
-			{
-				"editable": true,
-				"type": "boolean"
 			},
 			"Choices":
 			{
@@ -2520,11 +2305,11 @@
 				"editable": true,
 				"type": "string"
 			},
-			"GrantClue":
+			"LeadScene":
 			{
 				"editable": true,
 				"type": "id",
-				"targetTable": "Clues"
+				"targetTable": "Scenes"
 			},
 			"GrantItem":
 			{
@@ -2730,100 +2515,6 @@
 					"Worker",
 					"Operator"
 				]
-			}
-		},
-		"Characters":
-		{
-			"Label":
-			{
-				"editable": true,
-				"type": "string"
-			},
-			"Profile":
-			{
-				"editable": true,
-				"type": "string"
-			},
-			"Tags":
-			{
-				"editable": true,
-				"array": true,
-				"type": "string"
-			},
-			"bOnFirstCard":
-			{
-				"editable": true,
-				"type": "boolean"
-			},
-			"bTarget":
-			{
-				"editable": true,
-				"type": "boolean"
-			},
-			"VerifyClue":
-			{
-				"editable": true,
-				"type": "id",
-				"targetTable": "Clues"
-			},
-			"SearchClue":
-			{
-				"editable": true,
-				"type": "id",
-				"targetTable": "Clues"
-			},
-			"LockerClue":
-			{
-				"editable": true,
-				"type": "id",
-				"targetTable": "Clues"
-			},
-			"Voice":
-			{
-				"editable": true,
-				"type": "string"
-			},
-			"Memory":
-			{
-				"editable": true,
-				"type": "string"
-			}
-		},
-		"Clues":
-		{
-			"Label":
-			{
-				"editable": true,
-				"type": "string"
-			},
-			"Body":
-			{
-				"editable": true,
-				"type": "string"
-			},
-			"SourceId":
-			{
-				"editable": true,
-				"type": "id"
-			},
-			"bCanPin":
-			{
-				"editable": true,
-				"type": "boolean"
-			},
-			"MatchPersonIds":
-			{
-				"editable": true,
-				"array": true,
-				"type": "id",
-				"targetTable": "Characters"
-			},
-			"Supports":
-			{
-				"editable": true,
-				"array": true,
-				"type": "id",
-				"targetTable": "Characters"
 			}
 		},
 		"Items":
@@ -3065,6 +2756,65 @@
 								"unit": "gameHours",
 								"min": 0,
 								"max": 23
+							},
+							"LeadCount":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "points",
+								"min": 1,
+								"max": 24
+							},
+							"SuspectPercent":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "percent",
+								"min": 0,
+								"max": 100
+							},
+							"FalsePercent":
+							{
+								"editable": true,
+								"type": "integer",
+								"unit": "percent",
+								"min": 0,
+								"max": 100
+							},
+							"Activities":
+							{
+								"editable": true,
+								"array": true,
+								"type": "object",
+								"fields":
+								{
+									"Id":
+									{
+										"editable": true,
+										"type": "id"
+									},
+									"Place":
+									{
+										"editable": true,
+										"type": "string"
+									},
+									"Keyword":
+									{
+										"editable": true,
+										"type": "string"
+									},
+									"Action":
+									{
+										"editable": true,
+										"type": "string"
+									},
+									"Trait":
+									{
+										"editable": true,
+										"type": "id",
+										"targetTable": "Traits"
+									}
+								}
 							},
 							"Allowed":
 							{
@@ -3596,14 +3346,6 @@
 				"type": "integer",
 				"unit": "points"
 			},
-			"BackupRosterHour":
-			{
-				"editable": true,
-				"type": "integer",
-				"unit": "gameHour",
-				"min": 0,
-				"max": 24
-			},
 			"CorrectTrust":
 			{
 				"editable": true,
@@ -3621,19 +3363,6 @@
 				"editable": true,
 				"type": "id",
 				"targetTable": "Items"
-			},
-			"BagClue":
-			{
-				"editable": true,
-				"type": "id",
-				"targetTable": "Clues"
-			},
-			"HourlyClues":
-			{
-				"editable": true,
-				"array": true,
-				"type": "id",
-				"targetTable": "Clues"
 			}
 		}
 	},
@@ -3991,11 +3720,11 @@
 			}
 		}
 	},
-	"revision": "b3da939f895ee45dca10c140116bc934",
-	"formatVersion": 2,
+	"revision": "b36d97bb1f7de2aba3ae219aab8409a1",
+	"formatVersion": 3,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
-	"rulesVersion": 6,
+	"rulesVersion": 7,
 	"readOnly": true,
 	"modes":
 	{
@@ -4023,6 +3752,76 @@
 			"field": "CaseRules.Traits[10].Excludes[0]",
 			"targetTable": "Traits",
 			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[0].Trait",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[1].Trait",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[2].Trait",
+			"targetTable": "Traits",
+			"targetId": "Electrician"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[3].Trait",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[4].Trait",
+			"targetTable": "Traits",
+			"targetId": "Guard"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[5].Trait",
+			"targetTable": "Traits",
+			"targetId": "Day"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[6].Trait",
+			"targetTable": "Traits",
+			"targetId": "Foot"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[7].Trait",
+			"targetTable": "Traits",
+			"targetId": "Chief"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[8].Trait",
+			"targetTable": "Traits",
+			"targetId": "Normal"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[0].Activities[9].Trait",
+			"targetTable": "Traits",
+			"targetId": "Electrician"
 		},
 		{
 			"sourceTable": "Settings",
@@ -4125,9 +3924,65 @@
 		{
 			"sourceTable": "Settings",
 			"sourceId": "DA_GameSettings",
-			"field": "CaseRules.Scenes[0].Appearances[0].Gate.RequireClue",
-			"targetTable": "Clues",
-			"targetId": "Ticket"
+			"field": "CaseRules.Scenes[1].Activities[0].Trait",
+			"targetTable": "Traits",
+			"targetId": "Car"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[1].Trait",
+			"targetTable": "Traits",
+			"targetId": "Night"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[2].Trait",
+			"targetTable": "Traits",
+			"targetId": "Day"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[3].Trait",
+			"targetTable": "Traits",
+			"targetId": "Dispatcher"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[4].Trait",
+			"targetTable": "Traits",
+			"targetId": "High"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[5].Trait",
+			"targetTable": "Traits",
+			"targetId": "Conductor"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[6].Trait",
+			"targetTable": "Traits",
+			"targetId": "Porter"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[7].Trait",
+			"targetTable": "Traits",
+			"targetId": "Foot"
+		},
+		{
+			"sourceTable": "Settings",
+			"sourceId": "DA_GameSettings",
+			"field": "CaseRules.Scenes[1].Activities[8].Trait",
+			"targetTable": "Traits",
+			"targetId": "Normal"
 		},
 		{
 			"sourceTable": "Settings",
@@ -4242,55 +4097,6 @@
 			"targetId": "Bread"
 		},
 		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "BagClue",
-			"targetTable": "Clues",
-			"targetId": "Ticket"
-		},
-		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "HourlyClues[0]",
-			"targetTable": "Clues",
-			"targetId": "Gate"
-		},
-		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "HourlyClues[1]",
-			"targetTable": "Clues",
-			"targetId": "Memo"
-		},
-		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "HourlyClues[2]",
-			"targetTable": "Clues",
-			"targetId": "Boots"
-		},
-		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "HourlyClues[3]",
-			"targetTable": "Clues",
-			"targetId": "Bus"
-		},
-		{
-			"sourceTable": "Settings",
-			"sourceId": "DA_GameSettings",
-			"field": "HourlyClues[4]",
-			"targetTable": "Clues",
-			"targetId": "Duty"
-		},
-		{
-			"sourceTable": "Events",
-			"sourceId": "EVT_PRINT_03",
-			"field": "GrantClue",
-			"targetTable": "Clues",
-			"targetId": "Jam"
-		},
-		{
 			"sourceTable": "Events",
 			"sourceId": "EVT_PRINT_03",
 			"field": "Choices[0]",
@@ -4323,7 +4129,7 @@
 			"sourceId": "Voice",
 			"field": "RequireClue",
 			"targetTable": "Clues",
-			"targetId": "Ticket"
+			"targetId": "Case.Plant.Trace.1"
 		},
 		{
 			"sourceTable": "Events",
@@ -4433,9 +4239,9 @@
 		{
 			"sourceTable": "Options",
 			"sourceId": "CallDuty",
-			"field": "GrantClue",
-			"targetTable": "Clues",
-			"targetId": "Roster"
+			"field": "LeadScene",
+			"targetTable": "Scenes",
+			"targetId": "Plant"
 		},
 		{
 			"sourceTable": "Options",
@@ -4447,9 +4253,9 @@
 		{
 			"sourceTable": "Options",
 			"sourceId": "TakeSheet",
-			"field": "GrantClue",
-			"targetTable": "Clues",
-			"targetId": "Third"
+			"field": "LeadScene",
+			"targetTable": "Scenes",
+			"targetId": "Plant"
 		},
 		{
 			"sourceTable": "Options",
@@ -4475,9 +4281,9 @@
 		{
 			"sourceTable": "Options",
 			"sourceId": "ReadQueue",
-			"field": "GrantClue",
-			"targetTable": "Clues",
-			"targetId": "Index"
+			"field": "LeadScene",
+			"targetTable": "Scenes",
+			"targetId": "Plant"
 		},
 		{
 			"sourceTable": "Options",
@@ -4541,599 +4347,440 @@
 			"field": "ExcludeEvents[1]",
 			"targetTable": "Events",
 			"targetId": "CatGift"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Elena",
-			"field": "VerifyClue",
-			"targetTable": "Clues",
-			"targetId": "Log17"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Elena",
-			"field": "SearchClue",
-			"targetTable": "Clues",
-			"targetId": "Ink"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Elena",
-			"field": "LockerClue",
-			"targetTable": "Clues",
-			"targetId": "Glass"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Aaron",
-			"field": "VerifyClue",
-			"targetTable": "Clues",
-			"targetId": "Log23"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Aaron",
-			"field": "SearchClue",
-			"targetTable": "Clues",
-			"targetId": "Valve"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Aaron",
-			"field": "LockerClue",
-			"targetTable": "Clues",
-			"targetId": "Pump"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Rosa",
-			"field": "VerifyClue",
-			"targetTable": "Clues",
-			"targetId": "Duty"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Rosa",
-			"field": "SearchClue",
-			"targetTable": "Clues",
-			"targetId": "Bus"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Rosa",
-			"field": "LockerClue",
-			"targetTable": "Clues",
-			"targetId": "Pump"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Miller",
-			"field": "VerifyClue",
-			"targetTable": "Clues",
-			"targetId": "Duty"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Miller",
-			"field": "SearchClue",
-			"targetTable": "Clues",
-			"targetId": "Roster"
-		},
-		{
-			"sourceTable": "Characters",
-			"sourceId": "Miller",
-			"field": "LockerClue",
-			"targetTable": "Clues",
-			"targetId": "Glass"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Ticket",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Log17",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Log17",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Log23",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Aaron"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Gate",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Gate",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Boots",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Boots",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Bus",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Rosa"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Bus",
-			"field": "MatchPersonIds[1]",
-			"targetTable": "Characters",
-			"targetId": "Miller"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Duty",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Rosa"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Duty",
-			"field": "MatchPersonIds[1]",
-			"targetTable": "Characters",
-			"targetId": "Miller"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Ink",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Ink",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Valve",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Aaron"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Glass",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Glass",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Pump",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Aaron"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Roster",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Roster",
-			"field": "MatchPersonIds[1]",
-			"targetTable": "Characters",
-			"targetId": "Aaron"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Third",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Third",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Index",
-			"field": "MatchPersonIds[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
-		},
-		{
-			"sourceTable": "Clues",
-			"sourceId": "Index",
-			"field": "Supports[0]",
-			"targetTable": "Characters",
-			"targetId": "Elena"
 		}
 	],
 	"caseGraph":
 	{
-		"version": 1,
+		"version": 2,
+		"seed": 240011,
 		"authorOnly": true,
-		"edges": [
+		"plan":
+		{
+			"scenes": [
+				{
+					"id": "Plant",
+					"label": "北区电厂",
+					"signature": [
+						"Night",
+						"Car",
+						"Electrician"
+					],
+					"people": [
+						{
+							"id": "Case.Plant.1",
+							"label": "维拉",
+							"traits": [
+								"Night",
+								"Car",
+								"Electrician",
+								"High"
+							],
+							"bSpy": true
+						},
+						{
+							"id": "Case.Plant.2",
+							"label": "格蕾丝",
+							"traits": [
+								"Day",
+								"Foot",
+								"Guard",
+								"Normal"
+							],
+							"bSpy": false
+						},
+						{
+							"id": "Case.Plant.3",
+							"label": "沃尔特",
+							"traits": [
+								"Night",
+								"Car",
+								"Guard",
+								"Normal"
+							],
+							"bSpy": false
+						},
+						{
+							"id": "Case.Plant.4",
+							"label": "乔治",
+							"traits": [
+								"Night",
+								"Car",
+								"Chief",
+								"High"
+							],
+							"bSpy": false
+						}
+					],
+					"leads": [
+						{
+							"activity": "NightLog",
+							"trait": "Night",
+							"person": "Case.Plant.1",
+							"minute": 1259,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": false
+						},
+						{
+							"activity": "Parking",
+							"trait": "Car",
+							"person": "Case.Plant.1",
+							"minute": 658,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": false
+						},
+						{
+							"activity": "Cable",
+							"trait": "Electrician",
+							"person": "Case.Plant.1",
+							"minute": 112,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": false
+						},
+						{
+							"activity": "Shift",
+							"trait": "Day",
+							"person": "Case.Plant.2",
+							"minute": 444,
+							"bSuspected": true,
+							"bReportedSpy": true,
+							"bTrue": false
+						},
+						{
+							"activity": "Key",
+							"trait": "High",
+							"person": "Case.Plant.4",
+							"minute": 1100,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": true
+						},
+						{
+							"activity": "Visitor",
+							"trait": "Normal",
+							"person": "Case.Plant.3",
+							"minute": 1080,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": true
+						},
+						{
+							"activity": "Patrol",
+							"trait": "Guard",
+							"person": "Case.Plant.3",
+							"minute": 1417,
+							"bSuspected": true,
+							"bReportedSpy": true,
+							"bTrue": false
+						},
+						{
+							"activity": "Switch",
+							"trait": "Electrician",
+							"person": "Case.Plant.1",
+							"minute": 193,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": false
+						}
+					]
+				},
+				{
+					"id": "Station",
+					"label": "中央车站",
+					"signature": [
+						"Car",
+						"Night",
+						"High"
+					],
+					"people": [
+						{
+							"id": "Case.Station.1",
+							"label": "弗兰克",
+							"traits": [
+								"Night",
+								"Car",
+								"Conductor",
+								"High"
+							],
+							"bSpy": true
+						},
+						{
+							"id": "Case.Station.2",
+							"label": "伊凡",
+							"traits": [
+								"Night",
+								"Car",
+								"Conductor",
+								"Normal"
+							],
+							"bSpy": false
+						},
+						{
+							"id": "Case.Station.3",
+							"label": "安娜",
+							"traits": [
+								"Night",
+								"Car",
+								"Porter",
+								"Normal"
+							],
+							"bSpy": false
+						},
+						{
+							"id": "Case.Station.4",
+							"label": "罗曼",
+							"traits": [
+								"Day",
+								"Car",
+								"Dispatcher",
+								"Normal"
+							],
+							"bSpy": false
+						},
+						{
+							"id": "Case.Station.5",
+							"label": "卡尔",
+							"traits": [
+								"Night",
+								"Car",
+								"Conductor",
+								"High"
+							],
+							"bSpy": true
+						}
+					],
+					"leads": [
+						{
+							"activity": "Vehicle",
+							"trait": "Car",
+							"person": "Case.Station.5",
+							"minute": 1207,
+							"bSuspected": false,
+							"bReportedSpy": true,
+							"bTrue": true
+						},
+						{
+							"activity": "Night",
+							"trait": "Night",
+							"person": "Case.Station.5",
+							"minute": 851,
+							"bSuspected": false,
+							"bReportedSpy": true,
+							"bTrue": true
+						},
+						{
+							"activity": "Vault",
+							"trait": "High",
+							"person": "Case.Station.5",
+							"minute": 1408,
+							"bSuspected": false,
+							"bReportedSpy": true,
+							"bTrue": true
+						},
+						{
+							"activity": "Vault",
+							"trait": "High",
+							"person": "Case.Station.1",
+							"minute": 682,
+							"bSuspected": true,
+							"bReportedSpy": true,
+							"bTrue": true
+						},
+						{
+							"activity": "Vehicle",
+							"trait": "Car",
+							"person": "Case.Station.5",
+							"minute": 496,
+							"bSuspected": false,
+							"bReportedSpy": true,
+							"bTrue": true
+						},
+						{
+							"activity": "Whistle",
+							"trait": "Conductor",
+							"person": "Case.Station.2",
+							"minute": 469,
+							"bSuspected": false,
+							"bReportedSpy": false,
+							"bTrue": true
+						},
+						{
+							"activity": "Luggage",
+							"trait": "Porter",
+							"person": "Case.Station.3",
+							"minute": 1168,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": true
+						},
+						{
+							"activity": "Route",
+							"trait": "Dispatcher",
+							"person": "Case.Station.4",
+							"minute": 29,
+							"bSuspected": true,
+							"bReportedSpy": false,
+							"bTrue": true
+						}
+					]
+				}
+			]
+		},
+		"leads": [
 			{
-				"kind": "Bag",
-				"clue": "Ticket"
+				"id": "Case.Plant.Trace.1",
+				"body": "20:59  /  北区电厂 · 值班室  /  疑似非间谍  /  签署了夜班交接记录",
+				"verifiedBody": "核验更正  /  20:59  /  北区电厂 · 值班室  /  确定间谍  /  签署了夜班交接记录",
+				"matches": [
+					"Case.Plant.1",
+					"Case.Plant.3",
+					"Case.Plant.4"
+				]
 			},
 			{
-				"kind": "Hourly",
-				"clue": "Gate",
-				"hour": 1
+				"id": "Case.Plant.Trace.2",
+				"body": "10:58  /  北区电厂 · 南门  /  疑似非间谍  /  驾驶登记在本人名下的汽车进入厂区",
+				"verifiedBody": "核验更正  /  10:58  /  北区电厂 · 南门  /  确定间谍  /  驾驶登记在本人名下的汽车进入厂区",
+				"matches": [
+					"Case.Plant.1",
+					"Case.Plant.3",
+					"Case.Plant.4"
+				]
 			},
 			{
-				"kind": "Hourly",
-				"clue": "Memo",
-				"hour": 2
+				"id": "Case.Plant.Trace.3",
+				"body": "01:52  /  北区电厂 · 配电室  /  疑似非间谍  /  凭电工证领走一卷电缆",
+				"verifiedBody": "核验更正  /  01:52  /  北区电厂 · 配电室  /  确定间谍  /  凭电工证领走一卷电缆",
+				"matches": [
+					"Case.Plant.1"
+				]
 			},
 			{
-				"kind": "Hourly",
-				"clue": "Boots",
-				"hour": 3
+				"id": "Case.Plant.Trace.4",
+				"body": "07:24  /  北区电厂 · 食堂  /  疑似间谍  /  刷早班工卡取走了配餐",
+				"verifiedBody": "核验更正  /  07:24  /  北区电厂 · 食堂  /  确定非间谍  /  刷早班工卡取走了配餐",
+				"matches": [
+					"Case.Plant.2"
+				]
 			},
 			{
-				"kind": "Hourly",
-				"clue": "Bus",
-				"hour": 4
+				"id": "Case.Plant.Trace.5",
+				"body": "18:20  /  北区电厂 · 涡轮机房  /  疑似非间谍  /  用高级权限卡打开了隔离门",
+				"verifiedBody": "核验属实  /  18:20  /  北区电厂 · 涡轮机房  /  确定非间谍  /  用高级权限卡打开了隔离门",
+				"matches": [
+					"Case.Plant.1",
+					"Case.Plant.4"
+				]
 			},
 			{
-				"kind": "Hourly",
-				"clue": "Duty",
-				"hour": 5
+				"id": "Case.Plant.Trace.6",
+				"body": "18:00  /  北区电厂 · 工具间  /  疑似非间谍  /  登记了普通权限通行证",
+				"verifiedBody": "核验属实  /  18:00  /  北区电厂 · 工具间  /  确定非间谍  /  登记了普通权限通行证",
+				"matches": [
+					"Case.Plant.2",
+					"Case.Plant.3"
+				]
 			},
 			{
-				"kind": "Verify",
-				"clue": "Log17",
-				"person": "Elena"
+				"id": "Case.Plant.Trace.7",
+				"body": "23:37  /  北区电厂 · 围墙  /  疑似间谍  /  使用保安巡更器打卡",
+				"verifiedBody": "核验更正  /  23:37  /  北区电厂 · 围墙  /  确定非间谍  /  使用保安巡更器打卡",
+				"matches": [
+					"Case.Plant.2",
+					"Case.Plant.3"
+				]
 			},
 			{
-				"kind": "Search",
-				"clue": "Ink",
-				"person": "Elena"
+				"id": "Case.Plant.Trace.8",
+				"body": "03:13  /  北区电厂 · 变压器间  /  疑似非间谍  /  以电工身份检修了断路器",
+				"verifiedBody": "核验更正  /  03:13  /  北区电厂 · 变压器间  /  确定间谍  /  以电工身份检修了断路器",
+				"matches": [
+					"Case.Plant.1"
+				]
 			},
 			{
-				"kind": "Locker",
-				"clue": "Glass",
-				"person": "Elena"
+				"id": "Case.Station.Trace.1",
+				"body": "20:07  /  中央车站 · 货场  /  确定间谍  /  开走自己登记的车辆",
+				"verifiedBody": "",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.2",
+					"Case.Station.3",
+					"Case.Station.4",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Verify",
-				"clue": "Log23",
-				"person": "Aaron"
+				"id": "Case.Station.Trace.2",
+				"body": "14:11  /  中央车站 · 站台  /  确定间谍  /  填写了夜班巡查簿",
+				"verifiedBody": "",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.2",
+					"Case.Station.3",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Search",
-				"clue": "Valve",
-				"person": "Aaron"
+				"id": "Case.Station.Trace.3",
+				"body": "23:28  /  中央车站 · 行包库  /  确定间谍  /  使用高级权限打开了保险柜",
+				"verifiedBody": "",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Locker",
-				"clue": "Pump",
-				"person": "Aaron"
+				"id": "Case.Station.Trace.4",
+				"body": "11:22  /  中央车站 · 行包库  /  疑似间谍  /  使用高级权限打开了保险柜",
+				"verifiedBody": "核验属实  /  11:22  /  中央车站 · 行包库  /  确定间谍  /  使用高级权限打开了保险柜",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Verify",
-				"clue": "Duty",
-				"person": "Rosa"
+				"id": "Case.Station.Trace.5",
+				"body": "08:16  /  中央车站 · 货场  /  确定间谍  /  开走自己登记的车辆",
+				"verifiedBody": "",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.2",
+					"Case.Station.3",
+					"Case.Station.4",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Search",
-				"clue": "Bus",
-				"person": "Rosa"
+				"id": "Case.Station.Trace.6",
+				"body": "07:49  /  中央车站 · 二号站台  /  确定非间谍  /  使用列车员证登车",
+				"verifiedBody": "",
+				"matches": [
+					"Case.Station.1",
+					"Case.Station.2",
+					"Case.Station.5"
+				]
 			},
 			{
-				"kind": "Locker",
-				"clue": "Pump",
-				"person": "Rosa"
+				"id": "Case.Station.Trace.7",
+				"body": "19:28  /  中央车站 · 寄存处  /  疑似非间谍  /  出示行李员工牌领取手推车",
+				"verifiedBody": "核验属实  /  19:28  /  中央车站 · 寄存处  /  确定非间谍  /  出示行李员工牌领取手推车",
+				"matches": [
+					"Case.Station.3"
+				]
 			},
 			{
-				"kind": "Verify",
-				"clue": "Duty",
-				"person": "Miller"
-			},
-			{
-				"kind": "Search",
-				"clue": "Roster",
-				"person": "Miller"
-			},
-			{
-				"kind": "Locker",
-				"clue": "Glass",
-				"person": "Miller"
-			},
-			{
-				"kind": "Require",
-				"clue": "Ticket",
-				"event": "Voice",
-				"hour": 1
-			},
-			{
-				"kind": "Grant",
-				"clue": "Jam",
-				"event": "EVT_PRINT_03",
-				"hour": 3
-			},
-			{
-				"kind": "Choice",
-				"clue": "Roster",
-				"event": "EVT_PRINT_03",
-				"option": "CallDuty",
-				"hour": 4
-			},
-			{
-				"kind": "Choice",
-				"clue": "Third",
-				"event": "EVT_PRINT_03",
-				"option": "TakeSheet",
-				"hour": 4
-			},
-			{
-				"kind": "Choice",
-				"clue": "Index",
-				"event": "EVT_PRINT_03",
-				"option": "ReadQueue",
-				"hour": 4
-			},
-			{
-				"kind": "Match",
-				"clue": "Ticket",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Log17",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Log17",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Log23",
-				"person": "Aaron"
-			},
-			{
-				"kind": "Match",
-				"clue": "Gate",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Gate",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Boots",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Boots",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Bus",
-				"person": "Rosa"
-			},
-			{
-				"kind": "Match",
-				"clue": "Bus",
-				"person": "Miller"
-			},
-			{
-				"kind": "Match",
-				"clue": "Duty",
-				"person": "Rosa"
-			},
-			{
-				"kind": "Match",
-				"clue": "Duty",
-				"person": "Miller"
-			},
-			{
-				"kind": "Match",
-				"clue": "Ink",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Ink",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Valve",
-				"person": "Aaron"
-			},
-			{
-				"kind": "Match",
-				"clue": "Glass",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Glass",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Pump",
-				"person": "Aaron"
-			},
-			{
-				"kind": "Match",
-				"clue": "Roster",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Roster",
-				"person": "Aaron"
-			},
-			{
-				"kind": "Match",
-				"clue": "Third",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Third",
-				"person": "Elena"
-			},
-			{
-				"kind": "Match",
-				"clue": "Index",
-				"person": "Elena"
-			},
-			{
-				"kind": "Support",
-				"clue": "Index",
-				"person": "Elena"
+				"id": "Case.Station.Trace.8",
+				"body": "00:29  /  中央车站 · 信号楼  /  疑似非间谍  /  以调度员身份改动道岔信号",
+				"verifiedBody": "核验属实  /  00:29  /  中央车站 · 信号楼  /  确定非间谍  /  以调度员身份改动道岔信号",
+				"matches": [
+					"Case.Station.4"
+				]
 			}
 		],
-		"sourceGroups": [
-			{
-				"sourceId": "BUS",
-				"clues": [
-					"Bus"
-				]
-			},
-			{
-				"sourceId": "CALL",
-				"clues": [
-					"Roster"
-				]
-			},
-			{
-				"sourceId": "FILM",
-				"clues": [
-					"Glass"
-				]
-			},
-			{
-				"sourceId": "K7",
-				"clues": [
-					"Log17",
-					"Log23",
-					"Ticket"
-				]
-			},
-			{
-				"sourceId": "NOTE",
-				"clues": [
-					"Memo"
-				]
-			},
-			{
-				"sourceId": "PAPER",
-				"clues": [
-					"Third"
-				]
-			},
-			{
-				"sourceId": "PHOTO",
-				"clues": [
-					"Boots"
-				]
-			},
-			{
-				"sourceId": "PUMP",
-				"clues": [
-					"Pump"
-				]
-			},
-			{
-				"sourceId": "QUEUE",
-				"clues": [
-					"Index"
-				]
-			},
-			{
-				"sourceId": "SCRAP",
-				"clues": [
-					"Jam"
-				]
-			},
-			{
-				"sourceId": "SHIFT",
-				"clues": [
-					"Duty"
-				]
-			},
-			{
-				"sourceId": "TAPE",
-				"clues": [
-					"Ink"
-				]
-			},
-			{
-				"sourceId": "TOOLS",
-				"clues": [
-					"Valve"
-				]
-			},
-			{
-				"sourceId": "WEST",
-				"clues": [
-					"Gate"
-				]
-			}
-		],
-		"warnings": [
-			"K7  同源材料对同一人最多计一份。  Ticket、Log17、Log23"
-		],
+		"warnings": [],
 		"errors": []
 	}
 }

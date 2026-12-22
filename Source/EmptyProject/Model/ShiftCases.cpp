@@ -35,9 +35,7 @@ void UShiftSettings::CheckCaseRules(TArray<FString>& Errors) const
 {
     FCasePlan Trial;
     if (!FCasePlan::Build(CaseRules,EventRules.FixedSeed,Trial,Errors)) return;
-    for (const UDataTable* Table:{Characters.Get(),Clues.Get()})
-        for (FName Id:Table->GetRowNames())
-            if (Id.ToString().StartsWith(TEXT("Case."))) Errors.Add(TEXT("Case. 前缀已留给本轮生成的档案  ")+Id.ToString());
+    const auto ValidIds=CaseClueIds();
     TMap<FName,TArray<FName>> Depends;
     for (const auto& Scene:CaseRules.Scenes)
     {
@@ -45,7 +43,9 @@ void UShiftSettings::CheckCaseRules(TArray<FString>& Errors) const
         const FString Context=Scene.Id.ToString()+TEXT("  ");
         auto CheckGate=[&](const FCaseGate& G,const FString& Where){
             if (G.Hour<0 || G.Hour>23) Errors.Add(Where+TEXT("公开时刻应为 0–23"));
-            if (!G.RequireClue.IsNone() && !Clue(G.RequireClue)) Errors.Add(Where+TEXT("前置材料不存在  ")+G.RequireClue.ToString());
+            if (!G.RequireClue.IsNone() && !ValidIds.Contains(G.RequireClue)) Errors.Add(Where+TEXT("前置材料不存在  ")+G.RequireClue.ToString());
+            if (&G==&Scene.Gate && G.RequireClue.ToString().StartsWith(TEXT("Case.")+Scene.Id.ToString()+TEXT(".")))
+                Errors.Add(Where+TEXT("场景不能依赖本场景尚未公开的线索"));
             if (!G.RequireEvent.IsNone() && !Event(G.RequireEvent)) Errors.Add(Where+TEXT("前置事件不存在  ")+G.RequireEvent.ToString());
             if (!G.RequireSolved.IsNone()) Deps.AddUnique(G.RequireSolved);
             for (const auto& C:G.Conditions)
@@ -74,16 +74,24 @@ void UShiftSettings::CheckCaseRules(TArray<FString>& Errors) const
     for (const auto& Pair:Depends) Visit(Visit,Pair.Key);
 }
 
-const FPersonRow* FCaseFiles::Person(const UShiftSettings& Data,FName Id) const
+FName FCaseFiles::LeadId(FName Scene,int32 Index)
 {
-    if (const auto* P=People.Find(Id)) return P;
-    return Data.Person(Id);
+    return FName(*FString::Printf(TEXT("Case.%s.Trace.%d"),*Scene.ToString(),Index+1));
 }
 
-const FCaseClueRow* FCaseFiles::Clue(const UShiftSettings& Data,FName Id) const
+TArray<FName> UShiftSettings::CaseClueIds() const
 {
-    if (const auto* C=Clues.Find(Id)) return C;
-    return Data.Clue(Id);
+    TArray<FName> Ids;
+    for (const auto& Scene:CaseRules.Scenes)
+    {
+        for (int32 I=0;I<FMath::Min(24,Scene.LeadCount);++I) Ids.Add(FCaseFiles::LeadId(Scene.Id,I));
+        for (int32 Slot=1;Slot<=FMath::Min(12,Scene.People);++Slot)
+        {
+            const auto Prefix=FCasePlan::PersonId(Scene.Id,Slot).ToString();
+            for (auto Suffix:{TEXT(".Verify"),TEXT(".Search"),TEXT(".Locker")}) Ids.Add(FName(*(Prefix+Suffix)));
+        }
+    }
+    return Ids;
 }
 
 void FCaseFiles::Build(const FCasePlan& Plan,const FCaseRules& Rules)
@@ -101,15 +109,28 @@ void FCaseFiles::Build(const FCasePlan& Plan,const FCaseRules& Rules)
             return C;
         };
         auto& List=Leads.Add(Scene.Id);
-        for (FName Trait:Scene.Signature)
+        const auto* Rule=Rules.Scenes.FindByPredicate([&](const auto& R){return R.Id==Scene.Id;});
+        if (!Rule) continue;
+        for (const auto& Lead:Scene.Leads)
         {
-            const FName Id(*FString::Printf(TEXT("Case.%s.Trace.%d"),*Scene.Id.ToString(),List.Num()+1));
+            const auto* Activity=Rule->Activities.FindByPredicate([&](const auto& A){return A.Id==Lead.Activity;});
+            if (!Activity) continue;
+            const auto Id=LeadId(Scene.Id,List.Num());
             List.Add(Id);
-            auto& C=Paper(Id,FString::Printf(TEXT("%s · 密报 %02d"),*Scene.Label,List.Num()),
-                TEXT("接头人员的共同特征为「")+Traits.FindRef(Trait)+TEXT("」。逐项比对，单项吻合不能定罪。"));
+            auto Describe=[&](bool Suspected,bool Spy){
+                return FString::Printf(TEXT("%02d:%02d  /  %s · %s  /  %s%s  /  %s"),
+                    Lead.Minute/60,Lead.Minute%60,*Scene.Label,*Activity->Place,
+                    Suspected ? TEXT("疑似") : TEXT("确定"),Spy ? TEXT("间谍") : TEXT("非间谍"),*Activity->Action);
+            };
+            auto& C=Paper(Id,FString::Printf(TEXT("%s · %02d  %s"),*Scene.Label,List.Num(),*Activity->Keyword),
+                Describe(Lead.bSuspected,Lead.bReportedSpy));
+            C.bNeedsVerification=Lead.bSuspected;
+            const bool ActualSpy=Lead.bTrue==Lead.bReportedSpy;
+            if (Lead.bSuspected)
+                Corrections.Add(Id,FString(Lead.bTrue ? TEXT("核验属实  /  ") : TEXT("核验更正  /  "))+Describe(false,ActualSpy));
             for (const auto& P:Scene.People)
-                if (P.Traits.Contains(Trait)) C.MatchPersonIds.Add(P.Id);
-            C.Supports=C.MatchPersonIds;
+                if (P.Traits.Contains(Lead.Trait)) C.MatchPersonIds.Add(P.Id);
+            if (ActualSpy) C.Supports=C.MatchPersonIds;
         }
         for (const auto& P:Scene.People)
         {
@@ -156,8 +177,16 @@ void FShiftModel::ProjectCases()
         S.CaseLabels.Add(Scene.Id,Scene.Label);
         TArray<FString> Known;
         const auto& Leads=Cases.Leads.FindChecked(Scene.Id);
+        int32 Received=0,Pending=0;
         for (int32 I=0;I<Leads.Num();++I)
-            if (S.Evidence.Contains(Leads[I])) Known.Add(Cases.Traits.FindRef(Scene.Signature[I]));
+        {
+            const auto Id=Leads[I];
+            if (!S.Evidence.Contains(Id)) continue;
+            ++Received;
+            const auto& Row=Cases.Clues.FindChecked(Id);
+            if (Row.bNeedsVerification && !Run.CheckedLeads.Contains(Id)) {++Pending; continue;}
+            if (!Row.Supports.IsEmpty()) Known.AddUnique(Cases.Traits.FindRef(Scene.Leads[I].Trait));
+        }
         int32 Spies=0,Caught=0,Count=0;
         for (const auto& P:Scene.People)
         {
@@ -174,9 +203,10 @@ void FShiftModel::ProjectCases()
             if (S.Depth.FindRef(P.Id)>0) Card.Voice=Row.Voice;
             if (S.Depth.FindRef(P.Id)>1) Card.Memory=Row.Memory;
         }
-        const FString Details=!S.bBagOpen ? TEXT("请先拆袋") : FString::Join(Known,TEXT("、"));
-        S.CaseBriefs.Add(Scene.Id,FString::Printf(TEXT("已知 %d/%d 人 · 查获 %d/%d · 特征 %d/%d  %s"),
-            Count,Scene.People.Num(),Caught,Spies,Known.Num(),Leads.Num(),*Details));
+        const FString Details=!S.bBagOpen ? TEXT("请先拆袋") :
+            FString::Printf(TEXT("待核验 %d"),Pending)+(Known.IsEmpty() ? FString() : TEXT(" · 已证实特征 ")+FString::Join(Known,TEXT("、")));
+        S.CaseBriefs.Add(Scene.Id,FString::Printf(TEXT("已知 %d/%d 人 · 查获 %d/%d · 情报 %d/%d  %s"),
+            Count,Scene.People.Num(),Caught,Spies,Received,Leads.Num(),*Details));
     }
     for (FName Id:S.Evidence)
         if (const auto* Row=Cases.Clues.Find(Id))
@@ -184,9 +214,36 @@ void FShiftModel::ProjectCases()
             S.CaseById.Add(Id,Cases.Locations.FindChecked(Id));
             auto& Card=S.CaseEvidence.Add(Id);
             Card.Label=Row->Label;
-            Card.Body=Row->Body;
+            const bool Checked=Run.CheckedLeads.Contains(Id);
+            Card.bNeedsVerification=Row->bNeedsVerification && !Checked;
+            Card.bCanPin=Row->bCanPin && !Card.bNeedsVerification;
+            Card.Body=Checked ? Cases.Corrections.FindChecked(Id) : Row->Body;
             Card.SourceId=Row->SourceId;
         }
+}
+
+// Events advance one undisclosed record, without changing the ordinary clock or the disclosure gate.
+void FShiftModel::GrantLead(FName Scene,FName Source,FString& Receipt,FShiftResult& Out)
+{
+    if (Scene.IsNone()) return;
+    const auto* List=Cases.Leads.Find(Scene);
+    const auto* Rule=Data->CaseRules.Scenes.FindByPredicate([Scene](const auto& R){return R.Id==Scene;});
+    const auto* Opened=Run.CaseHours.Find(Scene);
+    if (!List || !Rule || !Opened || !View().bBagOpen)
+    {
+        Receipt+=TEXT("  案件尚未公开或纸袋未拆，情报未接收。");
+        return;
+    }
+    for (int32 I=0;I<List->Num();++I)
+    {
+        const auto Id=(*List)[I];
+        if (LeadDue(View(),*Rule,*Opened,I) || View().Evidence.Contains(Id)) continue;
+        Run.EarlyLeads.Add(Id,Source);
+        Give(Id,Out);
+        Receipt+=TEXT("  提前收到 ")+Cases.Clues.FindChecked(Id).Label;
+        return;
+    }
+    Receipt+=TEXT("  该地点没有待发情报。");
 }
 
 void FShiftModel::RevealCases(FShiftResult& Out)
@@ -237,7 +294,7 @@ bool FCaseFiles::ValidDisclosure(const UShiftSettings& Data,const FShiftRun& R) 
     }
     for (FName Id:S.People)
     {
-        const auto* P=Person(Data,Id);
+        const auto* P=People.Find(Id);
         if (!P || Listed.Contains(Id)) return false;
         Listed.Add(Id);
         if (const bool* Report=S.Reports.Find(Id); Report && *Report!=P->bTarget) return false;
@@ -272,15 +329,33 @@ bool FCaseFiles::ValidDisclosure(const UShiftSettings& Data,const FShiftRun& R) 
         }
         const auto& List=Leads.FindChecked(Scene.Id);
         for (int32 J=0;J<List.Num();++J)
-            if (LeadDue(S,Rule,*Hour,J))
+            if (LeadDue(S,Rule,*Hour,J) || R.EarlyLeads.Contains(List[J]))
             {
                 AllowedPapers.Add(List[J]);
                 if (!S.bEnded && !S.Evidence.Contains(List[J])) return false;
             }
     }
+    for (const auto& Pair:R.EarlyLeads)
+    {
+        if (!S.bBagOpen || !AllowedPapers.Contains(Pair.Key) || !S.Evidence.Contains(Pair.Key)) return false;
+        const auto Scene=Locations.FindRef(Pair.Key);
+        const auto* E=Data.Event(Pair.Value);
+        const auto* O=Data.Choice(Pair.Value);
+        bool Valid=E && E->LeadScene==Scene && R.Seen.Contains(Pair.Value);
+        if (O && O->LeadScene==Scene)
+            for (const auto& Choice:R.EventChoices)
+                if (Choice.Value==Pair.Value && !R.FailedEvents.Contains(Choice.Key)) Valid=true;
+        if (!Valid) return false;
+    }
+    TSet<FName> Checked;
+    for (FName Id:R.CheckedLeads)
+    {
+        if (!Corrections.Contains(Id) || !S.Evidence.Contains(Id) || Checked.Contains(Id)) return false;
+        Checked.Add(Id);
+    }
     for (FName Id:S.Evidence)
     {
-        if (Received.Contains(Id) || (!AllowedPapers.Contains(Id) && !Data.Clue(Id))) return false;
+        if (Received.Contains(Id) || !AllowedPapers.Contains(Id)) return false;
         Received.Add(Id);
     }
     return true;

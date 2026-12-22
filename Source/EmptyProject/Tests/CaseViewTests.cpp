@@ -3,27 +3,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "View/OfficeView.h"
-#include "Widgets/SViewport.h"
-#include "Widgets/Text/STextBlock.h"
+#include "Widgets/SWidget.h"
 
 namespace OfficePlay
 {
-// Locate actual labels in the offscreen player UI, independent of the generated names.
-static TSharedPtr<SWidget> FindCaseText(TSharedRef<SWidget> Widget, const FString& Value)
-{
-    if (!Widget->GetVisibility().IsVisible()) return {};
-    if (Widget->GetType()=="STextBlock" && StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString()==Value)
-        return Widget;
-    auto* Children=Widget->GetChildren();
-    for (int32 I=0; Children && I<Children->Num(); ++I)
-        if (auto Found=FindCaseText(Children->GetChildAt(I),Value)) return Found;
-    return {};
-}
-
 class FCaseViewWalk final : public IAutomationLatentCommand
 {
 public:
@@ -43,13 +29,8 @@ public:
         auto Find=[&](const FString& Value){return FindCaseText(View->GetCachedWidget().ToSharedRef(),Value);};
         auto ClickLabel=[&](const FString& Value)
         {
-            const auto Widget=Find(Value);
-            const auto Viewport=P->GetWorld()->GetGameViewport()->GetGameViewportWidget();
-            if (!Widget || !Viewport) return false;
-            const auto& Box=Widget->GetCachedGeometry();
-            const auto& Screen=Viewport->GetCachedGeometry();
-            const FVector2D Center=Box.LocalToAbsolute(FVector2D(Box.GetLocalSize())*.5);
-            return Click(P,FVector2D(Screen.AbsoluteToLocal(Center))/FVector2D(Screen.GetLocalSize()));
+            const auto Point=LabelCenter(P,View->GetCachedWidget().ToSharedRef(),Value);
+            return Point.IsSet() && Click(P,Point.GetValue());
         };
         using K=EDeskStation;
         const auto& S=P->Session->Read();
@@ -67,12 +48,11 @@ public:
             P->OpenStation(K::Board);
             return false;
         case 1:
+        {
             P->SelectCase("Station");
-            Test.TestTrue(TEXT("Closed scene unavailable"),P->SelectedCase.IsNone() && !S.CaseLabels.Contains("Station"));
-            if (!Test.TestTrue(TEXT("Choose plant from board"),ClickLabel(S.CaseLabels.FindRef("Plant")) &&
-                P->SelectedCase=="Plant" && S.CaseById.FindRef(P->SelectedPerson)=="Plant")) break;
-            return false;
-        case 2:
+            P->SelectCase(NAME_None);
+            if (!Test.TestTrue(TEXT("No fallback to a fixed case"),P->SelectedCase=="Plant" && !S.CaseLabels.Contains("Station") &&
+                !Find(TEXT("西门记录")) && S.CaseById.FindRef(P->SelectedPerson)=="Plant")) break;
             Test.TestTrue(TEXT("Visible brief for the selected scene"),!S.CaseBriefs.FindRef("Plant").IsEmpty() &&
                 Find(S.CaseBriefs.FindRef("Plant")).IsValid());
             for (FName Id:S.People)
@@ -81,12 +61,45 @@ public:
                 const auto* Person=P->Session->Person(Id);
                 Test.TestTrue(TEXT("Roster filtered to scene"),Person && Find(Person->Label).IsValid()==bPlant);
             }
-            Test.TestTrue(TEXT("Plant material visible"),S.Evidence.ContainsByPredicate([&](FName Id){
-                const auto* C=P->Session->Clue(Id);
-                return C && S.CaseById.FindRef(Id)=="Plant" && Find(C->Label).IsValid();
-            }));
+            const auto* Card=P->Session->Clue(Lead);
+            if (!Test.TestTrue(TEXT("Only the unverified account is shown"),Card && Card->bNeedsVerification && !Card->bCanPin &&
+                Card->Supports.IsEmpty() && Card->MatchPersonIds.IsEmpty() && Find(Card->Body).IsValid() &&
+                Card->Body.Contains(TEXT("疑似")) && !S.CaseBriefs.FindRef("Plant").Contains(TEXT("已证实特征")))) break;
+            BeforeCheck=Card->Body;
+            Shot(TEXT("RoomPendingLead.png"));
+            return false;
+        }
+        case 2:
+            if (!Test.TestTrue(TEXT("Click opens terminal on the right clue"),ClickLabel(TEXT("去终端核验")) &&
+                P->Screen==K::Terminal && P->SelectedLead==Lead && S.Hour==0 && S.CommitNo==1)) break;
             return false;
         case 3:
+            if (!Test.TestTrue(TEXT("Terminal sends a lead, not a person"),ClickLabel(TEXT("核验此条情报    ·    即时")) &&
+                P->bConfirm && P->Pending.Subject.IsNone() && P->Pending.Evidence==Lead &&
+                Find(BeforeCheck).IsValid() && Find(TEXT("核验疑似情报")).IsValid())) break;
+            P->Confirm();
+            Test.TestTrue(TEXT("Queued without advancing the hour or revealing the result"),S.Hour==0 &&
+                !S.PendingConsult.IsEmpty() && P->Session->Clue(Lead) && P->Session->Clue(Lead)->Body==BeforeCheck);
+            P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
+            if (P->bConfirm) P->Confirm();
+            Next+=.3;
+            return false;
+        case 4:
+            P->OpenStation(K::Board);
+            return false;
+        case 5:
+        {
+            const auto* Card=P->Session->Clue(Lead);
+            Test.TestTrue(TEXT("Received a corrected or authenticated record with no hidden ownership"),S.Hour==1 && Card &&
+                Card->bCanPin && !Card->bNeedsVerification && !P->UnverifiedLeads().Contains(Lead) && Card->Body!=BeforeCheck &&
+                Card->Supports.IsEmpty() && Card->MatchPersonIds.IsEmpty() && Find(Card->Body).IsValid() &&
+                Card->Body.Contains(TEXT("确定间谍")) && S.CaseBriefs.FindRef("Plant").Contains(TEXT("已证实特征")));
+            for (const auto& Pair:S.CaseEvidence)
+                Test.TestTrue(TEXT("Public material returned to the board"),Find(Pair.Value.Label).IsValid());
+            Shot(TEXT("RoomCases.png"));
+            return false;
+        }
+        case 6:
         {
             const auto* Person=P->Session->Person(Other);
             if (!Test.TestTrue(TEXT("Click newly public card"),Person && P->SelectedPerson!=Other && ClickLabel(Person->Label) &&
@@ -95,38 +108,19 @@ public:
             Test.TestTrue(TEXT("Phone follows selection"),Find(TEXT("指控材料    /    ")+Person->Label).IsValid());
             P->OpenStation(K::Terminal);
             Test.TestTrue(TEXT("Terminal follows selection"),Find(Person->Label).IsValid() && P->SelectedPerson==Other);
-            P->SelectCase(NAME_None);
-            Test.TestTrue(TEXT("Back to west gate without consuming time or committing"),
-                P->SelectedCase.IsNone() && !P->SelectedPerson.IsNone() && !Find(Person->Label) &&
-                S.Hour==0 && S.CommitNo==1);
-            P->SelectPerson(Other);
             P->Submit(P->Session->MakeRequest("Verify",Other,NAME_None));
-            P->SelectCase(NAME_None);
+            P->SelectPerson(FCasePlan::PersonId("Plant",1));
             if (!Test.TestTrue(TEXT("Confirmation keeps its case and person"),P->bConfirm && P->SelectedCase=="Plant" &&
-                P->Pending.Subject==Other && Find(Person->Label).IsValid() && Find(S.CaseLabels.FindRef("Plant")).IsValid())) break;
+                P->Pending.Subject==Other && P->SelectedPerson==Other && Find(Person->Label).IsValid() && Find(S.CaseLabels.FindRef("Plant")).IsValid())) break;
             P->Confirm();
             P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
             if (P->bConfirm) P->Confirm();
             Next+=.3;
             return false;
         }
-        case 4:
-            P->OpenStation(K::Board);
-            return false;
-        case 5:
-            Test.TestTrue(TEXT("New evidence and selection survive the hour"),S.Hour==1 && P->SelectedPerson==Other &&
-                S.CaseEvidence.Num()>=3 && P->Screen==K::Board);
-            for (const auto& Pair:S.CaseEvidence)
-                Test.TestTrue(TEXT("Public material returned to the board"),Find(Pair.Value.Label).IsValid());
-            Shot(TEXT("RoomCases.png"));
-            return false;
-        case 6:
-            P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
-            if (P->bConfirm) P->Confirm();
-            Next+=.3;
-            return false;
         default:
         {
+            Test.TestTrue(TEXT("Personal verification still works"),S.CaseEvidence.Contains(FName(*(Other.ToString()+TEXT(".Verify")))));
             const FName Fourth=FCasePlan::PersonId("Plant",4);
             P->OpenStation(K::Phone);
             P->SelectPerson(Fourth);
@@ -144,6 +138,8 @@ private:
     TWeakObjectPtr<AOfficeController> Owner;
     TWeakObjectPtr<UUserWidget> View;
     FName Other;
+    const FName Lead=FCaseFiles::LeadId("Plant",0);
+    FString BeforeCheck;
     int32 Step=0;
     double Next=0;
 };

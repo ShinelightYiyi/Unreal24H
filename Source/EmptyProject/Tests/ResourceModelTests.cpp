@@ -150,6 +150,8 @@ bool FPassiveMonitorTest::RunTest(const FString&)
     const auto& S=M.View();
     auto Q=[&](FName Action,FName Subject=NAME_None,FName Evidence=NAME_None){return MeterRequest(M,Action,Subject,Evidence);};
     auto Start=[&](int32 Answer=INDEX_NONE){return M.Start(EShiftMemory::Worker,240011,{false,Answer}).bAccepted;};
+    D->CaseRules.Scenes[0].Appearances.Reset();
+    D->CaseRules.Scenes[0].SuspectPercent=0;
     TestTrue(TEXT("No readings on a fresh run"),Start() && !S.bShowTrust && !S.bShowSanity);
     D->Quiz.Prize="MindGauge";
     D->RewardItem="GovReceiver";
@@ -158,8 +160,10 @@ bool FPassiveMonitorTest::RunTest(const FString&)
     const auto Use=Q("Use","MindGauge");
     TestTrue(TEXT("Passive device cannot be used or consumed"),!M.Preview(Use).Allowed() &&
         !M.Execute(Use).bAccepted && S.Stock.FindRef("MindGauge")==1 && S.Hour==0 && S.CommitNo==0);
+    const auto* Spy=M.Run.CasePlan.Scenes[0].People.FindByPredicate([](const auto& Person){return Person.bSpy;});
+    if (!Spy) return false;
     if (!TestTrue(TEXT("Correct report produces an unclaimed receiver"),M.Execute(Q("OpenBag")).bAccepted &&
-        M.Execute(Q("Pin","Elena","Ticket")).bAccepted && M.Execute(Q("Report","Elena")).bAccepted &&
+        M.Execute(Q("Pin",Spy->Id,"Case.Plant.Trace.1")).bAccepted && M.Execute(Q("Report",Spy->Id)).bAccepted &&
         S.DoorStock.FindRef("GovReceiver")==1 && !S.bShowTrust)) return false;
     const auto Collect=Q("Collect");
     TestTrue(TEXT("Collection reveals both without extra time"),M.Execute(Collect).bAccepted &&

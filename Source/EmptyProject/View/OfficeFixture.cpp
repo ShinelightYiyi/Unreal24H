@@ -65,7 +65,7 @@ void AOfficeFixture::Display(const FOfficeSnapshot& S, bool bEventHere)
     {
         if (Part->ComponentHasTag("Jam")) Part->SetVisibility(bEventHere && Station == EDeskStation::Printer);
         if (Part->ComponentHasTag("Bag")) Part->SetVisibility(!S.bBagOpen);
-        if (Part->ComponentHasTag("Roster")) Part->SetVisibility(S.bRosterOpen);
+        if (Part->ComponentHasTag("Roster")) Part->SetVisibility(!S.CasePeople.IsEmpty());
     }
     OnDisplayChanged(S);
 }

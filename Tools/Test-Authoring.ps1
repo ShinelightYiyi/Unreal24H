@@ -59,7 +59,7 @@ if (!$ExportDefaults) { return }
 $folder = Join-Path $root 'Saved\Authoring'
 $defaults = Get-Content -LiteralPath (Join-Path $folder 'Defaults.json') -Raw -Encoding utf8 |
     ConvertFrom-Json -AsHashtable -Depth 100
-if ($defaults.formatVersion -ne 2 -or !$defaults.room) { throw 'Expected a v2 export with a room profile.' }
+if ($defaults.formatVersion -ne 3 -or !$defaults.room) { throw 'Expected a v3 export with a room profile.' }
 $room = $defaults.room
 $desk = @($room.Transitions | Where-Object { $_.CameraId -eq 'Desk' })
 if ($desk.Count -ne 1) { throw 'The exported room needs exactly one Desk camera.' }

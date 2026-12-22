@@ -24,8 +24,6 @@ UDataTable* FAuthoringController::Table(const UShiftSettings& D, FName Kind)
     if (Kind == "Options") return D.Options;
     if (Kind == "Actions") return D.Actions;
     if (Kind == "Items") return D.Items;
-    if (Kind == "Characters") return D.Characters;
-    if (Kind == "Clues") return D.Clues;
     return nullptr;
 }
 
@@ -95,14 +93,6 @@ void FAuthoringController::Normalize()
     const auto* Event = D->Event(EventId);
     if (!Event || !Event->Choices.Contains(OptionId))
         OptionId = Event && Event->Choices.Num() ? Event->Choices[0] : NAME_None;
-    auto FirstAvailable=[](const UDataTable* Source,FName Id) -> FName {
-        const auto& Rows=Source->GetRowMap();
-        if (Rows.Contains(Id)) return Id;
-        return Rows.IsEmpty() ? FName() : Rows.CreateConstIterator().Key();
-    };
-    Case.Clue=FirstAvailable(D->Clues,Case.Clue);
-    Case.Person=FirstAvailable(D->Characters,Case.Person);
-    if (const auto* Focus=Table(*D,Case.Table)) Case.Row=FirstAvailable(Focus,Case.Row);
     const auto Rows=LibraryRows();
     if (!Rows.Contains(LibraryRow)) LibraryRow=Rows.IsEmpty() ? NAME_None : Rows[0];
 }
@@ -118,12 +108,11 @@ void FAuthoringController::SelectEvent(FName Id,FName Option)
     if (A) Memory = A->Memory;
 }
 
-// One destination per top-level property. Other workspaces own the three seed fields and the fixed-case roster.
+// One destination per top-level property. Seed workspaces own the generation rules.
 FName FAuthoringController::SettingsSection(FName Field)
 {
     if (Field=="EventRules" || Field=="StoryVariables") return "Seeds";
     if (Field=="CaseRules") return "CaseSeeds";
-    if (Field=="BagClue" || Field=="HourlyClues" || Field=="BackupRosterHour") return "Roster";
     if (Field=="EndHour" || Field=="RulesVersion") return "Shift";
     if (Field=="Seed" || Field=="Power") return "Power";
     if (Field=="Quiz") return "Quiz";
@@ -267,14 +256,13 @@ bool FAuthoringController::CopyContent(FName Kind,FName SourceId,FName NewId)
         Message(TEXT("请填写未被使用的新 ID，限 64 个字母、数字或下划线。"),true);
         return false;
     }
-    if (Kind != "Clues" && Kind != "Items" && Kind != "Characters") return false;
-    if (!Edit([&](UShiftSettings& D){
-        if (Kind=="Items") { auto Row = *D.Item(SourceId); Row.Initial = Row.InBag = 0; D.Items->AddRow(NewId,Row); }
-        if (Kind=="Characters") { auto Row = *D.Person(SourceId); Row.bTarget = Row.bOnFirstCard = false; D.Characters->AddRow(NewId,Row); }
-        if (Kind=="Clues") { auto Row = *D.Clue(SourceId); D.Clues->AddRow(NewId,Row); }
+    if (Kind!="Items" || !Edit([&](UShiftSettings& D){
+        auto Row=*D.Item(SourceId);
+        Row.Initial=Row.InBag=0;
+        D.Items->AddRow(NewId,Row);
     })) return false;
-    if (Kind=="Items") SelectLibrary(Kind,NewId);
-    Message(TEXT("已复制。请核对来源、人物归属和物品投放量。"));
+    SelectLibrary(Kind,NewId);
+    Message(TEXT("已复制物资。请设置投放量。"));
     return true;
 }
 
@@ -284,7 +272,7 @@ bool FAuthoringController::Example()
     const auto* O = Data()->Choice("TakeSheet");
     if (!E || !E->Choices.Contains("TakeSheet") || !O || O->FollowUp != "Union")
     {
-        Message(TEXT("当前配置没有《第三联》取纸与旧同事回访的关联，示例未修改草稿。"),true);
+        Message(TEXT("当前配置没有卡纸警报取件与旧同事回访的关联，示例未修改草稿。"),true);
         return false;
     }
     SelectEvent("EVT_PRINT_03","TakeSheet");
@@ -308,8 +296,6 @@ TArray<FString> FAuthoringController::Problems() const
     }
     if (!Data()) return Errors;
     const auto& D=*Data();
-    if (D.BackupRosterHour < 0 || D.BackupRosterHour > 24)
-        Errors.Add(TEXT("BackupRosterHour  名单时刻应在 0 至 24 之间"));
     if (D.RulesVersion < 1) Errors.Add(TEXT("RulesVersion  规则版本应为正整数"));
     if (D.CorrectTrust>MAX_int32-100 || D.WrongTrust>MAX_int32-100)
         Errors.Add(TEXT("举报后信任值会溢出，请降低信任奖励。"));
