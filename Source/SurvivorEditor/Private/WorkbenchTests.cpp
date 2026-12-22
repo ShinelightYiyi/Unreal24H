@@ -135,14 +135,89 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     TestTrue(TEXT("Unlink and relink"),C.Unlink() && C.Link("TestPaper_Copy"));
     TestTrue(TEXT("Clone event"),C.Duplicate("TestEvent_Copy",true) && C.Data()->Event("TestEvent_Copy")->Chance==0);
     TestTrue(TEXT("Reject duplicate"),!C.Duplicate("TestEvent_Copy",true));
-    C.SelectTable("Clues","Third");
-    TestTrue(TEXT("Clone content"),C.CopyContent("TestClue_Copy"));
-    for (FName Key : TArray<FName>{"Settings","Items","Clues","Characters","Options","Actions","Events"})
-    {
-        C.SelectTable(Key);
-        Workbench->Show(EWorkbenchPage::Library);
-        Workbench->Refresh();
-    }
+    Click(TEXT("内容库"));
+    TestTrue(TEXT("Start with survival only"),FindInput(Workbench,"HourlyCost.Water").IsValid() &&
+        !FindInput(Workbench,"Seed") && !FindInput(Workbench,"BackupRosterHour"));
+    Click(TEXT("电力与调压"));
+    TestTrue(TEXT("Electrical seed belongs to power"),FindInput(Workbench,"Seed").IsValid() && !FindInput(Workbench,"EndHour"));
+    Click(TEXT("调查与举报"));
+    TestTrue(TEXT("Investigation owns the pin reward"),FindInput(Workbench,"MatchSanity").IsValid() && !FindInput(Workbench,"Seed"));
+    Click(TEXT("班次与存档"));
+    TestTrue(TEXT("Shift length only here"),FindInput(Workbench,"EndHour").IsValid() && !FindInput(Workbench,"MatchSanity"));
+    Click(TEXT("演播室抢答"));
+    TestTrue(TEXT("Quiz without shift fields"),FindInput(Workbench,"CorrectIndex").IsValid() && !FindInput(Workbench,"EndHour"));
+    Click(TEXT("基础行动"));
+    const auto Actions=C.LibraryRows();
+    for (FName Id:C.Data()->Actions->GetRowNames())
+        TestEqual(TEXT("Branch actions only appear with their options"),Actions.Contains(Id),C.Data()->Action(Id)->Verb!=EDeskVerb::Option);
+    C.SelectLibrary("Actions","Pin");
+    Workbench->Refresh();
+    TestTrue(TEXT("Mandatory free action hides invalid overrides"),!FindInput(Workbench,"Hours") &&
+        !FindInput(Workbench,"MinTrust") && !FindInput(Workbench,"Cost.Water"));
+    C.Edit([](UShiftSettings& D){
+        auto* A=D.Actions->FindRow<FDeskActionRow>("Pin",TEXT("OldDraft"));
+        A->Hours=1;
+        A->MinTrust=10;
+    });
+    Workbench->Refresh();
+    TestTrue(TEXT("A broken fixed action can be repaired"),FindInput(Workbench,"Hours").IsValid() && FindInput(Workbench,"MinTrust").IsValid());
+    Click(TEXT("撤销"));
+    C.SelectLibrary("Actions","Search");
+    Workbench->Refresh();
+    TestTrue(TEXT("Fixed duration with editable requirements"),!FindInput(Workbench,"Hours") &&
+        FindInput(Workbench,"MinTrust").IsValid() && FindInput(Workbench,"Cost.Water").IsValid());
+    Click(TEXT("物资与设备"));
+    C.SelectLibrary("Items","MindGauge");
+    Workbench->Refresh();
+    TestFalse(TEXT("Passive item has no use controls"),FindInput(Workbench,"Restore.Water").IsValid());
+    C.Edit([](UShiftSettings& D){D.Items->FindRow<FSupplyRow>("MindGauge",TEXT("OldDraft"))->Restore.Water=1.f;});
+    Workbench->Refresh();
+    TestTrue(TEXT("A conflicting passive restore remains editable"),FindInput(Workbench,"Restore.Water").IsValid());
+    Click(TEXT("撤销"));
+    C.SelectLibrary("Items","Bottle");
+    Workbench->Refresh();
+    const auto SupplyCaption=Workbench->ReferenceLabel("Items","Bottle");
+    TestTrue(TEXT("Show the readable name and stable id together"),SupplyCaption.Contains(C.Data()->Item("Bottle")->Label) && SupplyCaption.Contains(TEXT("Bottle")));
+    Workbench->PendingIds.Add("Items",TEXT("TestBottle_Copy"));
+    Click(TEXT("复制当前物资"));
+    const auto* Item=C.Data()->Item("TestBottle_Copy");
+    TestTrue(TEXT("New stock starts empty"),Item && !Item->Initial && !Item->InBag && C.LibraryRow=="TestBottle_Copy" &&
+        FindInput(Workbench,"Restore.Water").IsValid());
+    Click(TEXT("人物与场景  →"));
+    TestTrue(TEXT("Generated cases have a separate destination"),C.Page==EWorkbenchPage::CaseSeeds);
+    Click(TEXT("内容库"));
+    Click(TEXT("西门人物与材料  →"));
+    TestTrue(TEXT("Fixed person editor"),C.Page==EWorkbenchPage::Case && Workbench->CaseInspector=="Characters");
+    Workbench->OpenCase("Events","EVT_PRINT_03","TakeSheet");
+    Workbench->Refresh();
+    Click(TEXT("编辑材料与来源  /  Third"));
+    Workbench->PendingIds.Add("CaseClue",TEXT("TestClue_Copy"));
+    Click(TEXT("复制当前材料"));
+    TestTrue(TEXT("Copy retains both provenance and event focus"),C.Case.Row=="EVT_PRINT_03" &&
+        C.Case.Clue=="TestClue_Copy" && C.Data()->Clue(C.Case.Clue) &&
+        C.Data()->Clue(C.Case.Clue)->SourceId==C.Data()->Clue("Third")->SourceId);
+    Click(TEXT("← 返回关系"));
+    Click(TEXT("人物"));
+    Click(*C.Data()->Person("Elena")->Label);
+    Click(TEXT("编辑人物与标签"));
+    Workbench->PendingIds.Add("CasePerson",TEXT("TestPerson_Copy"));
+    Click(TEXT("复制当前人物"));
+    const auto* NewPerson=C.Data()->Person("TestPerson_Copy");
+    TestTrue(TEXT("Copy does not inherit target or initial visibility"),NewPerson && !NewPerson->bTarget && !NewPerson->bOnFirstCard &&
+        C.Case.Person=="TestPerson_Copy" && Workbench->CaseInspector=="Characters");
+    Click(TEXT("班表与例行材料"));
+    TestTrue(TEXT("Roster contains release settings only"),FindInput(Workbench,"BackupRosterHour").IsValid() &&
+        !FindInput(Workbench,"HourlyCost.Water"));
+    Click(TEXT("前往案件种子  →"));
+    Click(TEXT("内容库"));
+    C.SelectEvent("Union");
+    Click(TEXT("事件与选项  →"));
+    TestTrue(TEXT("Callbacks have no lottery"),!FindInput(Workbench,"Chance") && !FindInput(Workbench,"Priority"));
+    Click(TEXT("内容库"));
+    Click(TEXT("触发条件与变量  →"));
+    TestTrue(TEXT("Keep callback focus while inspecting the trigger"),C.Page==EWorkbenchPage::Seeds && C.EventId=="Union" &&
+        !Press(Workbench,TEXT("+  前置数据条件   /   Conditions")));
+    Workbench->bRoot=false;
     Workbench->Show(EWorkbenchPage::Review);
     Workbench->Refresh();
     C.SelectEvent("EVT_PRINT_03","TakeSheet");
@@ -150,10 +225,14 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     C.Simulate();
     Workbench->Show(EWorkbenchPage::Simulate);
     Workbench->Refresh();
-    C.SelectTable("Clues","Third");
+    C.SelectLibrary("Survival");
     C.Reload();
     Workbench->Show(EWorkbenchPage::Flow);
     Workbench->Refresh();
+    C.SelectEvent("EVT_PRINT_03","Leave");
+    Workbench->Refresh();
+    TestTrue(TEXT("Only a scheduled reply has a follow-up time"),!FindInput(Workbench,"FollowHour") && FindInput(Workbench,"Hours").IsValid());
+    C.SelectEvent("EVT_PRINT_03","TakeSheet");
     Click(TEXT("空间交互"));
     TestTrue(TEXT("Selected physical hotspot"),C.Draft.Room()->FindHotspot(C.HotspotId)!=nullptr);
     Click(TEXT("鼠标中键"));
@@ -306,7 +385,8 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render cues"),SaveShot(Workbench,Dir/TEXT("RoomCues.png")));
-            Workbench->C.SelectTable("Settings");
+            Workbench->C.Reload();
+            Workbench->C.SelectLibrary("Survival");
             Workbench->Show(EWorkbenchPage::Library);
             Workbench->Refresh();
         },.6f));
@@ -342,6 +422,13 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render generated cases"),SaveShot(Workbench,Dir/TEXT("CaseSeeds.png")));
+            Workbench->C.Reload();
+            Workbench->OpenCase("Characters","Elena");
+            Workbench->CaseInspector="Characters";
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render fixed-case character editor"),SaveShot(Workbench,Dir/TEXT("FixedCase.png")));
             Window->RequestDestroyWindow();
         },.6f));
     }

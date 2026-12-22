@@ -27,7 +27,7 @@
 | --- | --- |
 | [EmptyProject.uproject](../EmptyProject.uproject) | 关联 5.9。运行中的编辑器、引擎 `Build.version` 和 MCP 均为 **5.9.0，CL 61469031**。本机引擎目录为 `D:\UE\UE_5.9\Engine`。 |
 | 工程类型 | 蓝图和 C++ 混合工程。单一运行时模块 [EmptyProject](../Source/EmptyProject) 分为 Model、View、Controller 与 Tests。保留模板和原插件设置，未增加项目插件。 |
-| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-22 · 工具菜单 →「24 小时 · 玩法工作台」。支持[案件种子](AuthoringManual.md#案件种子)、[种子调度](AuthoringManual.md#种子调度)、事件、内容、[食水与监测道具](AuthoringManual.md#食水与监测道具)、[案件关系](AuthoringManual.md#案件关系)、[空间交互与镜头](AuthoringManual.md#空间交互)、[演绎](AuthoringManual.md#演绎)、隔离试跑、检查与应用。房间草稿和单条演绎可在独立窗口排练，使用已保存玩法。JSON v2 只读。见 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1)。 |
+| [SurvivorEditor](../Source/SurvivorEditor) | 2026-12-22 · 工具菜单 →「24 小时 · 玩法工作台」。支持[案件种子](AuthoringManual.md#案件种子)、[种子调度](AuthoringManual.md#种子调度)、事件、[内容库七组基础配置](AuthoringManual.md#内容库)、[食水与监测道具](AuthoringManual.md#食水与监测道具)、[案件关系](AuthoringManual.md#案件关系)、[空间交互与镜头](AuthoringManual.md#空间交互)、[演绎](AuthoringManual.md#演绎)、隔离试跑、检查与应用。生成场景与姓名池在案件种子编辑，西门手写人物、材料和班表归案件关系，选项行动跟随事件流程。房间和演绎可独立排练，使用已保存玩法。JSON v2 只读。见 [Test-Authoring.ps1](../Tools/Test-Authoring.ps1)。 |
 | [DefaultEngine.ini](../Config/DefaultEngine.ini) | 编辑器启动地图、游戏默认地图和检查时的当前关卡均为 `/Game/TopDown/Lvl_TopDown`。全局模式为 `BP_TopDownGameMode`。 |
 | [Content/Survivor](../Content/Survivor) | 试玩地图 [L_RoomBlockout](../Content/Survivor/Maps/L_RoomBlockout.umap) 使用 `BP_OfficeMode`、7 台固定相机与 `RoomHotspot`。原 `L_OfficePrototype` 保留。`DA_GameSettings` 引用六张 DataTable，`DA_RoomProfile` 控制 16 个热点、10 个面板、7 个机位及灯光和演绎。模板资产未改。 |
 

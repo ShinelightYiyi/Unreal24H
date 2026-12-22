@@ -98,7 +98,7 @@ SAuthoringWorkbench::FWidget SAuthoringWorkbench::Label(const FString& Text, int
 
 SAuthoringWorkbench::FWidget SAuthoringWorkbench::Button(const FString& Text, TFunction<void()> Click, bool bActive, bool bEnabled)
 {
-    return SNew(SButton).IsEnabled(bEnabled).ContentPadding(FMargin(9,6))
+    return SNew(SButton).IsEnabled(bEnabled).ContentPadding(FMargin(Text.Len()<=2 ? 3 : 9,6))
         .ButtonColorAndOpacity(bActive ? FLinearColor(.04f,.52f,.43f) : FLinearColor(.35f,.46f,.57f))
         .OnClicked_Lambda([this,Click]{Click(); bTextCommit=false; bRefresh=true; return FReply::Handled();})
         [ SNew(STextBlock).Text(Txt(Text)).AutoWrapText(true).ColorAndOpacity(FLinearColor::White) ];
@@ -120,17 +120,34 @@ SAuthoringWorkbench::FWidget SAuthoringWorkbench::TextInput(const FString& Value
     return SNew(SEditableTextBox).Text(Txt(Value)).SelectAllTextWhenFocused(true).OnTextCommitted_Lambda(Commit);
 }
 
-SAuthoringWorkbench::FWidget SAuthoringWorkbench::Pick(const FString& Value, TArray<FName> Items, TFunction<void(FName)> OnPick)
+FString SAuthoringWorkbench::ReferenceLabel(FName Table,FName Id) const
+{
+    if (Id.IsNone()) return TEXT("无  /  None");
+    const auto& D=*C.Data();
+    FString LabelText;
+    if (Table=="Items") {if (const auto* Row=D.Item(Id)) LabelText=Row->Label;}
+    else if (Table=="Clues") {if (const auto* Row=D.Clue(Id)) LabelText=Row->Label;}
+    else if (Table=="Events") {if (const auto* Row=D.Event(Id)) LabelText=Row->Title;}
+    else if (Table=="Actions" || Table=="Options")
+    {
+        const auto* Choice=Table=="Options" ? D.Choice(Id) : nullptr;
+        const auto* Action=Table=="Options" ? (Choice ? D.Action(Choice->Action) : nullptr) : D.Action(Id);
+        if (Action) LabelText=Action->Label;
+    }
+    return LabelText.IsEmpty() ? Id.ToString() : LabelText+TEXT("  /  ")+Id.ToString();
+}
+
+SAuthoringWorkbench::FWidget SAuthoringWorkbench::Pick(const FString& Value, TArray<FName> Items, TFunction<void(FName)> OnPick, FName Table)
 {
     return SNew(SComboButton).ButtonContent()[Label(Value)]
-        .OnGetMenuContent_Lambda([this,Items,OnPick]()->FWidget{
+        .OnGetMenuContent_Lambda([this,Items,OnPick,Table]()->FWidget{
             auto Menu = SNew(SScrollBox);
             for (FName Id : Items)
-                Menu->AddSlot()[Button(Id.IsNone() ? TEXT("无  /  None") : Id.ToString(),[Id,OnPick]{
+                Menu->AddSlot()[Button(ReferenceLabel(Table,Id),[Id,OnPick]{
                     FSlateApplication::Get().DismissAllMenus();
                     OnPick(Id);
                 })];
-            return SNew(SBox).MinDesiredWidth(190).MaxDesiredHeight(260)[ Menu ];
+            return SNew(SBox).MinDesiredWidth(190).MaxDesiredWidth(460).MaxDesiredHeight(260)[ Menu ];
         });
 }
 
@@ -146,11 +163,15 @@ void SAuthoringWorkbench::Title(int32 Column,const FString& Text)
 
 void SAuthoringWorkbench::Show(EWorkbenchPage Page)
 {
+    const bool bLeavingRoom=C.Page>=EWorkbenchPage::Space && C.Page<=EWorkbenchPage::Cues;
     C.Page = Page;
+    CaseInspector=NAME_None;
     // The engine can restore the tab before level editor startup. Read the world on demand.
     if (Page==EWorkbenchPage::Space || Page==EWorkbenchPage::Camera) C.RoomMap.Read();
     if (Page>=EWorkbenchPage::Space && Page<=EWorkbenchPage::Cues)
         C.Message(TEXT("房间排练使用当前房间草稿与已保存的玩法。独立窗口与正式存档隔离。"));
+    else if (bLeavingRoom && !C.bError)
+        C.Message(TEXT("修改会写入当前草稿，前往「检查与应用」查看差异或保存。"));
     bResetScroll = true;
 }
 
@@ -216,9 +237,9 @@ void SAuthoringWorkbench::Refresh()
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("排练房间草稿"),[this]{C.PreviewRoom(false);})];
     else if (bCasePage)
         Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 纸边压痕"),[this]{
-            if (C.ExampleEvidence()) { CaseCategory="Events"; bResetScroll=true; }
+            if (C.ExampleEvidence()) { CaseInspector=NAME_None; CaseCategory="Events"; bResetScroll=true; }
         })];
-    else Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 改到 05:00"),[this]{C.Example(); bRoot=false; bResetScroll=true;})];
+    else if (C.Page==EWorkbenchPage::Flow) Bar->AddSlot().AutoWidth().Padding(2,0)[Button(TEXT("练习 · 改到 05:00"),[this]{C.Example(); bRoot=false; bResetScroll=true;})];
     Header->SetContent(Bar);
     switch(C.Page)
     {
@@ -237,9 +258,9 @@ void SAuthoringWorkbench::Refresh()
 
 void SAuthoringWorkbench::CopyControls(int32 Column, const FString& Caption, TFunction<void(FName)> OnCreate)
 {
-    const FName Key=C.Page==EWorkbenchPage::Library ? C.TableId :
+    const FName Key=C.Page==EWorkbenchPage::Library ? C.LibrarySection :
         C.Page==EWorkbenchPage::Cues ? FName("Cues") :
-        C.Page==EWorkbenchPage::Case ? FName("CaseClue") : FName(Column==0 ? "Events" : "Options");
+        C.Page==EWorkbenchPage::Case ? FName(CaseInspector=="Characters" ? "CasePerson" : "CaseClue") : FName(Column==0 ? "Events" : "Options");
     Add(Column,SNew(SEditableTextBox).Text(Txt(PendingIds.FindRef(Key))).HintText(Txt(TEXT("输入新 ID")))
         .OnTextChanged_Lambda([this,Key](const FText& T){PendingIds.Add(Key,T.ToString());}));
     Add(Column,Button(Caption,[this,OnCreate,Key]{
@@ -253,10 +274,14 @@ void SAuthoringWorkbench::CopyControls(int32 Column, const FString& Caption, TFu
 void SAuthoringWorkbench::References(int32 Column,FName Table,FName Row)
 {
     auto Lines = AuthoringSnapshot::References(*C.Data(),Table,Row);
+    if (const auto* Room=C.Draft.Room(); Table=="Items" && Room)
+    {
+        if (Room->BreadItem==Row) Lines.Add(TEXT("空间交互 · 食物模型 / BreadItem"));
+        if (Room->WaterItem==Row) Lines.Add(TEXT("空间交互 · 饮水模型 / WaterItem"));
+    }
     Title(Column,FString::Printf(TEXT("被引用  /  %d"),Lines.Num()));
-    if (Lines.IsEmpty()) Add(Column,Label(TEXT("六表与全局配置中暂无引用。")));
+    if (Lines.IsEmpty()) Add(Column,Label(TEXT("暂无其他表或全局配置引用。")));
     for (const auto& L : Lines) Add(Column,Label(L));
-    Add(Column,Button(TEXT("打开正式资产  ↗  ")+Table.ToString(),[this,Table]{OpenAsset(Table);}));
 }
 
 void SAuthoringWorkbench::RenderEventList()
@@ -290,12 +315,11 @@ void SAuthoringWorkbench::RenderFlow()
     Title(0,TEXT("新增事件"));
     Add(0,Label(TEXT("复制后共享原选项。普通事件初始概率为 0%。")));
     CopyControls(0,TEXT("复制所选事件"),[this](FName Id){if(C.Duplicate(Id,true)) bRoot=true;});
-    Add(0,Button(TEXT("打开正式事件表  ↗"),[this]{OpenAsset("Events");}));
     const auto* D=C.Data();
     const auto* E=D->Event(C.EventId);
     if (!E) return;
     Add(1,SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(FMargin(0,6,0,3))
-        .ToolTipText(Txt(TEXT("双击打开正式事件表")))
+        .ToolTipText(Txt(TEXT("双击查看正式事件表。该窗口不包含当前草稿，请避免同时编辑。")))
         .OnMouseDoubleClick_Lambda([this](const FGeometry&,const FPointerEvent& Mouse){
             if (Mouse.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
             OpenAsset("Events");
@@ -314,7 +338,7 @@ void SAuthoringWorkbench::RenderFlow()
         const auto* Item=D->Item(Id);
         Add(1,Button(FString::Printf(TEXT("%s   +  %s   /   %s   →"),When,
             Item ? *Item->Label : TEXT("缺失物资"),*Id.ToString()),[this,Id]{
-            C.SelectTable("Items",Id);
+            C.SelectLibrary("Items",Id);
             Show(EWorkbenchPage::Library);
         }));
     };
@@ -361,7 +385,7 @@ void SAuthoringWorkbench::RenderFlow()
                 +SHorizontalBox::Slot().Padding(2)[Button(TEXT("解除关联"),[this]{C.Unlink();})]);
         TArray<FName> Available=D->Options->GetRowNames();
         Available.RemoveAll([E](FName Id){return E->Choices.Contains(Id);});
-        if (!Available.IsEmpty()) Add(1,Pick(TEXT("关联已有选项"),Available,[this](FName Id){C.Link(Id); bRoot=false;}));
+        if (!Available.IsEmpty()) Add(1,Pick(TEXT("关联已有选项"),Available,[this](FName Id){C.Link(Id); bRoot=false;},"Options"));
         if(!bRoot || Pos<0)
             CopyControls(1,Pos>=0?TEXT("复制所选分支及行动"):TEXT("添加分支及行动"),[this](FName Id){if (C.Duplicate(Id,false)) bRoot=false;});
     }

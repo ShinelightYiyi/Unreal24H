@@ -220,7 +220,7 @@ void SAuthoringWorkbench::RenderSpace()
             if (const auto* A=Data->Action(Id); A && Allowed.Contains(A->Verb) && !Panel->Actions.Contains(Id))
                 Available.Add(Id);
         if (!Available.IsEmpty())
-            Add(2,Pick(TEXT("＋ 添加适用行动"),Available,[Edit](FName Id){Edit([&](auto& P){P.Actions.AddUnique(Id);});}));
+            Add(2,Pick(TEXT("＋ 添加适用行动"),Available,[Edit](FName Id){Edit([&](auto& P){P.Actions.AddUnique(Id);});},"Actions"));
         if (!Allowed.IsEmpty()) Add(2,Label(TEXT("每种必要行动至少保留一项。移除仅影响该面板，不删除行动表内容。")));
         if (Station==EPanel::Supplies)
         {
@@ -228,10 +228,10 @@ void SAuthoringWorkbench::RenderSpace()
             const auto Items=Data->Items->GetRowNames();
             Add(2,Pick(TEXT("面包   /   ")+Room->BreadItem.ToString(),Items,[this](FName Id){
                 C.EditRoom([Id](URoomProfile& R){R.BreadItem=Id;});
-            }));
+            },"Items"));
             Add(2,Pick(TEXT("水瓶   /   ")+Room->WaterItem.ToString(),Items,[this](FName Id){
                 C.EditRoom([Id](URoomProfile& R){R.WaterItem=Id;});
-            }));
+            },"Items"));
         }
     }
 
@@ -245,7 +245,7 @@ void SAuthoringWorkbench::RenderSpace()
     if (Events.IsEmpty()) { Add(2,Label(TEXT("当前没有带选项的事件。"))); return; }
     const FName Event=Events.Contains(C.RoomEvent) ? C.RoomEvent : Events[0];
     const auto* Row=Data->Event(Event);
-    Add(2,Pick(Event.ToString(),Events,[this](FName Id){C.RoomEvent=Id;}));
+    Add(2,Pick(Event.ToString(),Events,[this](FName Id){C.RoomEvent=Id;},"Events"));
     Add(2,Label(Row ? Row->Title : TEXT("事件已删除，请清除入口。")));
     if (Row && !Row->Choices.IsEmpty())
     {

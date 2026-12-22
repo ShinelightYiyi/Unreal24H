@@ -75,6 +75,7 @@ void SAuthoringWorkbench::OpenCase(FName Table,FName Id,FName Option)
 {
     C.FocusCase(Table,Id,Option);
     CaseCategory=Table;
+    CaseInspector=NAME_None;
     bResetScroll=true;
 }
 
@@ -108,8 +109,16 @@ void SAuthoringWorkbench::RenderCase()
     const auto* Pivot=S.Table=="Events" ? D.Event(S.Row) : nullptr;
     const auto People=D.Characters->GetRowNames();
 
-    Title(0,TEXT("案件目录"));
-    Add(0,Label(TEXT("选择展开起点。切换分类可保留当前关系图。"),9));
+    auto Inspect=[this](FName Panel){
+        CaseInspector=Panel;
+        Columns[2]->SetScrollOffset(0);
+        bRefresh=true;
+    };
+    Title(0,TEXT("西门记录  /  手写案件"));
+    Add(0,Label(TEXT("这里维护固定工卡、材料和事件关联。按局生成的人物与场景在「案件种子」中配置。"),9));
+    Add(0,Button(TEXT("前往案件种子  →"),[this]{Show(EWorkbenchPage::CaseSeeds);}));
+    Add(0,Button(TEXT("班表与例行材料"),[Inspect]{Inspect("Roster");},CaseInspector=="Roster"));
+    Title(0,TEXT("选择关系图起点"));
     auto Filters=SNew(SHorizontalBox);
     for (auto Key : TArray<FName>{"Events","Characters","Clues"})
     {
@@ -126,20 +135,19 @@ void SAuthoringWorkbench::RenderCase()
         if (CaseCategory=="Events" && D.Event(Id)->IsCallback()) Name=TEXT("回访   ")+Name;
         if (CaseCategory=="Events" && D.Event(Id)->IsRandom()) Name=TEXT("随机   ")+Name;
         if (CaseCategory=="Clues") Name+=TEXT("  /  ")+D.Clue(Id)->SourceId.ToString();
-        Add(0,Button(Name,[this,Id]{
-            C.FocusCase(CaseCategory,Id); Columns[1]->SetScrollOffset(0); Columns[2]->SetScrollOffset(0);
+        Add(0,Button(Name,[this,Id,Inspect]{
+            C.FocusCase(CaseCategory,Id);
+            Columns[1]->SetScrollOffset(0);
+            Inspect(CaseInspector==CaseCategory ? CaseInspector : NAME_None);
         },CaseCategory==S.Table && Id==S.Row));
     }
     Title(0,TEXT("添加到画布"));
     Add(0,Label(TEXT("选择材料，再拖向入口或人物。"),9));
-    Add(0,Pick(S.Clue.ToString(),D.Clues->GetRowNames(),[this](FName Id){ C.Case.Clue=Id; }));
-    if (Paper)
-    {
-        CopyControls(0,TEXT("复制当前材料"),[this](FName Id){
-            C.SelectTable("Clues",C.Case.Clue);
-            if(C.CopyContent(Id)) C.Case.Clue=Id;
-        });
-    }
+    auto SelectClue=[this,Inspect](FName Id){
+        C.Case.Clue=Id;
+        Inspect(CaseInspector=="Clues" ? CaseInspector : NAME_None);
+    };
+    Add(0,Pick(ReferenceLabel("Clues",S.Clue),D.Clues->GetRowNames(),SelectClue,"Clues"));
     Add(0,Button(TEXT("查看检查结果"),[this]{Show(EWorkbenchPage::Review);}));
 
     FString PivotLabel=S.Table=="Events" ? TEXT("事件") : S.Table=="Characters" ? TEXT("人物") : TEXT("线索");
@@ -165,12 +173,12 @@ void SAuthoringWorkbench::RenderCase()
         const auto Detail=PortDetail(D,Edge,bHeld);
         Layout.Cards[0].Add({Caption,Detail,Caption+TEXT("\n")+Detail+TEXT("\n")+Edge.Clue.ToString(),
             Edge.Kind==EKind::Require ? Rose : Blue,I==Slice.Selected,NAME_None,
-            [this,Edge]{
+            [this,Edge,Inspect]{
                 C.Case.Port=Edge;
                 if (C.Data()->Clue(Edge.Clue)) C.Case.Clue=Edge.Clue;
-                bRefresh=true;
+                Inspect(NAME_None);
             },
-            [this,Edge](FName Id){ Wire(Edge,Id); bRefresh=true; }});
+            [this,Edge,Inspect](FName Id){ Wire(Edge,Id); Inspect(NAME_None); }});
         const int32 At=Slice.Clues.IndexOfByKey(Edge.Clue);
         if (At>=0) Layout.Wires.Add({Edge.Kind==EKind::Require ? ELine::Requires : ELine::Gives,I,At,Edge.Clue==S.Clue});
     }
@@ -180,17 +188,20 @@ void SAuthoringWorkbench::RenderCase()
         const auto& Row=*D.Clue(Id);
         const auto Detail=Row.SourceId.ToString()+(Row.bCanPin ? TEXT("   /   可挂板") : TEXT("   /   阅读"));
         Layout.Cards[1].Add({Row.Label,Detail,Id.ToString()+TEXT("\n")+Row.Body,Gold,Id==S.Clue,Id,
-            [this,Id]{ C.Case.Clue=Id; bRefresh=true; },{}});
+            [SelectClue,Id]{ SelectClue(Id); },{}});
     }
     for (FName Id : People)
     {
         const auto& Row=*D.Person(Id);
         const auto Detail=FString::Join(Row.Tags,TEXT(" · "))+(Row.bTarget ? TEXT("   /   目标") : FString());
         Layout.Cards[2].Add({Row.Label,Detail,Id.ToString()+TEXT("\n")+Row.Profile,Mint,Id==S.Person,NAME_None,
-            [this,Id]{ C.Case.Person=Id; bRefresh=true; },
-            [this,Id](FName Clue){
+            [this,Id,Inspect]{
+                C.Case.Person=Id;
+                Inspect(CaseInspector=="Characters" ? CaseInspector : NAME_None);
+            },
+            [this,Id,Inspect](FName Clue){
                 C.Case.Person=Id; C.Case.Clue=Clue;
-                C.SetRelation(Clue,Id,EKind::Match,true); bRefresh=true;
+                C.SetRelation(Clue,Id,EKind::Match,true); Inspect(NAME_None);
             }});
     }
     for (const auto& Edge : Graph.Edges)
@@ -211,7 +222,42 @@ void SAuthoringWorkbench::RenderCase()
             FString::JoinBy(Group,TEXT("、"),[&](FName Id){return D.Clue(Id)->Label;})+TEXT("。对同一人最多计一份。"),9));
     }
 
+    if (CaseInspector=="Roster" || (CaseInspector=="Characters" && Person) || (CaseInspector=="Clues" && Paper))
+    {
+        Add(2,Button(TEXT("← 返回关系"),[Inspect]{Inspect(NAME_None);}));
+        if (CaseInspector=="Roster")
+        {
+            Title(2,TEXT("西门记录  /  班表与例行材料"));
+            Add(2,Label(TEXT("例行材料从 01:00 开始，每格对应一小时。选「无」保留空档，移除一格会将后续材料提前一小时。"),9));
+            RenderFields(2,UShiftSettings::StaticClass(),[](UShiftSettings& Settings)->void*{return &Settings;},"Roster");
+            return;
+        }
+        const FName Kind=CaseInspector;
+        const bool bPerson=Kind=="Characters";
+        const FName Id=bPerson ? S.Person : S.Clue;
+        Title(2,NameOf(D,Kind,Id)+TEXT("  /  ")+Id.ToString());
+        Add(2,Label(bPerson ? TEXT("返回关系可调整身份和工卡。选左侧人物，再把材料拖到核验、搜查或柜中原件入口。")
+            : TEXT("同源材料对同一人最多计一份。返回关系可调整归属和印证。"),9));
+        RenderForm(2,Kind,Id);
+        CopyControls(2,bPerson ? TEXT("复制当前人物") : TEXT("复制当前材料"),[this,Kind,Id,Inspect](FName NewId){
+            if (!C.CopyContent(Kind,Id,NewId)) return;
+            // Keep the event or investigation on the canvas while preparing its new material.
+            if (Kind=="Clues" && C.Case.Table!="Clues") C.Case.Clue=NewId;
+            else
+            {
+                CaseCategory=Kind;
+                C.FocusCase(Kind,NewId);
+                Columns[1]->SetScrollOffset(0);
+            }
+            Inspect(Kind);
+        });
+        References(2,Kind,Id);
+        return;
+    }
+
     Title(2,TEXT("作者视图   /   关系编辑"));
+    if (Person) Add(2,Button(TEXT("编辑人物与标签"),[Inspect]{Inspect("Characters");}));
+    if (Paper) Add(2,Button(TEXT("编辑材料与来源  /  ")+S.Clue.ToString(),[Inspect]{Inspect("Clues");}));
     Add(2,Button(TEXT("查看玩家所见   →"),[this]{if(C.PlayerPreview()) bResetScroll=true;},true));
     Add(2,Label(TEXT("使用隔离试跑所选路线   ")+C.EventId.ToString()+TEXT(" / ")+C.OptionId.ToString(),9));
     if (Paper && Person)
@@ -230,7 +276,6 @@ void SAuthoringWorkbench::RenderCase()
         else if (bSupport && !bMatch) Add(2,Label(TEXT("缺少归属，当前印证无法计入假设。")));
         else Add(2,Label((bMatch ? FString::Printf(TEXT("首次匹配恢复至多 %d 理智。"),D.MatchSanity) : FString(TEXT("尚未归属。")))+
             (bSupport ? TEXT("可支持指控。") : TEXT("不支持指控。")),9));
-        Add(2,Button(TEXT("编辑材料与来源  /  ")+S.Clue.ToString(),[this]{C.SelectTable("Clues",C.Case.Clue); Show(EWorkbenchPage::Library);}));
     }
     if (Port)
     {
@@ -264,7 +309,6 @@ void SAuthoringWorkbench::RenderCase()
         Add(2,SNew(SHorizontalBox)
             +SHorizontalBox::Slot().Padding(1)[Button(Person->bTarget?TEXT("身份 · 间谍"):TEXT("身份 · 非间谍"),[this]{C.TogglePersonFlag(true);},Person->bTarget)]
             +SHorizontalBox::Slot().Padding(1)[Button(Person->bOnFirstCard?TEXT("首批工卡"):TEXT("完整班表"),[this]{C.TogglePersonFlag(false);},Person->bOnFirstCard)]);
-        Add(2,Button(TEXT("编辑人物与标签"),[this]{C.SelectTable("Characters",C.Case.Person); Show(EWorkbenchPage::Library);}));
         const auto Stats=C.Coverage(S.Person);
         Add(2,Label(FString::Printf(TEXT("全表独立来源 %d 份，可印证 %d 份。"),Stats.Sources,Stats.Supporting),9));
         if (!C.Playback.Frames.IsEmpty())

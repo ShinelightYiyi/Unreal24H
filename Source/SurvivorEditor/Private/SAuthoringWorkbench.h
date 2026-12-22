@@ -27,6 +27,7 @@ private:
     TSharedPtr<SSplitter> Panels;
     bool bWide = false;
     FName CaseCategory = "Events";
+    FName CaseInspector;
     TMap<FName,FString> PendingIds;
     bool bTextCommit = false;
     using FLookup = TFunction<void*(UShiftSettings&)>;
@@ -34,7 +35,8 @@ private:
     FWidget Label(const FString& Text, int32 Size = 10, bool bEmphasis = false);
     FWidget Button(const FString& Text, TFunction<void()> Click, bool bActive = false, bool bEnabled = true);
     FWidget TextInput(const FString& Value, TFunction<void(FString)> OnCommit, bool bMultiline = false);
-    FWidget Pick(const FString& Value, TArray<FName> Items, TFunction<void(FName)> OnPick);
+    FString ReferenceLabel(FName Table,FName Id) const;
+    FWidget Pick(const FString& Value, TArray<FName> Items, TFunction<void(FName)> OnPick, FName Table=NAME_None);
     void Add(int32 Column, FWidget Widget);
     void Title(int32 Column, const FString& Text);
     void Refresh();

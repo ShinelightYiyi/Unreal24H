@@ -49,8 +49,8 @@ public:
     EWorkbenchPage Page = EWorkbenchPage::Flow;
     FName EventId = "EVT_PRINT_03";
     FName OptionId = "TakeSheet";
-    FName TableId = "Clues";
-    FName RowId = "Third";
+    FName LibrarySection = "Survival";
+    FName LibraryRow;
     FString Notice;
     bool bError = false;
     int32 Seed = 0;
@@ -74,7 +74,10 @@ public:
     bool Open(UShiftSettings* Source);
     bool Reload();
     void SelectEvent(FName Id, FName Option = NAME_None);
-    void SelectTable(FName Table, FName Row = NAME_None);
+    void SelectLibrary(FName Section,FName Row=NAME_None);
+    TArray<FName> LibraryRows() const;
+    static FName SettingsSection(FName Field);
+    bool FixedFreeAction(FName Id) const;
     void Normalize();
     bool Edit(TFunctionRef<void(UShiftSettings&)> Change);
     void History(bool bRedo);
@@ -82,7 +85,7 @@ public:
     bool Link(FName Id);
     bool Unlink();
     bool Duplicate(FName NewId, bool bEvent);
-    bool CopyContent(FName NewId);
+    bool CopyContent(FName Kind,FName SourceId,FName NewId);
     bool Example();
     bool Simulate();
     bool Save();

@@ -208,12 +208,12 @@ void SAuthoringWorkbench::RenderSeedInspector()
         const auto Tab=SeedTab;
         OpenSeedEvent(Id);
         SeedTab=Tab;
-    }));
+    },"Events"));
     if (!Event) return;
     if (SeedTab==ESeedTab::Option)
     {
         if (!Event->Choices.Num()) {Add(2,Label(TEXT("此事件没有选项，请先在事件流程中添加分支。"))); return;}
-        Add(2,Pick(C.OptionId.ToString(),Event->Choices,[this](FName Id){C.SelectEvent(C.EventId,Id);}));
+        Add(2,Pick(ReferenceLabel("Options",C.OptionId),Event->Choices,[this](FName Id){C.SelectEvent(C.EventId,Id);},"Options"));
         Add(2,Label(TEXT("选项成功后执行，失败时跳过。其他事件复用此选项时也会执行相同结果。")));
         RenderForm(2,"Options",C.OptionId);
         return;

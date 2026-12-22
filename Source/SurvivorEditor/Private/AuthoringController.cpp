@@ -95,7 +95,6 @@ void FAuthoringController::Normalize()
     const auto* Event = D->Event(EventId);
     if (!Event || !Event->Choices.Contains(OptionId))
         OptionId = Event && Event->Choices.Num() ? Event->Choices[0] : NAME_None;
-    const auto* T = Table(*D,TableId);
     auto FirstAvailable=[](const UDataTable* Source,FName Id) -> FName {
         const auto& Rows=Source->GetRowMap();
         if (Rows.Contains(Id)) return Id;
@@ -104,12 +103,8 @@ void FAuthoringController::Normalize()
     Case.Clue=FirstAvailable(D->Clues,Case.Clue);
     Case.Person=FirstAvailable(D->Characters,Case.Person);
     if (const auto* Focus=Table(*D,Case.Table)) Case.Row=FirstAvailable(Focus,Case.Row);
-    if (!T) RowId = NAME_None;
-    else if (!T->GetRowMap().Contains(RowId))
-    {
-        const auto Keys = T->GetRowNames();
-        RowId = Keys.IsEmpty() ? NAME_None : Keys[0];
-    }
+    const auto Rows=LibraryRows();
+    if (!Rows.Contains(LibraryRow)) LibraryRow=Rows.IsEmpty() ? NAME_None : Rows[0];
 }
 
 void FAuthoringController::SelectEvent(FName Id,FName Option)
@@ -123,11 +118,51 @@ void FAuthoringController::SelectEvent(FName Id,FName Option)
     if (A) Memory = A->Memory;
 }
 
-void FAuthoringController::SelectTable(FName Kind,FName Row)
+// One destination per top-level property. Other workspaces own the three seed fields and the fixed-case roster.
+FName FAuthoringController::SettingsSection(FName Field)
 {
-    TableId = Kind;
-    RowId = Row;
+    if (Field=="EventRules" || Field=="StoryVariables") return "Seeds";
+    if (Field=="CaseRules") return "CaseSeeds";
+    if (Field=="BagClue" || Field=="HourlyClues" || Field=="BackupRosterHour") return "Roster";
+    if (Field=="EndHour" || Field=="RulesVersion") return "Shift";
+    if (Field=="Seed" || Field=="Power") return "Power";
+    if (Field=="Quiz") return "Quiz";
+    if (Field=="MatchSanity" || Field=="LowTrust" || Field=="CorrectTrust" || Field=="WrongTrust" ||
+        Field=="RewardItem" || Field=="LowSanity" || Field=="LowFailPercent" || Field=="CriticalFailPercent") return "Investigation";
+    return "Survival";
+}
+
+TArray<FName> FAuthoringController::LibraryRows() const
+{
+    const auto* D=Data();
+    if (!D || (LibrarySection!="Items" && LibrarySection!="Actions")) return {};
+    auto Ids=Table(*D,LibrarySection)->GetRowNames();
+    if (LibrarySection=="Actions")
+        Ids.RemoveAll([D](FName Id){return D->Action(Id)->Verb==EDeskVerb::Option;});
+    Ids.Sort(FNameLexicalLess());
+    return Ids;
+}
+
+void FAuthoringController::SelectLibrary(FName Section,FName Row)
+{
+    LibrarySection=Section;
+    LibraryRow=Row;
     Normalize();
+}
+
+bool FAuthoringController::FixedFreeAction(FName Id) const
+{
+    const auto* D=Data();
+    const auto* Row=D->Action(Id);
+    if (!Row || !Row->Unrestricted()) return false; // Allow repair of invalid drafts.
+    if (Id=="Pin" || Id=="Collect" || Id=="AdjustVoltage") return true;
+    if (Row->Verb!=EDeskVerb::Wait) return false;
+    for (FName Other:D->Actions->GetRowNames())
+    {
+        const auto* A=D->Action(Other);
+        if (Other!=Id && A->Verb==EDeskVerb::Wait && A->Unrestricted() && A->HasValidDuration()) return false;
+    }
+    return true;
 }
 
 void FAuthoringController::Changed()
@@ -224,21 +259,21 @@ bool FAuthoringController::Duplicate(FName NewId, bool bEvent)
     return true;
 }
 
-bool FAuthoringController::CopyContent(FName NewId)
+bool FAuthoringController::CopyContent(FName Kind,FName SourceId,FName NewId)
 {
-    auto* Source = Table(*Data(),TableId);
-    if (!Source || RowId.IsNone() || !ValidId(NewId.ToString()) || Source->GetRowMap().Contains(NewId))
+    auto* Source = Table(*Data(),Kind);
+    if (!Source || !Source->GetRowMap().Contains(SourceId) || !ValidId(NewId.ToString()) || Source->GetRowMap().Contains(NewId))
     {
         Message(TEXT("请填写未被使用的新 ID，限 64 个字母、数字或下划线。"),true);
         return false;
     }
-    if (TableId != "Clues" && TableId != "Items" && TableId != "Characters") return false;
+    if (Kind != "Clues" && Kind != "Items" && Kind != "Characters") return false;
     if (!Edit([&](UShiftSettings& D){
-        if (TableId=="Items") { auto Row = *D.Item(RowId); Row.Initial = Row.InBag = 0; D.Items->AddRow(NewId,Row); }
-        if (TableId=="Characters") { auto Row = *D.Person(RowId); Row.bTarget = Row.bOnFirstCard = false; D.Characters->AddRow(NewId,Row); }
-        if (TableId=="Clues") { auto Row = *D.Clue(RowId); D.Clues->AddRow(NewId,Row); }
+        if (Kind=="Items") { auto Row = *D.Item(SourceId); Row.Initial = Row.InBag = 0; D.Items->AddRow(NewId,Row); }
+        if (Kind=="Characters") { auto Row = *D.Person(SourceId); Row.bTarget = Row.bOnFirstCard = false; D.Characters->AddRow(NewId,Row); }
+        if (Kind=="Clues") { auto Row = *D.Clue(SourceId); D.Clues->AddRow(NewId,Row); }
     })) return false;
-    SelectTable(TableId,NewId);
+    if (Kind=="Items") SelectLibrary(Kind,NewId);
     Message(TEXT("已复制。请核对来源、人物归属和物品投放量。"));
     return true;
 }

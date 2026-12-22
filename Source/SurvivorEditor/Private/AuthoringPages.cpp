@@ -4,30 +4,79 @@
 
 void SAuthoringWorkbench::RenderLibrary()
 {
-    Title(0,TEXT("玩法数据"));
-    const TPair<FName,FString> Kinds[]={
-        {"Settings",TEXT("全局配置与抢答")},{"Items",TEXT("物资")},{"Characters",TEXT("人物")},
-        {"Clues",TEXT("线索")},{"Actions",TEXT("行动")},{"Options",TEXT("选项")},{"Events",TEXT("事件")}
-    };
-    for (const auto& Entry : Kinds)
-    {
-        Add(0,Button(Entry.Value+TEXT("   /   ")+Entry.Key.ToString(),[this,Kind=Entry.Key]{
-            C.SelectTable(Kind);
-            bResetScroll=true;
-        },C.TableId==Entry.Key));
-    }
-    Add(0,Button(TEXT("打开正式资产  ↗"),[this]{OpenAsset(C.TableId);}));
-    Add(0,Button(TEXT("种子调度与变量  →"),[this]{
-        if (C.TableId=="Events") OpenSeedEvent(C.RowId);
-        else {SeedTab=ESeedTab::Variable; Show(EWorkbenchPage::Seeds);}
-    }));
-    Add(0,Label(TEXT("仅供作者查看，含人物身份和证据归属。正式资产独立于草稿，避免同时编辑。")));
     const auto* D=C.Data();
-    const UDataTable* Table=C.Table(*D,C.TableId);
-    if (!Table)
+    const auto Section=C.LibrarySection;
+    Title(0,TEXT("基础配置"));
+    const TPair<FName,FString> Groups[]={
+        {"Survival",TEXT("生存与读数")},{"Items",TEXT("物资与设备")},{"Investigation",TEXT("调查与举报")},
+        {"Actions",TEXT("基础行动")},{"Quiz",TEXT("演播室抢答")},{"Power",TEXT("电力与调压")},{"Shift",TEXT("班次与存档")}
+    };
+    FString Heading;
+    for (const auto& Entry:Groups)
     {
-        Title(1,TEXT("DA_GameSettings"));
-        RenderForm(1,"Settings",NAME_None);
+        if (Section==Entry.Key) Heading=Entry.Value;
+        Add(0,Button(Entry.Value,[this,Kind=Entry.Key]{
+            C.SelectLibrary(Kind);
+            bResetScroll=true;
+        },Section==Entry.Key));
+    }
+    Title(0,TEXT("案件与事件"));
+    Add(0,Button(TEXT("人物与场景  →"),[this]{CaseTab=ECaseTab::Matrix; Show(EWorkbenchPage::CaseSeeds);}));
+    Add(0,Label(TEXT("按种子生成。配置姓名池、要素、间谍条件和公开顺序。"),9));
+    Add(0,Button(TEXT("西门人物与材料  →"),[this]{
+        OpenCase("Characters",C.Case.Person);
+        CaseInspector="Characters";
+    }));
+    Add(0,Label(TEXT("手写案件。维护固定工卡、材料归属和例行发放。"),9));
+    Add(0,Button(TEXT("事件与选项  →"),[this]{bRoot=true; Show(EWorkbenchPage::Flow);}));
+    Add(0,Button(TEXT("触发条件与变量  →"),[this]{OpenSeedEvent(C.EventId);}));
+
+    if (Section=="Items" || Section=="Actions")
+    {
+        const bool bItems=Section=="Items";
+        const auto Rows=C.LibraryRows();
+        Title(1,FString::Printf(TEXT("%s    /    %d"),*Heading,Rows.Num()));
+        if (!bItems) Add(1,Label(TEXT("分支行动随选项一起编辑。请前往「事件与选项」选择分支。"),9));
+        for (FName Id:Rows)
+        {
+            const auto* A=bItems ? nullptr : D->Action(Id);
+            const auto* Item=bItems ? D->Item(Id) : nullptr;
+            const FString Detail=bItems ? (Item->IsPassive() ? TEXT("持有") : TEXT("使用")) :
+                (!A->HasValidDuration() ? TEXT("检查耗时") : A->Hours ? TEXT("1 小时") : TEXT("即时"));
+            Add(1,Button((bItems ? Item->Label : A->Label)+TEXT("    /    ")+Detail+TEXT("    ·    ")+Id.ToString(),
+                [this,Section,Id]{C.SelectLibrary(Section,Id); Columns[2]->SetScrollOffset(0);},Id==C.LibraryRow));
+        }
+        const FName Id=C.LibraryRow;
+        if (Id.IsNone()) return;
+        if (bItems)
+        {
+            Title(1,TEXT("新增物资"));
+            Add(1,Label(TEXT("从所选物资复制。新物资的开局和袋中数量均为 0。"),9));
+            CopyControls(1,TEXT("复制当前物资"),[this,Id](FName NewId){if (C.CopyContent("Items",Id,NewId)) Columns[2]->SetScrollOffset(0);});
+            const auto& Item=*D->Item(Id);
+            Title(2,Item.Label+TEXT("  /  ")+Id.ToString());
+            Add(2,Label(Item.IsPassive() ? (Item.Restore.IsZero() ?
+                TEXT("随身持有时生效。取消两项读数效果即可配置使用后恢复值。") :
+                TEXT("持有型设备不能同时恢复资源。请清零恢复值或取消持有效果。")) :
+                TEXT("消耗后恢复资源。改成持有型设备前，请先清零恢复值。"),9));
+        }
+        else
+        {
+            const auto& A=*D->Action(Id);
+            Title(2,A.Label+TEXT("  /  ")+Id.ToString());
+            Add(2,Label(!A.HasValidDuration() ? TEXT("耗时与机制冲突，请修正。") :
+                A.Hours ? TEXT("固定消耗 1 小时，结算整点消耗。") : TEXT("即时操作，不推进时钟。"),10,true));
+            if (C.FixedFreeAction(Id)) Add(2,Label(TEXT("这项操作必须始终可用，没有额外消耗、记忆或信任要求。")));
+        }
+        RenderForm(2,Section,Id);
+        if (bItems) References(2,Section,Id);
+        return;
+    }
+
+    Title(1,Heading);
+    RenderFields(1,UShiftSettings::StaticClass(),[](UShiftSettings& Data)->void*{return &Data;},Section);
+    if (Section=="Survival")
+    {
         Title(2,TEXT("生存资源    /    满值开局"));
         Add(2,Label(FString::Printf(TEXT("饱食  %.1f    /    每小时 −%.1f\n水分  %.1f    /    每小时 −%.1f"),
             D->Initial.Satiety,D->HourlyCost.Satiety,D->Initial.Water,D->HourlyCost.Water),11,true));
@@ -41,48 +90,33 @@ void SAuthoringWorkbench::RenderLibrary()
             FString Target=Item->bRevealSanity ? TEXT("理智") : TEXT("");
             if (Item->bRevealTrust) Target+=Target.IsEmpty() ? TEXT("政府信任") : TEXT("、政府信任");
             Add(2,Button(Item->Label+TEXT("    →    ")+Target,[this,Id]{
-                C.SelectTable("Items",Id);
+                C.SelectLibrary("Items",Id);
                 bResetScroll=true;
             }));
         }
-        Add(2,Label(TEXT("物资可通过开局、纸袋、抢答、举报或事件与选项的 GrantItem 发放。在「演绎」选择「资源进入区间」可绑定间接反馈。")));
-        Title(2,TEXT("配置说明"));
-        Add(2,Label(TEXT("每一项即时写入草稿。多行文字按 Shift + Enter 换行，按 Enter 或移开焦点确认。")));
-        Add(2,Label(TEXT("修改时长前检查整点事件与回访。移除例行材料会让后续时刻前移，保留空位请选 None。")));
-        Add(2,Label(TEXT("更改电压规则后请同步题面、答案与正确序号。试跑跳过抢答。")));
-        Add(2,Label(TEXT("修改存档规则版本可能导致旧班次无法恢复。请单独备份存档并用新班次测试。")));
-        return;
     }
-    auto Rows=Table->GetRowNames();
-    Rows.Sort(FNameLexicalLess());
-    Title(1,FString::Printf(TEXT("%s    /    %d"),*C.TableId.ToString(),Rows.Num()));
-    for (FName Id : Rows)
+    else if (Section=="Power")
     {
-        FString Text=Id.ToString();
-        if (C.TableId=="Options")
-        {
-            if (auto* A=D->Action(D->Choice(Id)->Action)) Text+=TEXT("    ")+A->Label;
-        }
-        else
-        {
-            const FName Key=C.TableId=="Events" ? "Title" : "Label";
-            const auto* P=FindFProperty<FStrProperty>(Table->GetRowStruct(),Key);
-            if (P) Text+=TEXT("    ")+P->GetPropertyValue_InContainer(Table->FindRowUnchecked(Id));
-        }
-        Add(1,Button(Text,[this,Id]{C.SelectTable(C.TableId,Id); Columns[2]->SetScrollOffset(0);},Id==C.RowId));
+        Title(2,TEXT("配电与案件分别设置"));
+        Add(2,Label(TEXT("配电种子只控制电压变化。事件与案件共用的轮次种子在「种子调度」中设置。")));
+        Add(2,Label(TEXT("调整额定电压或步长后，请同步检查抢答题面与正确答案。极低理智阈值也会影响事件判定。")));
     }
-    if (C.RowId.IsNone()) return;
-    if (C.TableId=="Events" || C.TableId=="Clues" || C.TableId=="Characters")
-        Add(0,Button(TEXT("查看案件关系  →"),[this]{OpenCase(C.TableId,C.RowId);}));
-    if (C.TableId=="Items" || C.TableId=="Characters" || C.TableId=="Clues")
-        CopyControls(0,TEXT("复制所选内容"),[this](FName Id){C.CopyContent(Id);});
-    if (C.TableId=="Events")
-        Add(0,Button(TEXT("编辑分支关系"),[this]{C.SelectEvent(C.RowId); bRoot=true; Show(EWorkbenchPage::Flow);}));
-    Title(2,C.RowId.ToString());
-    if (C.TableId=="Items")
-        Add(2,Label(TEXT("勾选任意持有效果后，该物资不能主动使用。请将恢复值全部设为 0。初始值和袋中数量填整数。")));
-    RenderForm(2,C.TableId,C.RowId);
-    References(2,C.TableId,C.RowId);
+    else if (Section=="Investigation")
+    {
+        Title(2,TEXT("风险与奖励"));
+        Add(2,Label(TEXT("理智失败概率只影响开启理智风险的选项。极低理智阈值与电压误读共用，在「电力与调压」修改。")));
+        Add(2,Label(TEXT("匹配理智奖励只在首次正确关联时发放。举报奖励从物资与设备中选择。")));
+    }
+    else if (Section=="Quiz")
+    {
+        Title(2,TEXT("答案与奖品"));
+        Add(2,Label(TEXT("第一项的序号为 0。调整答案顺序时请同步检查正确序号。奖品从物资与设备中选择。隔离试跑会跳过抢答。")));
+    }
+    else
+    {
+        Title(2,TEXT("兼容性提醒"));
+        Add(2,Label(TEXT("修改交班时刻后，请检查固定事件和回访时间。修改规则版本可能导致旧班次无法恢复，请先备份存档。")));
+    }
 }
 
 void SAuthoringWorkbench::RenderSimulation()
@@ -147,7 +181,7 @@ void SAuthoringWorkbench::RenderReview()
     Add(0,Button(TEXT("导出只读快照"),[this]{C.Export();},false,Errors.IsEmpty()));
     Add(0,Label(TEXT("覆盖 Saved/Authoring/Draft.json。包含案件答案，不用于导入或玩家发布。")));
     Title(1,FString::Printf(TEXT("草稿差异   /   %d"),Diff.Num()));
-    if (Diff.IsEmpty()) Add(1,Label(TEXT("与加载时一致。可先点击顶部「练习 · 改到 05:00」。")));
+    if (Diff.IsEmpty()) Add(1,Label(TEXT("与加载时一致。可前往「事件流程」尝试「练习 · 改到 05:00」。")));
     for (const auto& Line : Diff) Add(1,Label(Line,11));
     Title(2,FString::Printf(TEXT("配置问题   /   %d"),Errors.Num()));
     if (Errors.IsEmpty()) Add(2,Label(TEXT("规则校验通过。保存前请试跑受影响的路线，确认时刻、资源与奖励。")));

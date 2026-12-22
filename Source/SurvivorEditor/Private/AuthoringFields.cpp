@@ -10,6 +10,8 @@ namespace
     {
         if (Property->GetOwnerStruct()==FCaseGate::StaticStruct() && Property->GetFName()=="Hour")
             return TEXT("最早公开整点  0–23    /    Hour");
+        if (Property->GetOwnerStruct()==FPersonRow::StaticStruct() && Property->GetFName()=="Memory")
+            return TEXT("共鸣记忆    /    Memory");
         static const TMap<FName,FString> Names = {
             {"People",TEXT("场景人数")},{"Spies",TEXT("间谍人数")},{"TraitCount",TEXT("每人要素数")},
             {"LeadInterval",TEXT("密报间隔 · 小时，0 同时发")},{"RandomCount",TEXT("随机抽取特征数")},{"Gate",TEXT("公开条件")},{"Slot",TEXT("人物序号 · 从 1 起")},
@@ -22,13 +24,11 @@ namespace
             {"GrantItem",TEXT("发放物资 ×1")},{"TriggerCost",TEXT("触发时额外扣除")},
             {"Action",TEXT("使用行动")},{"Warning",TEXT("选择前提示")},{"bSanityRisk",TEXT("理智风险")},
             {"bNeedsPower",TEXT("需要供电")},{"FailureText",TEXT("失败反馈")},{"Result",TEXT("成功反馈")},
-            {"FollowUp",TEXT("回访事件")},{"FollowHour",TEXT("回访时刻")},{"Verb",TEXT("机制 · 只读")},
+            {"FollowUp",TEXT("回访事件")},{"FollowHour",TEXT("回访时刻")},
             {"Hours",TEXT("耗时 · 小时")},{"MinTrust",TEXT("最低信任")},{"Cost",TEXT("额外消耗")},
             {"Memory",TEXT("记忆")},{"Body",TEXT("线索正文")},{"SourceId",TEXT("证据来源 ID")},
-            {"bCanPin",TEXT("允许匹配")},{"MatchPersonIds",TEXT("正确归属")},{"Supports",TEXT("印证对象")},
-            {"Profile",TEXT("档案")},{"Tags",TEXT("人物标签")},{"bOnFirstCard",TEXT("初始可见")},
-            {"bTarget",TEXT("间谍 · 作者可见")},{"VerifyClue",TEXT("核验材料")},{"SearchClue",TEXT("搜查材料")},
-            {"LockerClue",TEXT("储物柜材料")},{"Voice",TEXT("声音")},{"Initial",TEXT("初始值")},
+            {"bCanPin",TEXT("允许匹配")},{"Profile",TEXT("档案")},{"Tags",TEXT("人物标签")},
+            {"Voice",TEXT("共鸣声音")},{"Initial",TEXT("初始值")},
             {"InBag",TEXT("袋中数量")},{"Restore",TEXT("使用后恢复")},{"Satiety",TEXT("饱食")},
             {"bRevealSanity",TEXT("持有时显示理智")},{"bRevealTrust",TEXT("持有时显示政府信任")},
             {"bShowSanityByDefault",TEXT("无需道具显示理智")},{"bShowTrustByDefault",TEXT("无需道具显示政府信任")},
@@ -96,7 +96,23 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
         if (!P->HasAnyPropertyFlags(CPF_Edit) || P->IsA<FObjectPropertyBase>()) continue;
         const auto Key=P->GetFName();
         const bool bSeeds=C.Page==EWorkbenchPage::Seeds;
-        if (Type==UShiftSettings::StaticClass() && (Key=="CaseRules" || Key=="EventRules" || (Key=="StoryVariables")!=bSeeds)) continue;
+        if (Type==UShiftSettings::StaticClass() && (bSeeds ? Key!="StoryVariables" : C.SettingsSection(Key)!=Group)) continue;
+        // Identity, visibility, material slots and evidence links are edited on the case graph.
+        if (Type==FPersonRow::StaticStruct() && (Key=="bOnFirstCard" || Key=="bTarget" ||
+            Key=="VerifyClue" || Key=="SearchClue" || Key=="LockerClue")) continue;
+        if (Type==FCaseClueRow::StaticStruct() && (Key=="MatchPersonIds" || Key=="Supports")) continue;
+        if (Type==FSupplyRow::StaticStruct() && Key=="Restore")
+        {
+            const auto* Item=static_cast<const FSupplyRow*>(Resolve(*C.Draft.Get()));
+            if (Item && Item->IsPassive() && Item->Restore.IsZero()) continue;
+        }
+        if (Type==FDeskActionRow::StaticStruct())
+        {
+            const auto* Action=static_cast<const FDeskActionRow*>(Resolve(*C.Draft.Get()));
+            if (!Action || Key=="Verb") continue;
+            if (Key=="Hours" && Action->Verb!=EDeskVerb::Option && Action->HasValidDuration()) continue;
+            if (C.Page==EWorkbenchPage::Library && Key!="Label" && Key!="Hours" && C.FixedFreeAction(C.LibraryRow)) continue;
+        }
         if (Type==FCaseSceneRule::StaticStruct())
         {
             if (Key=="Allowed" || Key=="Fixed" || Key=="Pool") continue;
@@ -112,9 +128,27 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
             {
                 const auto* E=static_cast<const FDeskEventRow*>(Resolve(*C.Draft.Get()));
                 if (!E || (Key=="Hour" && E->IsRandom())) continue;
+                if (E->IsCallback() && (Key=="Priority" || Key=="bHoldBrief" ||
+                    (Key=="Chance" && FMath::IsWithinInclusive(E->Chance,0,100)) ||
+                    (Key=="RequireClue" && E->RequireClue.IsNone()) ||
+                    ((Key=="Conditions" || Key=="bAnyCondition") && E->Conditions.IsEmpty()))) continue;
+            }
+            else
+            {
+                const auto* O=static_cast<const FDeskChoiceRow*>(Resolve(*C.Draft.Get()));
+                if (!O || (Key=="FailureText" && !O->bSanityRisk) || (Key=="FollowHour" && O->FollowUp.IsNone())) continue;
             }
         }
-        if (Type==FEventPlacement::StaticStruct() && Key=="Periods") continue;
+        if (Type==FEventPlacement::StaticStruct())
+        {
+            if (Key=="Periods") continue;
+            const auto* E=C.Data()->Event(C.EventId);
+            if (!E) continue;
+            if (Key=="RequireChoice" && E->Plan.RequireEvent.IsNone() && E->Plan.RequireChoice.IsNone()) continue;
+            if (E->IsCallback() && ((Key=="Thread" && E->Plan.Thread.IsNone()) ||
+                (Key=="RequireEvent" && E->Plan.RequireEvent.IsNone()) ||
+                (Key=="RequireChoice" && E->Plan.RequireChoice.IsNone()))) continue;
+        }
         if (Type==FStoryVariable::StaticStruct())
         {
             const auto* V=static_cast<const FStoryVariable*>(Resolve(*C.Draft.Get()));
@@ -222,8 +256,8 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
             {
                 const auto Source=Type==FStoryCondition::StaticStruct() ?
                     static_cast<const FStoryCondition*>(Resolve(*C.Draft.Get()))->Source : EStorySource::Variable;
-                if (Source==EStorySource::Stock) Keys=C.Data()->Items->GetRowNames();
-                else if (Source==EStorySource::Clue) Keys=C.Data()->Clues->GetRowNames();
+                if (Source==EStorySource::Stock) {Target="Items"; Keys=C.Data()->Items->GetRowNames();}
+                else if (Source==EStorySource::Clue) {Target="Clues"; Keys=C.Data()->Clues->GetRowNames();}
                 else if (Source==EStorySource::Variable)
                     for (const auto& Variable:C.Data()->StoryVariables) if (!Variable.Id.IsNone()) Keys.AddUnique(Variable.Id);
             }
@@ -244,10 +278,21 @@ void SAuthoringWorkbench::RenderFields(int32 Column,const UStruct* Type,const FL
                 return false;
             });
             Keys.Sort(FNameLexicalLess());
-            Keys.Insert(NAME_None,0);
-            return Pick(Id.ToString(),Keys,[this,Path](FName Name){
-                C.Edit([&](UShiftSettings& Data){if (auto* V=Path(Data)) *static_cast<FName*>(V)=Name;});
-            });
+            const bool bRequired=Key=="Action" || Key=="BagClue" || Key=="RewardItem" || (Key=="Prize" && C.Data()->Quiz.Seconds>0);
+            if (!bRequired) Keys.Insert(NAME_None,0);
+            return Pick(ReferenceLabel(Target,Id),Keys,[this,Path,Type,Key,Resolve](FName Name){
+                C.Edit([&](UShiftSettings& Data){
+                    auto* V=static_cast<FName*>(Path(Data));
+                    if (!V) return;
+                    *V=Name;
+                    if (Type==FEventPlacement::StaticStruct() && Key=="RequireEvent")
+                    {
+                        auto& Plan=*static_cast<FEventPlacement*>(Resolve(Data));
+                        const auto* Parent=Data.Event(Name);
+                        if (!Parent || !Parent->Choices.Contains(Plan.RequireChoice)) Plan.RequireChoice=NAME_None;
+                    }
+                });
+            },Target);
         };
         if (auto* Array=CastField<FArrayProperty>(P))
         {

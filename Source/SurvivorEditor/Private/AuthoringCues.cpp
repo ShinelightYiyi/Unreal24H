@@ -139,7 +139,7 @@ void SAuthoringWorkbench::RenderCues()
     }));
     auto Targets=CueTargets(Row->Hook,*Room,*C.Data());
     if (Row->Hook==ECueHook::ResourceBandEntered)
-        Add(1,Label(TEXT("SanityLow 理智偏低，SanityCritical 极低，SanityNormal 恢复正常。TrustLow 信任偏低，TrustNormal 恢复正常。区间阈值见「内容库 → 全局配置与抢答」。")));
+        Add(1,Label(TEXT("SanityLow 理智偏低，SanityCritical 极低，SanityNormal 恢复正常。TrustLow 信任偏低，TrustNormal 恢复正常。在「内容库 → 调查与举报」设置低理智和低信任阈值，在「电力与调压」设置极低理智阈值。")));
     if (Targets.Num()>1 || !Row->MatchId.IsNone())
         Add(1,Pick(Row->MatchId.IsNone() ? TEXT("匹配对象    /    全部") : TEXT("匹配对象    /    ")+Row->MatchId.ToString(),
             Targets,[Write](FName V){Write(&FCue::MatchId,V);}));
