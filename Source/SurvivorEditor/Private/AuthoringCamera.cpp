@@ -10,6 +10,11 @@ void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,f
 {
     auto Current=MakeShared<float>(Value);
     auto Dragging=MakeShared<bool>(false);
+    auto Readout=[](float V){
+        // Show the slider's hundredths without float noise, preserving finer typed values.
+        const double Rounded=FMath::RoundToDouble(double(V)*100.)/100.;
+        return FText::FromString(FString::SanitizeFloat(float(Rounded)==V ? Rounded : double(V)));
+    };
     auto Apply=[this,Commit,Min,Max,Value](float V){
         if (!FMath::IsFinite(V) || V<Min || V>Max)
         {
@@ -18,7 +23,7 @@ void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,f
         else if (V!=Value) Commit(V);
         bRefresh=true;
     };
-    auto Field=SNew(SEditableTextBox).Text(FText::FromString(FString::SanitizeFloat(Value))).SelectAllTextWhenFocused(true)
+    auto Field=SNew(SEditableTextBox).Text(Readout(Value)).SelectAllTextWhenFocused(true)
         .OnTextCommitted_Lambda([this,Apply,Value](const FText& Entered,ETextCommit::Type Why){
             if (Why==ETextCommit::OnCleared) return;
             float V;
@@ -34,9 +39,9 @@ void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,f
     auto Bar=SNew(SSlider).MinValue(Min).MaxValue(Max).Value(Value).StepSize(.01f)
         .SliderHandleColor(FLinearColor(.15f,.85f,.68f))
         .OnMouseCaptureBegin_Lambda([Dragging]{*Dragging=true;})
-        .OnValueChanged_Lambda([Apply,Dragging,Current,Field](float V){
+        .OnValueChanged_Lambda([Apply,Dragging,Current,Field,Readout](float V){
             *Current=FMath::RoundToFloat(V*100)/100.f;
-            Field->SetText(FText::FromString(FString::SanitizeFloat(*Current)));
+            Field->SetText(Readout(*Current));
             if (!*Dragging) Apply(*Current);
         }).OnMouseCaptureEnd_Lambda([Apply,Dragging,Current]{
             *Dragging=false;
@@ -89,20 +94,25 @@ void SAuthoringWorkbench::RenderCamera()
     const FName Id=C.ViewId;
     const auto* V=Room.FindView(Id);
     const auto* Entry=C.RoomMap.Cameras.Find(Id);
-    Title(0,TEXT("当前视角"));
+    Title(0,CameraTab==ECameraTab::Turn ? TEXT("进入的视角") : TEXT("当前视角"));
     for (FName View : URoomProfile::Views())
     {
         Add(0,Button(FRoomCatalog::ViewLabel(View)+TEXT("    /    ")+View.ToString(),
             [this,View]{C.ViewId=View;},Id==View));
     }
     Title(0,TEXT("调整内容"));
-    Add(0,Button(TEXT("边缘箭头"),[this]{bArrowPage=true; bResetScroll=true;},bArrowPage));
-    Add(0,Button(TEXT("机位与转场"),[this]{bArrowPage=false; bResetScroll=true;},!bArrowPage));
-    Add(0,Label(TEXT("箭头显示在当前视角。转场参数在进入当前视角时生效。照明设置由两个视角共用。")));
+    auto Tab=[this](const TCHAR* Name,ECameraTab Value){
+        Add(0,Button(Name,[this,Value]{CameraTab=Value; bResetScroll=true;},CameraTab==Value));
+    };
+    Tab(TEXT("边缘箭头"),ECameraTab::Arrow);
+    Tab(TEXT("转头手感"),ECameraTab::Turn);
+    Tab(TEXT("机位与转场"),ECameraTab::Camera);
+    Add(0,Label(TEXT("箭头控制离开时的方向。转头时长和曲线按进入的视角设置。照明由两个视角共用。")));
     Title(0,TEXT("现场排练"));
-    Add(0,Label(TEXT("从所选机位开始。排练读取房间草稿与已保存的玩法，退出后丢弃进度。")));
+    Add(0,Label(TEXT("点「排练房间草稿」，从另一侧转入所选视角。排练使用已保存的玩法，退出后丢弃进度。")));
     if (!V || !Entry) {Add(1,Label(TEXT("缺少机位，请检查关卡和房间配置。"))); return;}
-    if (bArrowPage) {RenderArrow(*V,*Entry); return;}
+    if (CameraTab==ECameraTab::Arrow) {RenderArrow(*V,*Entry); return;}
+    if (CameraTab==ECameraTab::Turn) {RenderTurn(*V,*Entry); return;}
     auto Change=[this,Id](TFunctionRef<void(FRoomTransition&)> Update){
         C.EditRoom([&](URoomProfile& R){for(auto& T:R.Transitions) if(T.CameraId==Id) Update(T);});
     };
@@ -112,34 +122,11 @@ void SAuthoringWorkbench::RenderCamera()
     const float FOV=V->FieldOfView ? V->FieldOfView : Entry->FieldOfView;
     Dial(1,V->FieldOfView ? TEXT("视野角  °") : TEXT("视野角  °   ·   关卡"),FOV,20,150,
         [Change](float Value){Change([Value](auto& T){T.FieldOfView=Value;});});
-    auto Presets=SNew(SHorizontalBox);
-    Presets->AddSlot()[Button(TEXT("沿用关卡视野"),[Change]{Change([](auto& T){T.FieldOfView=0;});},!V->FieldOfView)];
-    Presets->AddSlot()[Button(V->bSmooth ? TEXT("平滑曲线") : TEXT("线性曲线"),
-        [Change]{Change([](auto& T){T.bSmooth=!T.bSmooth;});},V->bSmooth)];
-    Add(1,Presets);
+    Add(1,Button(TEXT("沿用关卡视野"),[Change]{Change([](auto& T){T.FieldOfView=0;});},!V->FieldOfView));
     const FName Other=Id=="Desk" ? FName("Door") : FName("Desk");
     if (V->ReturnView!=Other)
         Add(1,Button(TEXT("修复转向目标    →    ")+FRoomCatalog::ViewLabel(Other),
             [Change,Other]{Change([Other](auto& T){T.ReturnView=Other;});}));
-    Title(1,FRoomCatalog::ViewLabel(Other)+TEXT("    →    ")+FRoomCatalog::ViewLabel(Id)+TEXT("    /    过渡预设"));
-    auto Styles=SNew(SHorizontalBox);
-    auto Preset=[this,Styles,Change](const TCHAR* LabelText,float Mix,float Fade,float Hold){
-        Styles->AddSlot().Padding(1)[Button(LabelText,[Change,Mix,Fade,Hold]{
-            Change([=](auto& T){T.BlendSeconds=Mix;T.FadeSeconds=Fade;T.FadeOpacity=.85f;T.HoldSeconds=Hold;T.bSmooth=true;});
-        })];
-    };
-    Preset(TEXT("硬切"),0,0,0); Preset(TEXT("淡入"),0,.16f,0); Preset(TEXT("缓转"),.24f,0,.01f);
-    Preset(TEXT("暗场切换"),.36f,.4f,.05f);
-    Add(1,Styles);
-    Timeline(1,{{TEXT("混合与淡入并行"),FMath::Max(V->BlendSeconds,V->FadeOpacity>0 ? V->FadeSeconds : 0.f)},
-        {TEXT("输入停顿"),V->HoldSeconds}});
-    auto Slide=[&](const TCHAR* Caption,float FRoomTransition::* Field,float Max=3){
-        Dial(1,Caption,V->*Field,0,Max,[Change,Field](float Value){Change([&](auto& T){T.*Field=Value;});});
-    };
-    Slide(TEXT("镜头混合  秒"),&FRoomTransition::BlendSeconds);
-    Slide(TEXT("黑场淡入  秒"),&FRoomTransition::FadeSeconds);
-    Slide(TEXT("初始黑场强度"),&FRoomTransition::FadeOpacity,1);
-    Slide(TEXT("额外停顿  秒"),&FRoomTransition::HoldSeconds);
 
     Title(1,TEXT("整点转场    /    所有机位共用"));
     Timeline(1,{{TEXT("淡出"),Room.FadeOut},{TEXT("黑场"),Room.BlackHold},{TEXT("淡入"),Room.FadeIn}});

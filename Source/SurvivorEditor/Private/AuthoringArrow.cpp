@@ -85,7 +85,7 @@ void SAuthoringWorkbench::RenderArrow(const FRoomTransition& View,const FRoomEnt
     Side(TEXT("左侧"),ERoomArrowSide::Left);
     Side(TEXT("右侧"),ERoomArrowSide::Right);
     Add(1,Sides);
-    Add(1,Label(TEXT("自动跟随视角。主桌面在左，门口在右。切换方向只改变箭头位置与朝向，目标视角保持不变。")));
+    Add(1,Label(TEXT("自动时主桌面在左，门口在右。改换箭头方向也会改变转头方向，目标视角保持不变。")));
     auto Slide=[&](int32 Col,const TCHAR* Caption,float FArrow::* Field,float Min,float Max){
         Dial(Col,Caption,Arrow.*Field,Min,Max,[Change,Field](float Value){
             Change([Field,Value](FArrow& A){A.*Field=Value;});

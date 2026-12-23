@@ -18,9 +18,15 @@ public:
 
     virtual bool Update() override
     {
+        // Inspect every frame during a turn, even while the walkthrough waits between clicks.
+        auto* P = Owner.Get();
+        if (TurnSign)
+        {
+            if (!ObserveTurn(P)) return true;
+            if (TurnSign) return false;
+        }
         if (FPlatformTime::Seconds() < Next) return false;
         Next = FPlatformTime::Seconds() + .65;
-        auto* P = Owner.Get();
         if (!P || !P->Session || (Step && !P->Session->IsSandbox()) || !View.IsValid() || !View->GetCachedWidget())
         {
             Test.AddError(TEXT("Lost isolated room session"));
@@ -72,6 +78,7 @@ public:
             if (!Test.TestTrue(TEXT("Exactly one edge arrow, no footer turn button"),Arrows()==1 &&
                 !FindCaseText(View->GetCachedWidget().ToSharedRef(),TEXT("转向门口")) &&
                 !FindCaseText(View->GetCachedWidget().ToSharedRef(),TEXT("返回主桌面")))) return false;
+            if (!WatchTurn(P,Destination=="Door" ? -1 : 1)) return false;
             if (!Test.TestTrue(TEXT("Click the current edge arrow"),P->ActiveZone!=Destination && Click(P,Point))) return false;
             bool bOk=Test.TestEqual(TEXT("Arrow switches the view"),P->ActiveZone,Destination);
             bOk &= Test.TestTrue(TEXT("Turn keeps the room open"),P->Screen==K::Desk);
@@ -204,6 +211,7 @@ public:
         }
         case 24: Shot(TEXT("RoomPower.png")); break;
         case 25:
+            if (!WatchTurn(P,1)) return true;
             RightClick();
             Test.TestTrue(TEXT("Right click at the door returns straight to the desk"),P->ActiveZone=="Desk" && S.Hour==2);
             break;
@@ -342,6 +350,48 @@ public:
         return false;
     }
 private:
+    bool WatchTurn(AOfficeController* P,int32 Sign)
+    {
+        if (!Test.TestNotNull(TEXT("Start turning from a camera"),P->GetViewTarget())) return false;
+        TurnSign=Sign;
+        LastYaw=P->GetViewTarget()->GetActorRotation().Yaw;
+        TurnDegrees=0;
+        return true;
+    }
+
+    bool ObserveTurn(AOfficeController* P)
+    {
+        const auto* Camera=P ? P->GetViewTarget() : nullptr;
+        if (!Test.TestNotNull(TEXT("A camera is active throughout the turn"),Camera)) return false;
+        // Accumulate wrapped deltas so both -180 and +180 are valid endpoint representations.
+        const double Yaw=Camera->GetActorRotation().Yaw;
+        const double Delta=TurnSign*FRotator::NormalizeAxis(Yaw-LastYaw);
+        LastYaw=Yaw;
+        if (!Test.TestTrue(TEXT("Turn follows the arrow without reversing"),Delta>=-.01 && Delta<90.)) return false;
+        const double Previous=TurnDegrees;
+        TurnDegrees+=Delta;
+        if (Previous<70 && TurnDegrees>=70)
+        {
+            UE_LOG(LogTemp,Display,TEXT("ROOM_TURN %s -> %s mid yaw=%.1f"),TurnSign<0 ? TEXT("left") : TEXT("right"),
+                *P->ActiveZone.ToString(),Yaw);
+            if (Step==3) Shot(TEXT("RoomTurnMid.png"));
+            P->OpenStation(EDeskStation::Pause);
+            if (!Test.TestTrue(TEXT("Pause cannot open mid-turn"),P->Screen==EDeskStation::Desk)) return false;
+            P->Back();
+            if (!Test.TestTrue(TEXT("Back and arrow inputs stay locked mid-turn"),
+                P->Screen==EDeskStation::Desk && !P->IsRoomTurnVisible() &&
+                P->ActiveZone==(TurnSign<0 ? "Door" : "Desk") && VisibleTurnArrows(View.Get())==0)) return false;
+        }
+        if (P->IsRoomTurnVisible())
+        {
+            const FName Destination=TurnSign<0 ? TEXT("OfficeZone.Door") : TEXT("OfficeSeat");
+            TurnSign=0;
+            return Test.TestTrue(TEXT("Input returns on the intended fixed camera after a half turn"),
+                Camera->ActorHasTag(Destination) && FMath::IsNearlyEqual(TurnDegrees,180.,.1));
+        }
+        return Test.TestTrue(TEXT("Default turn cannot leave input locked"),FPlatformTime::Seconds()<Next+1.);
+    }
+
     FAutomationTestBase& Test;
     const FName Lead=FCaseFiles::LeadId("Plant",0);
     FName Person,Spy;
@@ -349,6 +399,9 @@ private:
     TWeakObjectPtr<UUserWidget> View;
     int32 Step = 0;
     int32 ArrowProbe = 0;
+    int32 TurnSign = 0;
+    double LastYaw = 0;
+    double TurnDegrees = 0;
     double Next = 0;
 };
 }

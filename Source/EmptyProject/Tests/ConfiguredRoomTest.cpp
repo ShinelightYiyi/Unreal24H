@@ -34,6 +34,10 @@ bool FConfiguredRoomTest::RunTest(const FString&)
         const auto* DoorView=Base->FindView("Door");
         if (!TestTrue(TEXT("Desk and door are the only destinations"),Base->Transitions.Num()==2 &&
             DeskView && DoorView && DeskView->ReturnView=="Door" && DoorView->ReturnView=="Desk")) return false;
+        for (const auto& View : Base->Transitions)
+            TestTrue(TEXT("Default turn is visible for 0.45 seconds with no fade or pause"),
+                FMath::IsNearlyEqual(View.BlendSeconds,.45f) && View.FadeSeconds==0 &&
+                View.FadeOpacity==0 && View.HoldSeconds==0);
         TestEqual(TEXT("Ten physical interactions"),Base->Hotspots.Num(),10);
         for (const auto& H : Base->Hotspots)
         {
@@ -74,10 +78,14 @@ bool FConfiguredRoomTest::RunTest(const FString&)
                 View.Arrow.HitHeight=20;
             }
             if (View.CameraId!="Door") continue;
-            View.BlendSeconds=.22f;
+            View.BlendSeconds=.72f;
             View.FadeSeconds=.1f;
+            View.FadeOpacity=.65f;
             View.HoldSeconds=.06f;
-            View.bSmooth=false;
+            View.Curve.X1=.15f;
+            View.Curve.Y1=.55f;
+            View.Curve.X2=.65f;
+            View.Curve.Y2=.92f;
             View.FieldOfView=71.f;
         }
         TestTrue(TEXT("A valid draft may reassign panels between views"),Draft->Check(*P->Session->Settings()).IsEmpty());
@@ -96,25 +104,59 @@ bool FConfiguredRoomTest::RunTest(const FString&)
         P->ApplyBindings();
         P->CameraView.ConfigureRoom(*P,Draft);
         P->Enter();
-        TestTrue(TEXT("A fresh run starts directly at the desk"),P->ActiveZone=="Desk" && P->GetViewTarget() &&
-            P->GetViewTarget()->ActorHasTag("OfficeSeat") && !P->Turning());
+        const auto* Desk=Cast<ACameraActor>(P->GetViewTarget());
+        if (!TestTrue(TEXT("A fresh run starts directly at the desk"),P->ActiveZone=="Desk" && Desk &&
+            Desk->ActorHasTag("OfficeSeat") && !P->Turning())) return false;
         P->Session->DebugEdit("Event",0,"EVT_PRINT_03");
         TestTrue(TEXT("Pending event routed by draft"),P->EventStation()==Station::Clock);
         P->OpenStation(P->EventStation());
         P->Back();
         TestTrue(TEXT("New hotspot location, FOV and input lock"),P->ActiveZone=="Door" && P->Screen==Station::Clock &&
-            P->Turning() && FMath::IsNearlyEqual(P->CameraView.TravelDuration(),.28f) &&
+            P->Turning() && FMath::IsNearlyEqual(P->CameraView.TravelDuration(),.78f,.0001f) &&
             FMath::IsNearlyEqual(Door->GetCameraComponent()->FieldOfView,71.f));
 
         const auto Owner=TWeakObjectPtr<AOfficeController>(P);
         const double Deadline=FPlatformTime::Seconds()+8.;
         FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FFunctionLatentCommand>(
-            [this,Owner,Door,Base,OriginalFOV,Deadline,Stage=0]() mutable
+            [this,Owner,Desk,Door,Base,OriginalFOV,Deadline,Stage=0,bSampled=false]() mutable
         {
             auto* Controller=Owner.Get();
             if (!Controller) { AddError(TEXT("Lost room world")); return true; }
             if (FPlatformTime::Seconds()>=Deadline) AddError(TEXT("Room transition did not finish"));
-            else if (Controller->Turning() || Controller->IsPresenting()) return false;
+            else if (Controller->Turning() || Controller->IsPresenting())
+            {
+                // Stage 3 clicks the relocated right arrow. Check the actual game camera between the two poses.
+                if (Stage==3 && !bSampled && Controller->Turning())
+                {
+                    const auto& Target=*Controller->RoomProfile->FindView("Door");
+                    const float Time=(Controller->CameraView.TravelDuration()-Controller->TurnRemaining)/Target.BlendSeconds;
+                    if (Time>=.4f && Time<.75f)
+                    {
+                        bSampled=true;
+                        const auto* Camera=Cast<ACameraActor>(Controller->GetViewTarget());
+                        const float Progress=Target.Curve.Evaluate(Time);
+                        const float FOV=FMath::Lerp(Desk->GetCameraComponent()->FieldOfView,Target.FieldOfView,Progress);
+                        const double StartYaw=Desk->GetActorRotation().Yaw;
+                        const double ExpectedYaw=StartYaw+180.*Progress;
+                        UE_LOG(LogTemp,Display,TEXT("ROOM_TURN custom right t=%.3f progress=%.3f yaw=%.1f fov=%.1f"),
+                            Time,Progress,Camera ? Camera->GetActorRotation().Yaw : 0.,
+                            Camera ? Camera->GetCameraComponent()->FieldOfView : 0.f);
+                        TestTrue(TEXT("Custom easing drives the rightward yaw and FOV during the turn"),
+                            Camera && Camera!=Desk && Camera!=Door && Progress>Time+.08f &&
+                            FMath::Abs(FRotator::NormalizeAxis(Camera->GetActorRotation().Yaw-ExpectedYaw))<.2 &&
+                            FMath::IsNearlyEqual(Camera->GetCameraComponent()->FieldOfView,FOV,.1f));
+                        if (Camera)
+                        {
+                            const auto& SourcePost=Desk->GetCameraComponent()->PostProcessSettings;
+                            const auto& MovingPost=Camera->GetCameraComponent()->PostProcessSettings;
+                            TestTrue(TEXT("Fast turns suppress default blur and respect authored camera overrides"),
+                                MovingPost.bOverride_MotionBlurAmount &&
+                                MovingPost.MotionBlurAmount==(SourcePost.bOverride_MotionBlurAmount ? SourcePost.MotionBlurAmount : 0.f));
+                        }
+                    }
+                }
+                return false;
+            }
             else if (Stage++==0)
             {
                 TestTrue(TEXT("Blend finished on the rebound station"),Controller->GetViewTarget()==Door);
@@ -174,6 +216,7 @@ bool FConfiguredRoomTest::RunTest(const FString&)
             }
             else if (Stage==4)
             {
+                TestTrue(TEXT("Observed the custom curve before arrival"),bSampled);
                 TestTrue(TEXT("The pending choice survives a turn"),Controller->Session->Read().ActiveEvent=="EVT_PRINT_03" &&
                     Controller->GetViewTarget()==Door);
                 Controller->Back();
@@ -181,12 +224,25 @@ bool FConfiguredRoomTest::RunTest(const FString&)
             }
             else if (Stage==5)
             {
+                // Both non-rotating modes must still work after the smooth camera has been used.
+                for (auto& Target : Controller->RoomProfile->Transitions)
+                    Target.BlendSeconds=Target.HoldSeconds=0;
                 FInputKeyEventArgs Key;
                 Key.Key=EKeys::Eight;
                 Key.Event=IE_Pressed;
                 Controller->InputKey(Key);
                 TestTrue(TEXT("Remapped number opens event"),Controller->ActiveZone=="Door" && Controller->Screen==Station::Clock);
+                TestTrue(TEXT("Fade-only transition uses the final pose immediately and waits for the fade"),
+                    Controller->GetViewTarget()==Door && Controller->Turning() &&
+                    FMath::IsNearlyEqual(Controller->CameraView.TravelDuration(),.1f));
                 return false;
+            }
+            else if (Stage==6)
+            {
+                Controller->Back(); // Close the clock.
+                Controller->Back(); // Hard cut to the desk.
+                TestTrue(TEXT("Zero-duration cut restores input without creating a wait"),
+                    Controller->GetViewTarget()==Desk && Controller->IsRoomTurnVisible());
             }
             const auto& State=Controller->Session->Read();
             TestTrue(TEXT("No time spent or pending choice resolved"),State.Hour==0 && State.CommitNo==0 &&

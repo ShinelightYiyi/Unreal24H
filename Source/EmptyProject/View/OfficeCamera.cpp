@@ -47,8 +47,9 @@ void FOfficeCameraView::ConfigureRoom(APlayerController& Owner, URoomProfile* In
     }
 }
 
-void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition)
+void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Target, FName View, bool bTransition, int32 Direction)
 {
+    EndTurn(Owner);
     Travel = 0.f;
     if (!bTransition || !bRoom)
     {
@@ -59,19 +60,89 @@ void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Targe
     const auto* Settings = Profile.IsValid() ? Profile->FindView(View) : nullptr;
     const FRoomTransition Defaults{};
     const auto& StyleForView = Settings ? *Settings : Defaults;
-    Owner.SetViewTargetWithBlend(Target,StyleForView.BlendSeconds,StyleForView.bSmooth ? VTBlend_Cubic : VTBlend_Linear);
+    const auto* From=Cast<ACameraActor>(Owner.GetViewTarget());
+    const auto* Lens=From ? From->GetCameraComponent() : nullptr;
+    if (Lens && From!=Target && StyleForView.BlendSeconds>0)
+    {
+        // Right-click, shortcuts and rehearsal follow the outgoing arrow, just like a direct click.
+        const FName StartView=Settings ? Settings->ReturnView : FName(From==Camera.Get() ? TEXT("Desk") : TEXT("Door"));
+        const auto* Start=Profile.IsValid() ? Profile->FindView(StartView) : nullptr;
+        const bool bRight=Direction ? Direction>0 : (Start ? Start->Arrow : Defaults.Arrow).IsRight(StartView);
+        TurnStart=Lens->GetComponentLocation();
+        TurnRotation=Lens->GetComponentRotation();
+        StartFov=Lens->FieldOfView;
+        YawSweep=FRoomTransition::SignedTurnDegrees(TurnRotation.Yaw,
+            Target->GetCameraComponent()->GetComponentRotation().Yaw,bRight);
+        TurnSeconds=StyleForView.BlendSeconds;
+        TurnCurve=StyleForView.Curve;
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        TurnCamera=Owner.GetWorld()->SpawnActor<ACameraActor>(TurnStart,TurnRotation,Params);
+        if (TurnCamera.IsValid())
+        {
+            TurnTarget=Target;
+            auto* Moving=TurnCamera->GetCameraComponent();
+            Moving->SetFieldOfView(StartFov);
+            Moving->SetAspectRatio(Lens->AspectRatio);
+            Moving->SetConstraintAspectRatio(Lens->bConstrainAspectRatio);
+            Moving->PostProcessSettings=Lens->PostProcessSettings;
+            Moving->PostProcessBlendWeight=Lens->PostProcessBlendWeight;
+            // A fast half-turn smears the entire wall with the engine default. Respect an explicit camera override.
+            auto& Post=Moving->PostProcessSettings;
+            if (!Post.bOverride_MotionBlurAmount)
+            {
+                Post.bOverride_MotionBlurAmount=true;
+                Post.MotionBlurAmount=0.f;
+            }
+        }
+    }
+    Owner.SetViewTarget(TurnCamera.IsValid() ? TurnCamera.Get() : Target);
     const bool bFade = StyleForView.FadeSeconds>0.f && StyleForView.FadeOpacity>0.f && Owner.PlayerCameraManager;
     if (bFade) Owner.PlayerCameraManager->StartCameraFade(StyleForView.FadeOpacity,0.f,StyleForView.FadeSeconds,FLinearColor::Black);
-    Travel = FMath::Max(StyleForView.BlendSeconds,bFade ? StyleForView.FadeSeconds : 0.f)+StyleForView.HoldSeconds;
+    Travel = FMath::Max(TurnCamera.IsValid() ? TurnSeconds : 0.f,bFade ? StyleForView.FadeSeconds : 0.f)+StyleForView.HoldSeconds;
 }
 
-bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTransition)
+void FOfficeCameraView::AdvanceTurn(APlayerController& Owner,float Remaining)
+{
+    if (!TurnCamera.IsValid()) return;
+    // Use the input lock's clock so a long frame lands on the real camera before navigation cues run.
+    const float Elapsed=Travel-Remaining;
+    if (Remaining<=0 || Elapsed>=TurnSeconds || !TurnTarget.IsValid())
+    {
+        EndTurn(Owner);
+        return;
+    }
+    const auto* Goal=TurnTarget->GetCameraComponent();
+    const float Alpha=TurnCurve.Evaluate(Elapsed/TurnSeconds);
+    const auto End=Goal->GetComponentRotation();
+    FRotator Rotation=TurnRotation+(End-TurnRotation).GetNormalized()*Alpha;
+    Rotation.Yaw=TurnRotation.Yaw+YawSweep*Alpha;
+    // Move between the two framings mainly while looking sideways to keep both ends steady.
+    const float Shift=FMath::SmoothStep(0.f,1.f,Alpha);
+    TurnCamera->SetActorLocationAndRotation(FMath::Lerp(TurnStart,Goal->GetComponentLocation(),Shift),Rotation);
+    TurnCamera->GetCameraComponent()->SetFieldOfView(FMath::Lerp(StartFov,Goal->FieldOfView,Alpha));
+}
+
+void FOfficeCameraView::EndTurn(APlayerController& Owner)
+{
+    if (TurnCamera.IsValid())
+    {
+        if (Owner.GetViewTarget()==TurnCamera.Get())
+            Owner.SetViewTarget(TurnTarget.IsValid() ? TurnTarget.Get() : Camera.Get());
+        TurnCamera->Destroy();
+    }
+    TurnCamera.Reset();
+    TurnTarget.Reset();
+}
+
+bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTransition, int32 Direction)
 {
     if (Zone.IsNone() || !Camera.IsValid()) return false;
     if (Zone == "Desk")
     {
         FixedZone.Reset();
-        SwitchView(Owner,Camera.Get(),Zone,bTransition);
+        SwitchView(Owner,Camera.Get(),Zone,bTransition,Direction);
         return true;
     }
     if (bRoom && Zone != "Door") return false;
@@ -80,7 +151,7 @@ bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTr
     {
         if (!It->ActorHasTag(Tag)) continue;
         FixedZone = *It;
-        SwitchView(Owner,*It,Zone,bTransition);
+        SwitchView(Owner,*It,Zone,bTransition,Direction);
         return true;
     }
     return false;

@@ -24,7 +24,7 @@
 
 **开局观察**　饱食与水分都是 5 格，每小时各扣半格，面包恢复 3、水恢复 4，补给上限为 5。01:00 若碰翻水杯会再扣半格水。理智、政府信任继续结算，默认只给文字反馈。下文数值供开发核对，玩家要持有对应设备才看得到读数。
 
-新局和续局从**主桌面**开始。点击[主桌面左侧箭头](Defaults/RoomDesk.png)转向门口，点击[门口右侧箭头](Defaults/RoomDoor.png)回到主桌面。[悬停](Defaults/RoomArrowHover.png)只高亮箭头，按住后拖出点击区再松开可取消转身。打开面板、转场或播放演绎时箭头隐藏。鼠标悬停在物件的菱形标记上查看用途，单击打开面板。右键依次取消确认、关闭面板，在门口再按一次回到主桌面。转身、查看物件都不消耗时间。
+新局和续局从**主桌面**开始。点击[主桌面左侧箭头](Defaults/RoomDesk.png)转向门口，点击[门口右侧箭头](Defaults/RoomDoor.png)回到主桌面。[悬停](Defaults/RoomArrowHover.png)只高亮箭头，按住后拖出点击区再松开可取消转身。打开面板、转场或播放演绎时箭头隐藏。鼠标悬停在物件的菱形标记上查看用途，单击打开面板。右键依次取消确认、关闭面板，在门口再按一次回到主桌面。默认 0.45 秒转过 180°，转动时可看见[途经的墙面](Defaults/RoomTurnMid.png)。到达后恢复点击，转身、查看物件都不消耗游戏时间。
 
 **主桌面**　墙上是线索板，桌上有打印机、电话、翻页钟、电脑、笔记本。左前方点补给盘可以吃面包、喝水，每类最多摆两份，准确数量看库存。右前方点休息垫可以伏案休息一小时，暂定恢复 6 点理智，照常扣食水和黑暗损耗。
 
@@ -83,7 +83,7 @@
 - [密室白盒](../Content/Survivor/Maps/L_RoomBlockout.umap)内的墙体、家具、灯光、相机和点击范围可分别在关卡里改。移动相机时保留主桌面的 `OfficeSeat` 与 `OfficeZone.Desk` 标签，门口相机保留 `OfficeZone.Door`。转身的[边缘箭头](AuthoringManual.md#边缘箭头)可在工作台调整方向、点击范围和悬停效果，物件无需设置切换机位的目标。
 - 移动家具后一起调整对应的 `RoomHotspot` 盒子。保留 Actor 名，装饰几何体不要阻挡 `Visibility` 射线。绑定、提示、数字键、行动、灯光倍率与待办位置在[工作台 → 空间交互](AuthoringManual.md#空间交互)配置，白盒使用 `DA_RoomProfile` 的设置。
 - 需要停电熄灭的灯光 Actor 加 `OfficeMains`。替换物件保留 `RoomState` 与用途标签，如 `RoomClock`、`RoomParcel`、`RoomReward`、`RoomL1`。对照 [RoomStage](../Source/EmptyProject/View/RoomStage.cpp) 查看状态绑定。
-- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 可换 `HourCue` 报时音和 `Settings`。白盒的视野角、转场、整点黑场在[镜头与灯光](AuthoringManual.md#镜头与灯光)配置。出现「卡纸警报」待办后首次打开打印机会播放短镜头，空格可跳过，详见[演绎](AuthoringManual.md#演绎)。原办公室保留 `CameraStyle`。
+- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 可换 `HourCue` 报时音和 `Settings`。白盒的视野角、整点黑场在[机位与转场](AuthoringManual.md#机位与转场)配置。要调转头速度和加减速曲线，打开[转头手感](AuthoringManual.md#转头手感)，选择要进入的视角。出现「卡纸警报」待办后首次打开打印机会播放短镜头，空格可跳过，详见[演绎](AuthoringManual.md#演绎)。原办公室保留 `CameraStyle`。
 - 当前界面由 C++ 绘制。要自行排版，新建以 `UserWidget` 为父类的 Widget 蓝图，填入 `BP_OfficeMode.InterfaceClass`。用 `Get Owning Player` 转为 `OfficeController`，绑定 `OnDisplay`，构建时主动读一次 `Session.GetSnapshot`。用 `GetSettings` 取表，用 `Session.MakeRequest` 生成带局 ID 与版本号的请求，按钮调用 `Submit` 和 `Confirm`。具体字段见 [MVC 文档](DevelopmentFramework.md#从一次点击到下一整点)。
 
 ## 调试、存档与复查

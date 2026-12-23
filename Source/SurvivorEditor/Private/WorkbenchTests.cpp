@@ -11,6 +11,7 @@
 #include "Misc/FileHelper.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SWindow.h"
 
@@ -244,7 +245,37 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
     Click(TEXT("撤销"));
     TestTrue(TEXT("Reset is reversible"),PointsRight("Desk"));
     Click(TEXT("撤销"));
-    Click(TEXT("机位与转场"));
+    Click(TEXT("转头手感"));
+    auto Arrival=[&](){return C.Draft.Room()->FindView("Desk");};
+    Click(TEXT("播放预览"));
+    Click(TEXT("慢放 × 0.25"));
+    TestFalse(TEXT("Turn previews do not write the draft"),C.Draft.IsDirty());
+    Click(TEXT("先快后慢"));
+    TestTrue(TEXT("Changing the arrival curve only affects one direction"),
+        Arrival()->Curve.Evaluate(.5f)>.5f && FMath::IsNearlyEqual(C.Draft.Room()->FindView("Door")->Curve.Evaluate(.5f),.5f));
+    Click(TEXT("撤销"));
+    const auto Graph=FindCard(Workbench,"RoomTurnCurve");
+    if (!TestTrue(TEXT("Turn chart is visible"),Graph.IsValid())) return false;
+    {
+        // In an 800 x 320 canvas the plot spans (48,282) to (546,30). Drag the lower handle.
+        const auto G=FGeometry::MakeRoot(FVector2f(800,320),FSlateLayoutTransform());
+        TSet<FKey> Keys{EKeys::LeftMouseButton};
+        auto Pointer=[&](FVector2D P,FKey Key){return FPointerEvent(0,P,P,Keys,Key,0,FModifierKeysState());};
+        Graph->OnMouseButtonDown(G,Pointer({214,282},EKeys::LeftMouseButton));
+        Graph->OnMouseMove(G,Pointer({357,263},EKeys::Invalid));
+        Graph->OnMouseMove(G,Pointer({297,219},EKeys::Invalid));
+        TestFalse(TEXT("Dragging is local until release"),C.Draft.IsDirty());
+        Keys.Reset();
+        Graph->OnMouseButtonUp(G,Pointer({297,219},EKeys::LeftMouseButton));
+        TestTrue(TEXT("Moving the first control handle edits both axes"),Arrival()->Curve.X1==.5f && Arrival()->Curve.Y1==.25f);
+        Workbench->Refresh();
+    }
+    Click(TEXT("撤销"));
+    TestFalse(TEXT("One undo reverts a full drag"),C.Draft.IsDirty());
+    Click(TEXT("硬切"));
+    TestTrue(TEXT("Hard cut skips turning and fading"),Arrival()->BlendSeconds==0 && Arrival()->FadeSeconds==0);
+    Click(TEXT("平滑转头"));
+    TestTrue(TEXT("Restore smooth defaults"),Arrival()->BlendSeconds==.45f && !C.Draft.IsDirty());
     Click(TEXT("暗场切换"));
     TestTrue(TEXT("Camera preset"),C.Draft.Room()->FindView("Desk")->BlendSeconds==.36f);
     Click(TEXT("撤销"));
@@ -381,6 +412,22 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render arrow and projected click points"),SaveShot(Workbench,Dir/TEXT("RoomArrow.png")));
+            TestTrue(TEXT("Show incoming turn settings"),Press(Workbench,TEXT("转头手感")));
+            Workbench->Refresh();
+        },.6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
+            TestTrue(TEXT("Render turn chart and preview"),SaveShot(Workbench,Dir/TEXT("RoomTurn.png")));
+            const auto Duration=FindInput(Workbench->Columns[1].ToSharedRef(),NAME_None);
+            if (TestTrue(TEXT("Turn duration input"),Duration.IsValid()))
+            {
+                auto& Editor=Workbench->C;
+                FSlateApplication::Get().SetKeyboardFocus(Duration,EFocusCause::SetDirectly);
+                Duration->SetText(FText::FromString(TEXT("0.78")));
+                FSlateApplication::Get().ClearKeyboardFocus();
+                TestEqual(TEXT("Speed dial edits duration"),Editor.Draft.Room()->FindView(Editor.ViewId)->BlendSeconds,.78f);
+                Editor.History(false);
+                TestFalse(TEXT("Undo turn duration"),Editor.Draft.IsDirty());
+            }
             TestTrue(TEXT("Show camera settings"),Press(Workbench,TEXT("机位与转场")));
             Workbench->Refresh();
         },.6f));

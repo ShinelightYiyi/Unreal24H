@@ -31,6 +31,54 @@ bool FRoomTurnArrow::IsValid() const
         InRange(HoverSeconds,0,1) && RGB(Tint) && RGB(HoverTint);
 }
 
+bool FRoomTurnCurve::IsValid() const
+{
+    return X1>=0 && X1<=X2 && X2<=1 && Y1>=0 && Y1<=Y2 && Y2<=1;
+}
+
+FRoomTurnCurve FRoomTurnCurve::Preset(ERoomTurnPreset Kind)
+{
+    FRoomTurnCurve Result;
+    switch (Kind)
+    {
+    case ERoomTurnPreset::Linear: Result.Y1=Result.X1; Result.Y2=Result.X2; break;
+    case ERoomTurnPreset::EaseOut: Result.X1=.22f; Result.Y1=.60f; Result.X2=.55f; break;
+    case ERoomTurnPreset::EaseIn: Result.X1=.45f; Result.X2=.78f; Result.Y2=.40f; break;
+    case ERoomTurnPreset::Smooth: break;
+    }
+    return Result;
+}
+
+float FRoomTurnCurve::Evaluate(float TimeFraction) const
+{
+    const float Time=FMath::Clamp(TimeFraction,0.f,1.f);
+    if (Time==0.f || Time==1.f) return Time;
+    if (!IsValid()) return FMath::SmoothStep(0.f,1.f,Time);
+    if (X1==Y1 && X2==Y2) return Time;
+    auto Cubic=[](double T,double A,double B){
+        const double U=1.-T;
+        return T*(3.*U*(U*A+T*B)+T*T);
+    };
+    // Equally spaced time handles give x(t)=t, including the default smooth turn.
+    if (X1==1.f/3.f && X2==2.f/3.f) return float(Cubic(Time,Y1,Y2));
+    // Invert the time axis as well. Bisection also works for a vertical starting/ending tangent.
+    double Low=0.,High=1.;
+    for (int32 I=0; I<32; ++I)
+    {
+        const double Mid=(Low+High)*.5;
+        if (Cubic(Mid,X1,X2)<Time) Low=Mid;
+        else High=Mid;
+    }
+    return float(Cubic((Low+High)*.5,Y1,Y2));
+}
+
+float FRoomTransition::SignedTurnDegrees(float StartYaw,float EndYaw,bool bRight)
+{
+    // A shortest-path blend cannot disambiguate the two directions of a half turn.
+    const float Sign=bRight ? 1.f : -1.f;
+    return Sign*FRotator::ClampAxis(Sign*(EndYaw-StartYaw));
+}
+
 FName URoomProfile::StationName(KPanel Id)
 {
     return StaticEnum<EDeskStation>()->GetNameByValue(int64(Id)).IsNone() ? FName() :
@@ -100,6 +148,8 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
     {
         if (!V.Arrow.IsValid())
             Errors.Add(V.CameraId.ToString()+TEXT("  请检查边缘箭头的方向、位置、范围、颜色与悬停参数"));
+        if (!V.Curve.IsValid())
+            Errors.Add(V.CameraId.ToString()+TEXT("  转头曲线的控制点必须在 0–100% 内，时间和转角进度均不能倒退"));
         if (Seen.Contains(V.CameraId) || !Areas.Contains(V.CameraId) ||
             !Areas.Contains(V.ReturnView) || V.ReturnView==V.CameraId ||
             !Valid(V.BlendSeconds,3) || !Valid(V.FadeSeconds,3) || !Valid(V.HoldSeconds,3) || !Valid(V.FadeOpacity,1) ||

@@ -64,6 +64,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Office") bool IsRoom() const { return CameraView.IsRoom(); }
     UFUNCTION(BlueprintPure, Category="Office") FString SceneHint() const;
     UFUNCTION(BlueprintPure, Category="Office") bool IsRoomTurnVisible() const;
+    // -1 turns left and +1 turns right. Both arrive at the other fixed view.
     UFUNCTION(BlueprintCallable, Category="Office") void TurnRoom(int32 Direction);
     UFUNCTION(BlueprintCallable, Category="Office") bool FocusZone(FName Zone);
     UFUNCTION(BlueprintPure, Category="Office") EDeskStation EventStation() const;
@@ -104,7 +105,6 @@ private:
     int32 PressedRevision = 0;
     FGuid PressedRun;
     float TurnRemaining = 0;
-    float BlendWait = 0;
     bool bZoneCue = false;
     bool bStationCue = false;
     bool Turning() const { return TurnRemaining > 0.f; }
@@ -112,7 +112,8 @@ private:
     void DispatchNavigation();
     FName StationZone(EDeskStation Station) const;
     void ResetCamera();
-    bool MoveTo(FName Zone);
+    bool MoveTo(FName Zone, int32 Direction = 0);
+    bool NavigateTo(FName Zone, int32 Direction);
     UPROPERTY() TObjectPtr<UPresentationDirector> Director;
     UPROPERTY() TObjectPtr<UUserWidget> Interface;
     UPROPERTY() TArray<TObjectPtr<AOfficeFixture>> Props;

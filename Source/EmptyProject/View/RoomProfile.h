@@ -49,20 +49,39 @@ struct EMPTYPROJECT_API FRoomTurnArrow
     bool IsValid() const;
 };
 
+enum class ERoomTurnPreset : uint8 { Linear, Smooth, EaseOut, EaseIn };
+
+// Unit cubic Bezier. X is elapsed time and Y is completed rotation, with fixed (0,0) and (1,1).
+USTRUCT(BlueprintType)
+struct EMPTYPROJECT_API FRoomTurnCurve
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="1")) float X1=.33333334f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="1")) float Y1=0;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="1")) float X2=.6666667f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="1")) float Y2=1;
+
+    bool IsValid() const;
+    float Evaluate(float TimeFraction) const;
+    static FRoomTurnCurve Preset(ERoomTurnPreset Kind);
+};
+
 USTRUCT(BlueprintType)
 struct EMPTYPROJECT_API FRoomTransition
 {
     GENERATED_BODY()
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName CameraId;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) FName ReturnView;
-    // The arrow is visible here. The blend and fade below run on arrival.
+    // The arrow is visible here. The turn and fade below apply on the way into this view.
     UPROPERTY(EditAnywhere,BlueprintReadOnly) FRoomTurnArrow Arrow;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float FieldOfView=0;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) float BlendSeconds=0;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeSeconds=.16f;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeOpacity=.85f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,meta=(ClampMin="0",ClampMax="3")) float BlendSeconds=.45f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly) FRoomTurnCurve Curve;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeSeconds=0;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly) float FadeOpacity=0;
     UPROPERTY(EditAnywhere,BlueprintReadOnly) float HoldSeconds=0;
-    UPROPERTY(EditAnywhere,BlueprintReadOnly) bool bSmooth=true;
+
+    static float SignedTurnDegrees(float StartYaw,float EndYaw,bool bRight);
 };
 
 USTRUCT(BlueprintType)

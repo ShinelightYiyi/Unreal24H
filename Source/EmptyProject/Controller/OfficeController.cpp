@@ -3,7 +3,6 @@
 #include "View/RoomProfile.h"
 #include "Controller/PresentationDirector.h"
 #include "EngineUtils.h"
-#include "Camera/PlayerCameraManager.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
@@ -106,6 +105,7 @@ void AOfficeController::ApplyBindings()
 
 void AOfficeController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    CameraView.EndTurn(*this);
     if (Director)
     {
         Director->OnIdle.Unbind();
@@ -276,7 +276,6 @@ void AOfficeController::ResetCamera()
 {
     Pressed.Reset();
     bZoneCue = bStationCue = false;
-    BlendWait = 0.f;
     CameraView.CancelFade(*this);
     ActiveZone = "Desk";
     CameraView.FocusZone(*this,ActiveZone);
@@ -308,12 +307,12 @@ void AOfficeController::TurnRoom(int32 Direction)
     // Existing Blueprint callers can turn either way. Both lead to the other fixed view.
     if (!IsRoomTurnVisible() || (Direction!=1 && Direction!=-1)) return;
     const auto* View = RoomProfile ? RoomProfile->FindView(ActiveZone) : nullptr;
-    FocusZone(View ? View->ReturnView : FName(ActiveZone=="Desk" ? TEXT("Door") : TEXT("Desk")));
+    NavigateTo(View ? View->ReturnView : FName(ActiveZone=="Desk" ? TEXT("Door") : TEXT("Desk")),Direction);
 }
 
-bool AOfficeController::MoveTo(FName Zone)
+bool AOfficeController::MoveTo(FName Zone,int32 Direction)
 {
-    if (!CameraView.FocusZone(*this,Zone,true)) return false;
+    if (!CameraView.FocusZone(*this,Zone,true,Direction)) return false;
     ActiveZone = Zone;
     Pressed.Reset();
     Hovered.Reset();
@@ -328,7 +327,7 @@ bool AOfficeController::MoveTo(FName Zone)
 void AOfficeController::DispatchNavigation()
 {
     if (Turning()) return;
-    // A shot must restore the destination camera, never the outgoing view mid-blend.
+    // The view has already restored the destination camera before any shot starts.
     TGuardValue<bool> Guard(bDispatching,true);
     const FName Event = Session->Read().ActiveEvent;
     if (bZoneCue) Director->Enqueue(EPresentationHook::ZoneEntered,ActiveZone,Event);
@@ -338,8 +337,13 @@ void AOfficeController::DispatchNavigation()
 
 bool AOfficeController::FocusZone(FName Zone)
 {
+    return NavigateTo(Zone,0);
+}
+
+bool AOfficeController::NavigateTo(FName Zone,int32 Direction)
+{
     if (!CanInteract() || !bStarted || bConfirm || Session->Read().bEnded || Zone == ActiveZone ||
-        Screen == EStation::Pause || Screen == EStation::Debug || !MoveTo(Zone)) return false;
+        Screen == EStation::Pause || Screen == EStation::Debug || !MoveTo(Zone,Direction)) return false;
     DispatchNavigation();
     Changed();
     return true;
@@ -699,16 +703,9 @@ void AOfficeController::PlayerTick(float Dt)
         if (Turning())
         {
             TurnRemaining = FMath::Max(0.f,TurnRemaining-Dt);
+            CameraView.AdvanceTurn(*this,TurnRemaining);
             if (!Turning())
             {
-                // The camera manager may tick later in this frame. Bound the wait for an interrupted blend.
-                if (PlayerCameraManager && PlayerCameraManager->PendingViewTarget.Target && BlendWait<.5f)
-                {
-                    BlendWait += Dt;
-                    TurnRemaining = UE_SMALL_NUMBER;
-                    return;
-                }
-                BlendWait = 0.f;
                 DispatchNavigation();
                 Changed();
             }

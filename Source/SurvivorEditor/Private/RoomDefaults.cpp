@@ -86,6 +86,26 @@ bool FRoomDefaultsTest::RunTest(const FString&)
         Actual->FindView("Desk") && Actual->FindView("Desk")->ReturnView=="Door" &&
         Actual->FindView("Door") && Actual->FindView("Door")->ReturnView=="Desk");
     TestTrue(TEXT("Default room has ten physical interactions"),Actual->Hotspots.Num()==10 && Map.Volumes.Num()==10);
+    TestEqual(TEXT("Left half-turn"),FRoomTransition::SignedTurnDegrees(0,180,false),-180.f);
+    TestEqual(TEXT("Right half-turn"),FRoomTransition::SignedTurnDegrees(180,0,true),180.f);
+    TestEqual(TEXT("Left across the yaw boundary"),FRoomTransition::SignedTurnDegrees(-175,170,false),-15.f);
+    TestEqual(TEXT("Right even if the left arc is shorter"),FRoomTransition::SignedTurnDegrees(-175,170,true),345.f);
+    TestEqual(TEXT("Matching yaw needs no full spin"),FRoomTransition::SignedTurnDegrees(-180,180,true),0.f);
+    const auto Linear=FRoomTurnCurve::Preset(ERoomTurnPreset::Linear);
+    const auto Smooth=FRoomTurnCurve::Preset(ERoomTurnPreset::Smooth);
+    TestTrue(TEXT("Smoothstep and linear differ at quarter time"),
+        FMath::IsNearlyEqual(Smooth.Evaluate(.25f),.15625f,1.e-6f) && FMath::IsNearlyEqual(Linear.Evaluate(.25f),.25f,1.e-6f));
+    TestTrue(TEXT("Fast and slow starts bracket the midpoint"),
+        FRoomTurnCurve::Preset(ERoomTurnPreset::EaseOut).Evaluate(.5f)>.5f &&
+        FRoomTurnCurve::Preset(ERoomTurnPreset::EaseIn).Evaluate(.5f)<.5f);
+    FRoomTurnCurve Vertical;
+    Vertical.X1=Vertical.X2=0;
+    TestTrue(TEXT("Invert time before reading progress, including vertical handles"),
+        FMath::IsNearlyEqual(Vertical.Evaluate(.125f),.5f,1.e-6f) && Vertical.Evaluate(-1)==0 && Vertical.Evaluate(2)==1);
+    for (const auto& V:Actual->Transitions)
+        TestTrue(TEXT("Default unobscured smooth turn into ")+V.CameraId.ToString(),
+            V.BlendSeconds==.45f && V.FadeSeconds==0 && V.FadeOpacity==0 && V.HoldSeconds==0 &&
+            FMath::IsNearlyEqual(V.Curve.Evaluate(.25f),.15625f,1.e-6f));
     for (const auto& H : Actual->Hotspots)
     {
         const bool bAtDoor=H.Station==EDeskStation::Door || H.Station==EDeskStation::Power;
@@ -104,9 +124,12 @@ bool FRoomDefaultsTest::RunTest(const FString&)
     ChangedArrow.CenterY=54.f;
     ChangedArrow.HoverTint=FLinearColor(.1f,.3f,.5f);
     ChangedArrow.HoverSeconds=0.f;
+    Preview->Transitions[0].Curve=FRoomTurnCurve::Preset(ERoomTurnPreset::EaseIn);
+    Preview->Transitions[0].Curve.Y1=.15f;
+    Preview->Transitions[0].BlendSeconds=.73f;
     auto* Restored=NewObject<URoomProfile>();
     const FString Custom=Preview->Snapshot(false);
-    TestTrue(TEXT("Custom side, size, position, color and hover time survive rehearsal export"),
+    TestTrue(TEXT("Custom turn curve, duration and arrow survive rehearsal export"),
         Custom!=Actual->Snapshot(false) &&
         FJsonObjectConverter::JsonObjectStringToUStruct(Custom,Restored,CPF_Edit,CPF_Transient) &&
         Restored->Check(*Rules).IsEmpty() && Restored->Snapshot(false)==Custom);
@@ -121,6 +144,10 @@ bool FRoomDefaultsTest::RunTest(const FString&)
     Bad(TEXT("Physical panel entrance required"),[](auto& P){
         for(auto& H:P.Hotspots) if(H.Station==EDeskStation::Power) H.bEnabled=false;});
     Bad(TEXT("Shortcut conflict"),[](auto& P){for(auto& Panel:P.Panels) Panel.Shortcut=1;});
+    Bad(TEXT("Reject crossed time handles"),[](auto& P){P.Transitions[0].Curve.X1=.9f;});
+    Bad(TEXT("Reject reversing progress"),[](auto& P){P.Transitions[1].Curve.Y1=.9f; P.Transitions[1].Curve.Y2=.8f;});
+    Bad(TEXT("Reject handles outside the graph"),[](auto& P){P.Transitions[1].Curve.Y2=1.2f;});
+    Bad(TEXT("Reject negative turn duration"),[](auto& P){P.Transitions[0].BlendSeconds=-.1f;});
     Bad(TEXT("The arrow cannot point to its own view"),[](auto& P){
         for(auto& V:P.Transitions) if(V.CameraId=="Desk") V.ReturnView="Desk";});
     Bad(TEXT("Arrow cannot have an empty target"),[](auto& P){P.Transitions[0].Arrow.HitWidth=0;});

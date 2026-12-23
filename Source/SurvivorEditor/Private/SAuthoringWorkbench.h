@@ -65,8 +65,10 @@ private:
     void OpenCase();
     void RenderReview();
     void RenderSpace();
-    bool bArrowPage=true;
+    enum class ECameraTab : uint8 { Arrow, Turn, Camera };
+    ECameraTab CameraTab=ECameraTab::Arrow;
     void RenderArrow(const FRoomTransition& View,const FRoomEntry& Entry);
+    void RenderTurn(const FRoomTransition& View,const FRoomEntry& Entry);
     void ColorField(int32 Column,const TCHAR* Caption,FLinearColor Color,TFunction<void(FLinearColor)> Commit);
     void RenderCamera();
     void RenderCues();

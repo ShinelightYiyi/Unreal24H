@@ -3572,11 +3572,17 @@
 					"HoverSeconds": 0.11999999731779099
 				},
 				"FieldOfView": 0,
-				"BlendSeconds": 0,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0,
-				"bSmooth": true
+				"BlendSeconds": 0.44999998807907104,
+				"Curve":
+				{
+					"X1": 0.3333333432674408,
+					"Y1": 0,
+					"X2": 0.66666668653488159,
+					"Y2": 1
+				},
+				"FadeSeconds": 0,
+				"FadeOpacity": 0,
+				"HoldSeconds": 0
 			},
 			{
 				"CameraId": "Door",
@@ -3609,11 +3615,17 @@
 					"HoverSeconds": 0.11999999731779099
 				},
 				"FieldOfView": 0,
-				"BlendSeconds": 0,
-				"FadeSeconds": 0.15999999642372131,
-				"FadeOpacity": 0.85000002384185791,
-				"HoldSeconds": 0,
-				"bSmooth": true
+				"BlendSeconds": 0.44999998807907104,
+				"Curve":
+				{
+					"X1": 0.3333333432674408,
+					"Y1": 0,
+					"X2": 0.66666668653488159,
+					"Y2": 1
+				},
+				"FadeSeconds": 0,
+				"FadeOpacity": 0,
+				"HoldSeconds": 0
 			}
 		],
 		"FadeOut": 0.15999999642372131,
@@ -3669,7 +3681,7 @@
 			}
 		}
 	},
-	"revision": "dfbda0efffc0a6c9eefade6d8b211c24",
+	"revision": "8b1b02a31a169284cc3d97973bac5781",
 	"formatVersion": 3,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",
