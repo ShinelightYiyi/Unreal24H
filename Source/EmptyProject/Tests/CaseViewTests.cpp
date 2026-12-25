@@ -19,8 +19,10 @@ public:
     virtual bool Update() override
     {
         if (FPlatformTime::Seconds()<Next) return false;
-        Next=FPlatformTime::Seconds()+.7;
         auto* P=Owner.Get();
+        if (P && P->IsHourTransitionActive())
+            return !Test.TestTrue(TEXT("Hour transition releases case input"),FPlatformTime::Seconds()<Next+15.);
+        Next=FPlatformTime::Seconds()+.7;
         if (!P || !P->Session || (Step && !P->Session->IsSandbox()) || !View.IsValid() || !View->GetCachedWidget())
         {
             Test.AddError(TEXT("Lost isolated room UI"));
@@ -110,7 +112,6 @@ public:
             if (!Test.TestTrue(TEXT("Only opening the clock prepares the wait"),P->Screen==K::Clock && S.Hour==0)) break;
             P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
             if (P->bConfirm) P->Confirm();
-            Next+=.3;
             return false;
         }
         case 5:
@@ -149,7 +150,6 @@ public:
             P->OpenStation(K::Clock);
             P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
             if (P->bConfirm) P->Confirm();
-            Next+=.3;
             return false;
         }
         default:

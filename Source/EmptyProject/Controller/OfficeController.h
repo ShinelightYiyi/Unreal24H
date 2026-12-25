@@ -25,6 +25,7 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<URoomProfile> RoomProfile;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<UShiftSettings> Settings;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TSubclassOf<UUserWidget> InterfaceClass;
+    // One short non-looping cue, only when the new hour triggered a gameplay event.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Office") TObjectPtr<USoundBase> HourCue;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation", meta=(RequiredAssetDataTags="RowStructure=/Script/EmptyProject.PresentationCueRow"))
     TObjectPtr<UDataTable> PresentationCues;
@@ -69,6 +70,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Office") bool FocusZone(FName Zone);
     UFUNCTION(BlueprintPure, Category="Office") EDeskStation EventStation() const;
     UFUNCTION(BlueprintPure, Category="Presentation") bool IsPresenting() const;
+    UFUNCTION(BlueprintPure, Category="Presentation") bool IsHourTransitionActive() const { return CameraView.HourTransition.IsActive(); }
+    const FHourTransition& GetHourTransition() const { return CameraView.HourTransition; }
     UFUNCTION(BlueprintCallable, Category="Presentation") void SkipPresentation();
     UFUNCTION(BlueprintCallable, Category="Office") void RetrySave();
     UFUNCTION(BlueprintCallable, Category="Office") void OpenStation(EDeskStation Station);
@@ -129,6 +132,9 @@ private:
     AOfficeFixture* Trace() const;
     void OnPresentationIdle();
     void Present(const FShiftResult& Result);
+    void DispatchFacts(const TArray<FShiftFact>& Facts);
+    void AdvanceHourTransition(float Dt);
+    TArray<FShiftFact> DeferredFacts;
     bool bDispatching = false;
-    bool CanInteract() const { return !bDispatching && !Turning() && !IsPresenting(); }
+    bool CanInteract() const { return !bDispatching && !Turning() && !IsHourTransitionActive() && !IsPresenting(); }
 };

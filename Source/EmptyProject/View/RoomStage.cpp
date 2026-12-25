@@ -90,7 +90,7 @@ void ARoomHUD::DrawHUD()
     Super::DrawHUD();
     auto* P = Cast<AOfficeController>(GetOwningPlayerController());
     if (!P || !P->IsRoom() || P->Screen != EDeskStation::Desk || P->bConfirm ||
-        P->IsPresenting() || !Canvas || P->Turning()) return;
+        P->IsPresenting() || P->IsHourTransitionActive() || !Canvas || P->Turning()) return;
     const float Scale = FMath::Max(0.8f, Canvas->SizeX / 1440.f);
     const auto& Style = P->RoomProfile ? P->RoomProfile->Lighting : FRoomLighting{};
     const auto* Prop = P->Hovered.Get();

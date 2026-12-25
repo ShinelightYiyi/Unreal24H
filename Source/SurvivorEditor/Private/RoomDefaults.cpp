@@ -41,6 +41,8 @@ bool FRoomDefaultsTest::RunTest(const FString&)
         Profile->FadeOut=Mode->CameraStyle.FadeOut;
         Profile->FadeIn=Mode->CameraStyle.FadeIn;
         Profile->BlackHold=Mode->CameraStyle.BlackHold;
+        Profile->HourDisplaySeconds=Mode->CameraStyle.HourDisplaySeconds;
+        Profile->EventSoundDelay=Mode->CameraStyle.EventSoundDelay;
         for (const auto& Pair : Map.Volumes)
         {
             const auto* Hot=CastChecked<ARoomHotspot>(Pair.Value.Actor.Get());

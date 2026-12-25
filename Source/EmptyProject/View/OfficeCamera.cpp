@@ -31,6 +31,8 @@ void FOfficeCameraView::ConfigureRoom(APlayerController& Owner, URoomProfile* In
     Style.FadeOut = Profile->FadeOut;
     Style.BlackHold = Profile->BlackHold;
     Style.FadeIn = Profile->FadeIn;
+    Style.HourDisplaySeconds = Profile->HourDisplaySeconds;
+    Style.EventSoundDelay = Profile->EventSoundDelay;
     // This is the running game world, never the editor's level or its camera templates.
     for (TActorIterator<ACameraActor> It(Owner.GetWorld()); It; ++It)
     {
@@ -56,7 +58,6 @@ void FOfficeCameraView::SwitchView(APlayerController& Owner, ACameraActor* Targe
         Owner.SetViewTarget(Target);
         return;
     }
-    CancelFade(Owner);
     const auto* Settings = Profile.IsValid() ? Profile->FindView(View) : nullptr;
     const FRoomTransition Defaults{};
     const auto& StyleForView = Settings ? *Settings : Defaults;
@@ -157,41 +158,54 @@ bool FOfficeCameraView::FocusZone(APlayerController& Owner, FName Zone, bool bTr
     return false;
 }
 
-void FOfficeCameraView::CancelFade(APlayerController& Owner)
+FHourTransition::FHourTransition(const FOfficeCameraStyle& Style, int32 InHour, bool bEvent)
+    : Hour(InHour), bHasEvent(bEvent)
 {
-    if (FadeClock > 0.f && Owner.PlayerCameraManager) Owner.PlayerCameraManager->StopCameraFade();
-    FadeClock = 0.f;
+    const float Duration = FMath::Clamp(Style.HourDisplaySeconds,.25f,5.f);
+    BlackAt = FMath::Clamp(Style.FadeOut,0.f,3.f);
+    TimeAt = BlackAt + FMath::Clamp(Style.BlackHold,0.f,3.f);
+    SoundAt = TimeAt + FMath::Clamp(Style.EventSoundDelay,.1f,Duration-.05f);
+    RevealAt = TimeAt + Duration;
+    End = RevealAt + FMath::Clamp(Style.FadeIn,0.f,3.f);
 }
 
-void FOfficeCameraView::OnClockChanged(APlayerController& Owner, USoundBase* Cue)
+bool FHourTransition::Advance(float Seconds)
 {
-    if (Cue && !Cue->IsLooping()) UGameplayStatics::PlaySound2D(&Owner,Cue,.14f,.65f);
+    if (!IsActive()) return false;
+    Elapsed = FMath::Min(End,Elapsed + FMath::Max(0.f,Seconds));
+    if (!bHasEvent || bSoundTriggered || Elapsed < SoundAt) return false;
+    bSoundTriggered = true;
+    return true;
+}
+
+float FHourTransition::BlackOpacity() const
+{
+    if (!IsActive()) return 0.f;
+    if (Elapsed < BlackAt) return FMath::SmoothStep(0.f,BlackAt,Elapsed);
+    return Elapsed < RevealAt ? 1.f : 1.f - FMath::SmoothStep(RevealAt,End,Elapsed);
+}
+
+float FHourTransition::TimeOpacity() const
+{
+    if (!IsActive() || Elapsed <= TimeAt) return 0.f;
+    const float Fade = FMath::Min(.16f,SoundAt-TimeAt);
+    return FMath::SmoothStep(TimeAt,TimeAt+Fade,Elapsed) * BlackOpacity();
+}
+
+void FOfficeCameraView::BeginHour(int32 Hour, bool bHasEvent)
+{
     Pan = 0;
-    if (!Owner.PlayerCameraManager) return;
-    if (Style.FadeOut<=0)
-    {
-        if (!Profile.IsValid()) return;
-        FadeClock=Style.BlackHold;
-        if (FadeClock>0.f) Owner.PlayerCameraManager->SetManualCameraFade(1.f,FLinearColor::Black,false);
-        else if (Style.FadeIn>0.f) Owner.PlayerCameraManager->StartCameraFade(1.f,0.f,Style.FadeIn,FLinearColor::Black);
-        else Owner.PlayerCameraManager->StopCameraFade();
-        return;
-    }
-    FadeClock = Style.FadeOut + Style.BlackHold;
-    Owner.PlayerCameraManager->StartCameraFade(0.f,1.f,Style.FadeOut,FLinearColor::Black,false,true);
+    HourTransition = FHourTransition(Style,Hour,bHasEvent);
+}
+
+void FOfficeCameraView::AdvanceHour(APlayerController& Owner, float Dt, USoundBase* Cue)
+{
+    if (HourTransition.Advance(Dt) && Cue && !Cue->IsLooping())
+        UGameplayStatics::PlaySound2D(&Owner,Cue,.14f,.65f);
 }
 
 void FOfficeCameraView::Update(APlayerController& Owner, float Dt, bool bAtDesk, float TurnAxis, const AActor* Focus)
 {
-    if (FadeClock > 0.f)
-    {
-        FadeClock -= Dt;
-        if (FadeClock <= 0.f && Owner.PlayerCameraManager)
-        {
-            if (Style.FadeIn > 0.f) Owner.PlayerCameraManager->StartCameraFade(1.f,0.f,Style.FadeIn,FLinearColor::Black);
-            else Owner.PlayerCameraManager->StopCameraFade();
-        }
-    }
     if (bRoom || !Camera.IsValid() || FixedZone.IsValid()) return;
     FVector Goal = Seat;
     FRotator Aim = Forward;

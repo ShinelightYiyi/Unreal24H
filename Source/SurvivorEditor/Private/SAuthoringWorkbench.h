@@ -74,8 +74,8 @@ private:
     void RenderCues();
     void RoomDiagram(int32 Column,bool bCamera);
     void LocateRoom(int32 Column,const FRoomEntry& Entry);
-    void Dial(int32 Column,const FString& Caption,float Value,float Min,float Max,TFunction<void(float)> Commit);
-    void Timeline(int32 Column,const TArray<TPair<FString,float>>& Parts);
+    void Dial(int32 Column,const FString& Caption,float Value,float Min,float Max,TFunction<void(float)> Commit,FName InputTag=NAME_None);
+    void Timeline(int32 Column,const TArray<TPair<FString,float>>& Parts,float Marker=-1.f);
     void RenderEventList();
     void RenderForm(int32 Column, FName Table, FName Row);
     void RenderFields(int32 Column, const UStruct* Type, const FLookup& Resolve, FName Group=NAME_None);

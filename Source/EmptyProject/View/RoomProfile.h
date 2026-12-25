@@ -118,6 +118,9 @@ public:
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera") TArray<FRoomTransition> Transitions;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera") float FadeOut=.16f;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera") float BlackHold=.26f;
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera",meta=(ClampMin="0.25",ClampMax="5")) float HourDisplaySeconds=.88f;
+    // Measured from the moment the destination hour appears, only on a newly triggered event.
+    UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera",meta=(ClampMin="0.1",ClampMax="4.95")) float EventSoundDelay=.38f;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Camera") float FadeIn=.35f;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Stage") FRoomLighting Lighting;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category="Stage") FName BreadItem="Bread";
@@ -135,6 +138,7 @@ public:
     const FRoomTransition* FindView(FName Id) const;
     const FRoomBinding* FindHotspot(FName Id) const;
     const FRoomPanel* FindPanel(EDeskStation Id) const;
+    float MaxEventSoundDelay() const;
     TArray<FString> Check(const UShiftSettings& Rules) const;
     static TArray<FName> Views();
     static TArray<EDeskVerb> PanelVerbs(EDeskStation Id);

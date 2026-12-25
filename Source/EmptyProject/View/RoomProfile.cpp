@@ -121,6 +121,14 @@ const FRoomPanel* URoomProfile::FindPanel(KPanel Id) const
     return Panels.FindByPredicate([Id](const auto& P){return P.Station==Id;});
 }
 
+float URoomProfile::MaxEventSoundDelay() const
+{
+    // Leave a 50 ms gap before fade-in. Allow for float rounding at the slider's hundredth-second ticks.
+    const float Limit=FMath::Max(.2f,HourDisplaySeconds-.05f);
+    const float Tick=FMath::RoundToFloat(Limit*100.f)/100.f;
+    return FMath::IsNearlyEqual(Limit,Tick,1.e-6f) ? Tick : Limit;
+}
+
 TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
 {
     using Hook=EPresentationHook;
@@ -188,7 +196,10 @@ TArray<FString> URoomProfile::Check(const UShiftSettings& Rules) const
         if (!Rules.Event(Pair.Key) || !CanReceiveEvent(Pair.Value))
             Errors.Add(Pair.Key.ToString()+TEXT("  事件入口无效"));
     if (!Rules.Item(BreadItem) || !Rules.Item(WaterItem)) Errors.Add(TEXT("主桌面物资 ID 无效"));
-    if (!Valid(FadeOut,3) || !Valid(FadeIn,3) || !Valid(BlackHold,3)) Errors.Add(TEXT("整点转场每段需在 0–3 秒之间"));
+    if (!Valid(FadeOut,3) || !Valid(FadeIn,3) || !Valid(BlackHold,3)) Errors.Add(TEXT("整点淡出、纯黑等待和淡入需分别在 0–3 秒之间"));
+    if (!Valid(HourDisplaySeconds,5) || HourDisplaySeconds<.25f) Errors.Add(TEXT("整点时间显示时长需在 0.25–5 秒之间"));
+    if (!Valid(EventSoundDelay,MaxEventSoundDelay()) || EventSoundDelay<.1f)
+        Errors.Add(TEXT("事件音需在时间出现至少 0.10 秒后响起，距画面淡入至少 0.05 秒"));
     const auto& L=Lighting;
     auto ColorOK=[&](const FLinearColor& Col){return Valid(Col.R,1)&&Valid(Col.G,1)&&Valid(Col.B,1)&&Valid(Col.A,1);};
     if (!Valid(L.MainScale,5) || !Valid(L.EmergencyScale,5) || L.EmergencyScale<=0 || !Valid(L.AlarmBase,5000) ||

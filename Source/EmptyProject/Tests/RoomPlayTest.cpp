@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/AutomationTest.h"
+#include "Sound/SoundBase.h"
 
 namespace OfficePlay
 {
@@ -20,6 +21,11 @@ public:
     {
         // Inspect every frame during a turn, even while the walkthrough waits between clicks.
         auto* P = Owner.Get();
+        if (TrackedHour!=INDEX_NONE)
+        {
+            if (!ObserveHour(P)) return true;
+            if (TrackedHour!=INDEX_NONE) return false;
+        }
         if (TurnSign)
         {
             if (!ObserveTurn(P)) return true;
@@ -79,7 +85,7 @@ public:
             P->Submit(P->Session->MakeRequest(Action,Subject,Evidence));
             if (P->bConfirm) P->Confirm();
             Test.TestEqual(Action.ToString() + TEXT(" commits once"), S.CommitNo, Before+1);
-            if (S.Hour != Hour) Next += .35; // Let the hour fade end before clicking or taking a shot.
+            Test.TestEqual(Action.ToString() + TEXT(" shows time only for an advance"),P->IsHourTransitionActive(),S.Hour!=Hour);
         };
         auto Turn = [&](FName Destination, double Y)
         {
@@ -192,7 +198,7 @@ public:
         case 15:
             Test.TestEqual(TEXT("No arrow during confirmation"),Arrows(),0);
             if (!Tap(TEXT("确认执行"))) return true;
-            Next+=.35;
+            Test.TestTrue(TEXT("Clock confirmation starts the hour transition"),P->IsHourTransitionActive());
             break;
         case 16:
         {
@@ -302,7 +308,7 @@ public:
             break;
         case 35:
             if (!Tap(TEXT("确认执行"))) return true;
-            Next += .35;
+            Test.TestTrue(TEXT("Rest confirmation starts the hour transition"),P->IsHourTransitionActive());
             break;
         case 36:
             Test.TestTrue(TEXT("Rest advances one hour with printer pending at desk"),S.Hour==3 &&
@@ -429,9 +435,64 @@ public:
             P->ReturnHome();
             return true;
         }
+        if (P->IsHourTransitionActive())
+        {
+            TrackedHour=S.Hour;
+            TrackedCommit=S.CommitNo;
+            bSawBlank=bSawTime=bHeardEvent=false;
+            const auto& Clock=P->GetHourTransition();
+            Test.TestTrue(TEXT("The hour starts without time or sound"),Clock.Hour==TrackedHour &&
+                Clock.TimeOpacity()==0.f && !Clock.bSoundTriggered);
+            if (S.Hour==1)
+                Test.TestTrue(TEXT("A broadcast counts even without pending choices"),S.ActiveEvent.IsNone() && Clock.bHasEvent);
+            if (!S.ActiveEvent.IsNone()) Test.TestTrue(TEXT("A new choice has an event cue"),Clock.bHasEvent);
+            if (S.bEnded) Test.TestFalse(TEXT("A shift ending without a new event is silent"),Clock.bHasEvent);
+
+            const auto Screen=P->Screen;
+            P->Confirm();
+            P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
+            P->OpenStation(K::Pause);
+            P->TurnRoom(-1);
+            Test.TestTrue(TEXT("Confirmation, repeat actions and navigation stay locked behind the clock"),
+                !P->bConfirm && P->Screen==Screen && !P->IsRoomTurnVisible() && S.CommitNo==TrackedCommit);
+        }
         return false;
     }
 private:
+    bool ObserveHour(AOfficeController* P)
+    {
+        if (!Test.TestTrue(TEXT("Hour transition has a bounded duration"),P && P->Session &&
+            View.IsValid() && View->GetCachedWidget() && FPlatformTime::Seconds()<Next+15.)) return false;
+        const auto& S=P->Session->Read();
+        if (!Test.TestTrue(TEXT("Showing time does not commit twice"),S.Hour==TrackedHour && S.CommitNo==TrackedCommit)) return false;
+        if (!P->IsHourTransitionActive())
+        {
+            TrackedHour=INDEX_NONE;
+            return Test.TestTrue(TEXT("The time and event cue finished before input resumed"),
+                bSawTime && bHeardEvent==bExpectSound);
+        }
+        const auto& Clock=P->GetHourTransition();
+        const bool bBlack=Clock.BlackOpacity()>=.999f;
+        if (bBlack && Clock.TimeOpacity()==0.f) bSawBlank=true;
+        if (Clock.bSoundTriggered && !bHeardEvent)
+        {
+            if (!Test.TestTrue(TEXT("Only a new event sounds, after the hour is legible on black"),
+                bSawTime && Clock.bHasEvent && bBlack)) return false;
+            bHeardEvent=true;
+        }
+        if (!bSawTime && bBlack && Clock.TimeOpacity()>=.999f)
+        {
+            const FString Title=FString::Printf(TEXT("%02d:00"),TrackedHour);
+            if (!Test.TestTrue(TEXT("Full black precedes the new hour in the live HUD"),bSawBlank &&
+                FindCaseText(View->GetCachedWidget().ToSharedRef(),Title).IsValid() && VisibleTurnArrows(View.Get())==0)) return false;
+            bSawTime=true;
+            bExpectSound=Clock.bHasEvent;
+            if (!S.bFullDay && TrackedHour==2) Shot(TEXT("RoomHour.png"));
+            if (!S.bFullDay && TrackedHour==3) Shot(TEXT("RoomHourEvent.png"));
+        }
+        return true;
+    }
+
     bool WatchTurn(AOfficeController* P,int32 Sign)
     {
         if (!Test.TestNotNull(TEXT("Start turning from a camera"),P->GetViewTarget())) return false;
@@ -482,6 +543,12 @@ private:
     int32 Step = 0;
     int32 ArrowProbe = 0;
     int32 TurnSign = 0;
+    int32 TrackedHour = INDEX_NONE;
+    int32 TrackedCommit = 0;
+    bool bSawBlank = false;
+    bool bSawTime = false;
+    bool bExpectSound = false;
+    bool bHeardEvent = false;
     double LastYaw = 0;
     double TurnDegrees = 0;
     double Next = 0;
@@ -508,6 +575,9 @@ bool FRoomWalkTest::RunTest(const FString&)
         auto* P = Cast<AOfficeController>(World->GetFirstPlayerController());
         if (!TestTrue(TEXT("fresh room session"), P && P->IsRoom() && P->Session && P->Session->Settings() &&
             P->Screen==EDeskStation::Home && !P->Session->HasRun())) return false;
+        const auto* Mode = World->GetAuthGameMode<AOfficeMode>();
+        TestTrue(TEXT("The sample room has a non-looping event sound"),
+            Mode && Mode->HourCue && !Mode->HourCue->IsLooping());
         TArray<UUserWidget*> Views;
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(P,Views,UOfficeView::StaticClass());
         if (!TestTrue(TEXT("One active room interface"),Views.Num()==1)) return false;

@@ -53,6 +53,7 @@ bool FRoomPrinterInspectionTest::RunTest(const FString&)
     {
         P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
         P->Confirm();
+        P->AdvanceHourTransition(2.f);
     }
     const auto& S=P->Session->Read();
     const auto Leave=P->Session->MakeRequest("Leave","Leave",NAME_None);

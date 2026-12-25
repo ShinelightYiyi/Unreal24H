@@ -5,8 +5,9 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/SOverlay.h"
 
-void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,float Min,float Max,TFunction<void(float)> Commit)
+void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,float Min,float Max,TFunction<void(float)> Commit,FName InputTag)
 {
     auto Current=MakeShared<float>(Value);
     auto Dragging=MakeShared<bool>(false);
@@ -23,7 +24,7 @@ void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,f
         else if (V!=Value) Commit(V);
         bRefresh=true;
     };
-    auto Field=SNew(SEditableTextBox).Text(Readout(Value)).SelectAllTextWhenFocused(true)
+    auto Field=SNew(SEditableTextBox).Tag(InputTag).Text(Readout(Value)).SelectAllTextWhenFocused(true)
         .OnTextCommitted_Lambda([this,Apply,Value](const FText& Entered,ETextCommit::Type Why){
             if (Why==ETextCommit::OnCleared) return;
             float V;
@@ -55,7 +56,7 @@ void SAuthoringWorkbench::Dial(int32 Column,const FString& Caption,float Value,f
     Add(Column,Row);
 }
 
-void SAuthoringWorkbench::Timeline(int32 Column,const TArray<TPair<FString,float>>& Parts)
+void SAuthoringWorkbench::Timeline(int32 Column,const TArray<TPair<FString,float>>& Parts,float Marker)
 {
     const FLinearColor Colors[]={FLinearColor(.05f,.54f,.46f),FLinearColor(.19f,.44f,.8f),FLinearColor(.82f,.47f,.15f)};
     auto Bar=SNew(SHorizontalBox);
@@ -70,7 +71,14 @@ void SAuthoringWorkbench::Timeline(int32 Column,const TArray<TPair<FString,float
         Length+=Pair.Value;
         Caption+=FString::Printf(TEXT("%s  %.2f      "),*Pair.Key,Pair.Value);
     }
-    Add(Column,SNew(SBox).HeightOverride(10)[Bar]);
+    auto Track=SNew(SOverlay)+SOverlay::Slot()[Bar];
+    if (Marker>0 && Marker<Length)
+        Track->AddSlot()[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(Marker)[SNew(SBox)]
+            +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(3)
+                [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))]]
+            +SHorizontalBox::Slot().FillWidth(Length-Marker)[SNew(SBox)]];
+    Add(Column,SNew(SBox).HeightOverride(10)[Track]);
     Add(Column,Label(Caption+FString::Printf(TEXT("共 %.2f 秒"),Length),10,true));
 }
 
@@ -129,13 +137,27 @@ void SAuthoringWorkbench::RenderCamera()
             [Change,Other]{Change([Other](auto& T){T.ReturnView=Other;});}));
 
     Title(1,TEXT("整点转场    /    所有机位共用"));
-    Timeline(1,{{TEXT("淡出"),Room.FadeOut},{TEXT("黑场"),Room.BlackHold},{TEXT("淡入"),Room.FadeIn}});
+    const float ShowTime=Room.FadeOut+Room.BlackHold;
+    const float SoundTime=ShowTime+Room.EventSoundDelay;
+    Timeline(1,{{TEXT("淡出"),Room.FadeOut},{TEXT("纯黑"),Room.BlackHold},
+        {TEXT("时间"),Room.HourDisplaySeconds},{TEXT("淡入"),Room.FadeIn}},SoundTime);
+    Add(1,Label(FString::Printf(TEXT("%.2f 秒显示新时间。若有新事件，%.2f 秒响起提示音（白线）。"),ShowTime,SoundTime)));
     auto Hour=[&](const TCHAR* Caption,float URoomProfile::* Field){
         Dial(1,Caption,Room.*Field,0,3,[this,Field](float V2){C.EditRoom([&](auto& R){R.*Field=V2;});});
     };
     Hour(TEXT("淡出  秒"),&URoomProfile::FadeOut);
-    Hour(TEXT("黑场  秒"),&URoomProfile::BlackHold);
+    Hour(TEXT("纯黑等待  秒"),&URoomProfile::BlackHold);
+    Dial(1,TEXT("时间显示  秒"),Room.HourDisplaySeconds,.25f,5.f,[this](float Seconds){
+        C.EditRoom([&](URoomProfile& R){
+            R.HourDisplaySeconds=Seconds;
+            R.EventSoundDelay=FMath::Min(R.EventSoundDelay,R.MaxEventSoundDelay());
+        });
+    },"HourDisplaySeconds");
+    Dial(1,TEXT("出字后音效延迟  秒"),Room.EventSoundDelay,.1f,Room.MaxEventSoundDelay(),[this](float Seconds){
+        C.EditRoom([&](URoomProfile& R){R.EventSoundDelay=Seconds;});
+    },"EventSoundDelay");
     Hour(TEXT("淡入  秒"),&URoomProfile::FadeIn);
+    Add(1,Label(TEXT("缩短时间显示时，提示音会按需提前，至少留出 0.05 秒再淡入。音源在 BP_OfficeMode 的 HourCue 设置。")));
     Title(2,TEXT("照明    /    全室"));
     auto Light=[&](const TCHAR* Caption,float FRoomLighting::* Field,float Min,float Max){
         Dial(2,Caption,Room.Lighting.*Field,Min,Max,[this,Field](float Value){C.EditRoom([&](auto& R){R.Lighting.*Field=Value;});});

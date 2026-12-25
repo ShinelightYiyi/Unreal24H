@@ -136,7 +136,7 @@ void AOfficeController::OnPresentationIdle()
 void AOfficeController::Changed()
 {
     if (Interface) Interface->SetVisibility(IsPresenting() || Turning() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
-    if (IsPresenting()) { CameraView.CancelFade(*this); return; }
+    if (IsPresenting()) return;
     TGuardValue<bool> Guard(bDispatching,true);
     if (Session)
     {
@@ -278,7 +278,8 @@ void AOfficeController::ResetCamera()
 {
     Pressed.Reset();
     bZoneCue = bStationCue = false;
-    CameraView.CancelFade(*this);
+    CameraView.HourTransition = {};
+    DeferredFacts.Reset();
     ActiveZone = "Desk";
     CameraView.FocusZone(*this,ActiveZone);
     TurnRemaining = 0.f;
@@ -301,7 +302,7 @@ FString AOfficeController::SceneHint() const
 bool AOfficeController::IsRoomTurnVisible() const
 {
     return IsRoom() && bStarted && !bInStudio && Screen==EStation::Desk &&
-        !bConfirm && !Turning() && !IsPresenting();
+        !bConfirm && !Turning() && !IsHourTransitionActive() && !IsPresenting();
 }
 
 void AOfficeController::TurnRoom(int32 Direction)
@@ -532,16 +533,66 @@ void AOfficeController::Commit(FDeskRequest Q)
     Feedback = Result.Feedback;
     NewRecords += Result.NewRecords;
     Present(Result);
-    Changed();
+    // Keep the previous scene and its UI intact until the curtain is fully opaque.
+    if (!IsHourTransitionActive() || GetHourTransition().ReachedBlack()) Changed();
 }
 
 void AOfficeController::Present(const FShiftResult& Result)
 {
+    const auto& S = Session->Read();
+    if (S.bEnded) Screen = EStation::Summary;
+    const FShiftFact* Advance = Result.Facts.FindByPredicate([](const FShiftFact& Fact)
+    {
+        return Fact.Type == EShiftFact::HourAdvanced;
+    });
+    if (!Advance)
+    {
+        DispatchFacts(Result.Facts);
+        return;
+    }
+
+    if (!S.bEnded) Screen = IsRoom() ? EStation::Desk : EventStation();
+    // Announcements need no choice. Scheduled event callbacks arrive as deliveries.
+    const bool bEvent = Result.Facts.ContainsByPredicate([Hour=Advance->Hour](const FShiftFact& Fact)
+    {
+        return Fact.Hour == Hour && (Fact.Type == EShiftFact::EventTriggered ||
+            (Fact.Type == EShiftFact::DeliveryArrived && Fact.DeliveryKind == EDeliveryKind::FollowUp));
+    });
+    DeferredFacts = Result.Facts;
+    Pressed.Reset();
+    Hovered.Reset();
+    Hover = EStation::Desk;
+    HoverZone = NAME_None;
+    bShowMouseCursor = false;
+    CameraView.BeginHour(Advance->Hour,bEvent);
+}
+
+void AOfficeController::AdvanceHourTransition(float Dt)
+{
+    if (!IsHourTransitionActive()) return;
+    const bool bWasBlack = GetHourTransition().ReachedBlack();
+    const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
+    CameraView.AdvanceHour(*this,Dt,Mode ? Mode->HourCue.Get() : nullptr);
+    if (IsHourTransitionActive())
+    {
+        if (!bWasBlack && GetHourTransition().ReachedBlack()) Changed();
+        return;
+    }
+
+    // Only dispatch the presentation hooks. The action has already settled and saved.
+    TGuardValue<bool> Guard(bDispatching,true);
+    bShowMouseCursor = true;
+    DispatchFacts(DeferredFacts);
+    DeferredFacts.Reset();
+    Changed();
+}
+
+void AOfficeController::DispatchFacts(const TArray<FShiftFact>& Facts)
+{
     using EHook = EPresentationHook;
     const auto& S = Session->Read();
     auto Queue = [&](EHook Hook, FName Id){ Director->Enqueue(Hook,Id,S.ActiveEvent); };
-    bool bAdvanced = false;
-    for (const auto& Fact : Result.Facts)
+    for (const auto& Fact : Facts)
     {
         switch (Fact.Type)
         {
@@ -553,7 +604,6 @@ void AOfficeController::Present(const FShiftResult& Result)
             if (S.ActiveEvent == Fact.Id) Queue(EHook::BeforeOptions, Fact.Id);
             break;
         case EShiftFact::HourAdvanced:
-            bAdvanced = true;
             Queue(EHook::HourAdvanced,FName(*FString::Printf(TEXT("%02d"),Fact.Hour)));
             break;
         case EShiftFact::ClueMatched: Queue(EHook::ClueMatched, Fact.Id); break;
@@ -568,16 +618,6 @@ void AOfficeController::Present(const FShiftResult& Result)
         case EShiftFact::ShiftEnded: Queue(EHook::ShiftEnded,Fact.Id); break;
         }
     }
-    if (bAdvanced)
-    {
-        Screen = IsRoom() ? EStation::Desk : EventStation();
-        if (!IsPresenting())
-        {
-            const auto* Mode = GetWorld()->GetAuthGameMode<AOfficeMode>();
-            CameraView.OnClockChanged(*this,Mode ? Mode->HourCue.Get() : nullptr);
-        }
-    }
-    if (S.bEnded) Screen = EStation::Summary;
 }
 
 void AOfficeController::Debug(FName Field, int32 Amount, FName Key)
@@ -647,7 +687,7 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
             if (K == EKeys::Escape || K == EKeys::SpaceBar) SkipPresentation();
             return true;
         }
-        if (Turning()) return true;
+        if (Turning() || IsHourTransitionActive()) return true;
 #if WITH_EDITOR
         if (K==EKeys::R && RoomProfile && RoomProfile->bPreview && !RoomProfile->PreviewCue.IsNone() &&
             CanInteract() && bStarted && Screen==EStation::Desk && !bConfirm && !bInStudio)
@@ -700,6 +740,12 @@ bool AOfficeController::InputKey(const FInputKeyEventArgs& Args)
 void AOfficeController::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
+    if (IsHourTransitionActive())
+    {
+        // A slow frame must not skip straight from the old screen to the sound.
+        AdvanceHourTransition(FMath::Min(Dt,.05f));
+        return;
+    }
     if (IsRoom())
     {
         Room.Update(Dt);

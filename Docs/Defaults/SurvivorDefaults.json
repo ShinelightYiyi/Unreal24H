@@ -3630,6 +3630,8 @@
 		],
 		"FadeOut": 0.15999999642372131,
 		"BlackHold": 0.25999999046325684,
+		"HourDisplaySeconds": 0.87999999523162842,
+		"EventSoundDelay": 0.37999999523162842,
 		"FadeIn": 0.34999999403953552,
 		"Lighting":
 		{
@@ -3681,7 +3683,7 @@
 			}
 		}
 	},
-	"revision": "8b1b02a31a169284cc3d97973bac5781",
+	"revision": "26b7603a87deb8872a85d21a6aa5ff67",
 	"formatVersion": 3,
 	"projectId": "Unreal24H",
 	"caseId": "DA_GameSettings",

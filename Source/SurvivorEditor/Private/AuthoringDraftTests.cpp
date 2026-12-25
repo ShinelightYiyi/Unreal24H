@@ -52,6 +52,18 @@ bool FAuthoringDraftTest::RunTest(const FString&)
     if (!TestNotNull(TEXT("Default room"),Room) || !TestTrue(TEXT("Load paired draft"),Draft.Load(Source,Error,Room)) ||
         !TestTrue(TEXT("Detached room"),Draft.Room() && Draft.Room()!=Room)) return false;
     TestFalse(TEXT("Room no-op creates no history"),Draft.EditRoom([](URoomProfile&) {}));
+    auto Timing=[&](float Duration,float Delay,bool bValid){
+        Draft.EditRoom([&](URoomProfile& R){R.HourDisplaySeconds=Duration; R.EventSoundDelay=Delay;});
+        TestEqual(FString::Printf(TEXT("Hour display %.2f, event delay %.2f"),Duration,Delay),Draft.Validate().IsEmpty(),bValid);
+        if (Draft.IsDirty()) TestTrue(TEXT("Undo both hour settings"),Draft.Undo() && !Draft.IsDirty());
+    };
+    Timing(.25f,.10f,true);
+    Timing(.35f,.30f,true);
+    Timing(5.f,4.95f,true);
+    Timing(.24f,.10f,false);
+    Timing(5.01f,.10f,false);
+    Timing(.88f,.09f,false);
+    Timing(.88f,.84f,false);
     const float Fade = Room->FadeOut;
     const int32 Seed = Source->Seed;
     Draft.EditRoom([](URoomProfile& R){ R.FadeOut = -1.f; });

@@ -13,6 +13,12 @@
 - 按 `P` 查看记忆和种子。交班页先显示本轮结果，点「值班记录」回看过程。完整调试工具仍由 `F1` 打开。
 - [《心灵杀手 2》心灵空间实机参考，4Gamer](https://www.4gamer.net/games/609/G060902/20230713058/SS/002.jpg)用于观察案件墙的空间层次。试玩中的人物剪影、图钉与连线由 Slate 自绘。
 
+## 整点转场
+
+在 01:00 确认「休息一小时」后，画面先变黑，再在中央显示 **02:00**。如果这一小时触发了新事件，时间出现后响一次提示音。等画面恢复，再处理事件。切换视角、调压和挂证等即时操作照常进行。全天结束显示 **24:00** 后进入交班页。
+
+![密室实测，进入 02:00](Defaults/RoomHour.png)
+
 ## 先玩一轮
 
 **复现一轮**　交班前按 `P`，记下暂停页的本轮种子。去[种子调度](AuthoringManual.md#种子调度)输入号码，点「固定使用预览种子」并保存。选择同样的时长、记忆、抢答结果和操作。调试台修改种子只在重开后生效。完成测试后恢复「每局随机」。
@@ -90,7 +96,7 @@
 - [密室白盒](../Content/Survivor/Maps/L_RoomBlockout.umap)内的墙体、家具、灯光、相机和点击范围可分别在关卡里改。移动相机时保留主桌面的 `OfficeSeat` 与 `OfficeZone.Desk` 标签，门口相机保留 `OfficeZone.Door`。转身的[边缘箭头](AuthoringManual.md#边缘箭头)可在工作台调整方向、点击范围和悬停效果，物件无需设置切换机位的目标。
 - 移动家具后一起调整对应的 `RoomHotspot` 盒子。保留 Actor 名，装饰几何体不要阻挡 `Visibility` 射线。绑定、提示、数字键、行动、灯光倍率与待办位置在[工作台 → 空间交互](AuthoringManual.md#空间交互)配置，白盒使用 `DA_RoomProfile` 的设置。
 - 需要停电熄灭的灯光 Actor 加 `OfficeMains`。替换物件保留 `RoomState` 与用途标签，如 `RoomClock`、`RoomParcel`、`RoomReward`、`RoomL1`。对照 [RoomStage](../Source/EmptyProject/View/RoomStage.cpp) 查看状态绑定。
-- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 可换 `HourCue` 报时音和 `Settings`。白盒的视野角、整点黑场在[机位与转场](AuthoringManual.md#机位与转场)配置。要调转头速度和加减速曲线，打开[转头手感](AuthoringManual.md#转头手感)，选择要进入的视角。出现「卡纸警报」待办后首次打开打印机会播放短镜头，空格可跳过，详见[演绎](AuthoringManual.md#演绎)。原办公室保留 `CameraStyle`。
+- [BP_OfficeMode](../Content/Survivor/Blueprints/BP_OfficeMode.uasset) 可换 `HourCue` 新事件提示音和 `Settings`。白盒的视野角、整点黑场、时间显示时长与音效延迟在[机位与转场](AuthoringManual.md#机位与转场)配置。要调转头速度和加减速曲线，打开[转头手感](AuthoringManual.md#转头手感)，选择要进入的视角。出现「卡纸警报」待办后首次打开打印机会播放短镜头，空格可跳过，详见[演绎](AuthoringManual.md#演绎)。原办公室保留 `CameraStyle`。
 - 当前界面由 C++ 绘制。要自行排版，新建以 `UserWidget` 为父类的 Widget 蓝图，填入 `BP_OfficeMode.InterfaceClass`。用 `Get Owning Player` 转为 `OfficeController`，绑定 `OnDisplay`，构建时主动读一次 `Session.GetSnapshot`。用 `GetSettings` 取表，用 `Session.MakeRequest` 生成带局 ID 与版本号的请求，按钮调用 `Submit` 和 `Confirm`。具体字段见 [MVC 文档](DevelopmentFramework.md#从一次点击到下一整点)。
 
 ## 调试、存档与复查

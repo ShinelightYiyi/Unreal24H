@@ -21,6 +21,31 @@ struct FOfficeCameraStyle
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0)) float FadeOut = .16f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0)) float BlackHold = .26f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0)) float FadeIn = .35f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0.25, ClampMax=5)) float HourDisplaySeconds = .88f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin=0.1, ClampMax=4.95)) float EventSoundDelay = .38f;
+};
+
+// One committed hour. All offsets, including the sound, use the same presentation clock.
+struct FHourTransition
+{
+    FHourTransition() = default;
+    FHourTransition(const FOfficeCameraStyle& Style, int32 InHour, bool bEvent);
+    bool IsActive() const { return Elapsed < End; }
+    bool ReachedBlack() const { return Elapsed >= BlackAt; }
+    bool Advance(float Seconds);
+    float BlackOpacity() const;
+    float TimeOpacity() const;
+
+    int32 Hour = 0;
+    bool bHasEvent = false;
+    bool bSoundTriggered = false;
+private:
+    float Elapsed = 0;
+    float BlackAt = 0;
+    float TimeAt = 0;
+    float SoundAt = 0;
+    float RevealAt = 0;
+    float End = 0;
 };
 
 class FOfficeCameraView
@@ -33,8 +58,9 @@ public:
     void EndTurn(APlayerController& Owner);
     bool IsRoom() const { return bRoom; }
     float TravelDuration() const { return Travel; }
-    void OnClockChanged(APlayerController& Owner, USoundBase* Cue);
-    void CancelFade(APlayerController& Owner);
+    FHourTransition HourTransition;
+    void BeginHour(int32 Hour, bool bHasEvent);
+    void AdvanceHour(APlayerController& Owner, float Dt, USoundBase* Cue);
     void Update(APlayerController& Owner, float Dt, bool bAtDesk, float TurnAxis, const AActor* Focus);
 private:
     TWeakObjectPtr<ACameraActor> Camera;
@@ -54,6 +80,5 @@ private:
     FVector Seat = FVector::ZeroVector;
     FRotator Forward = FRotator::ZeroRotator;
     float Pan = 0;
-    float FadeClock = 0;
     float Travel = 0;
 };

@@ -174,12 +174,14 @@ public:
     virtual bool Update() override
     {
         if (FPlatformTime::Seconds() < Next) return false;
-        Next = FPlatformTime::Seconds() + 1.15;
         AOfficeController* P = nullptr;
         for (auto& Context : GEngine->GetWorldContexts())
             if (Context.World() && Context.World()->IsGameWorld())
                 P = Cast<AOfficeController>(Context.World()->GetFirstPlayerController());
         if (!P || !P->Session || !P->Session->Settings()) { Test->AddError(TEXT("Launch L_OfficePrototype with -game")); return true; }
+        if (P->IsHourTransitionActive())
+            return !Test->TestTrue(TEXT("Hour transition releases office input"),FPlatformTime::Seconds()<Next+15.);
+        Next = FPlatformTime::Seconds() + 1.15;
         const auto& S = P->Session->Read();
         auto Submit = [this,P,&S](FName A,FName Id=NAME_None,FName C=NAME_None)
         {

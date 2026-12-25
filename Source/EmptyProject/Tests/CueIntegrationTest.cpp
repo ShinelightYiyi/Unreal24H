@@ -97,6 +97,10 @@ bool FOfficeCueIntegration::RunTest(const FString&)
         P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
         P->Confirm();
         TestEqual(TEXT("one hour per wait"), S.Hour, Hour);
+        TestTrue(TEXT("The clock precedes any event clip"),
+            P->IsHourTransitionActive() && !P->IsPresenting() && !P->Session->HasConsumedCue("PrinterStop"));
+        P->AdvanceHourTransition(2.f);
+        TestFalse(TEXT("Finishing the clock releases its input gate"),P->IsHourTransitionActive());
     }
     TestTrue(TEXT("cue precedes choices after the third commit of time"),
         P->IsPresenting() && P->Session->HasConsumedCue("PrinterStop") && S.ActiveEvent == "EVT_PRINT_03");
@@ -108,6 +112,20 @@ bool FOfficeCueIntegration::RunTest(const FString&)
         P->Session->PreviewAction(Leave).Allowed() && P->Screen == EDeskStation::Phone);
     Mode->EventStations.Reset();
     TestTrue(TEXT("unmapped events have a safe fallback"),P->EventStation() == EDeskStation::Notebook);
+
+    // Replay just the presentation facts, leaving the same unresolved event on the model.
+    FShiftResult Delivery;
+    Delivery.Add(EShiftFact::HourAdvanced,S.Hour);
+    Delivery.Add(EShiftFact::DeliveryArrived,S.Hour).DeliveryKind = EDeliveryKind::Consultation;
+    P->Present(Delivery);
+    P->AdvanceHourTransition(2.f);
+    TestFalse(TEXT("An ordinary reply and an old pending choice stay silent"),P->GetHourTransition().bSoundTriggered);
+    Delivery.Facts.Last().DeliveryKind = EDeliveryKind::FollowUp;
+    P->Present(Delivery);
+    P->AdvanceHourTransition(2.f);
+    TestTrue(TEXT("An event callback is audible without a new choice"),P->GetHourTransition().bSoundTriggered);
+    TestTrue(TEXT("Presentation facts do not change time or resolve a choice"),
+        S.Hour==3 && S.CommitNo==4 && S.ActiveEvent=="EVT_PRINT_03");
     return true;
 }
 #endif

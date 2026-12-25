@@ -433,6 +433,19 @@ bool FAuthoringWorkbenchTest::RunTest(const FString&)
         },.6f));
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Window,Workbench,Dir]{
             TestTrue(TEXT("Render cameras"),SaveShot(Workbench,Dir/TEXT("RoomCamera.png")));
+            const auto Duration=FindInput(Workbench,"HourDisplaySeconds");
+            if (TestTrue(TEXT("Hour display and sound delay inputs"),Duration.IsValid() && FindInput(Workbench,"EventSoundDelay").IsValid()))
+            {
+                auto& Editor=Workbench->C;
+                const float Delay=Editor.Draft.Room()->EventSoundDelay;
+                FSlateApplication::Get().SetKeyboardFocus(Duration,EFocusCause::SetDirectly);
+                Duration->SetText(FText::FromString(TEXT("0.25")));
+                FSlateApplication::Get().ClearKeyboardFocus();
+                TestEqual(TEXT("Shorten the hour display"),Editor.Draft.Room()->HourDisplaySeconds,.25f);
+                TestEqual(TEXT("The sound still starts before fade-in"),Editor.Draft.Room()->EventSoundDelay,FMath::Min(.2f,Delay));
+                Editor.History(false);
+                TestFalse(TEXT("Undo the timing edit as a single change"),Editor.Draft.IsDirty());
+            }
             Workbench->Show(EWorkbenchPage::Cues);
             Workbench->Refresh();
         },.6f));

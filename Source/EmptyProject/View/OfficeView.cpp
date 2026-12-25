@@ -38,6 +38,40 @@ const TCHAR* Memories[] = { TEXT("首次值班"), TEXT("工人回忆"), TEXT("�
 
 FString Hour(int32 H) { return FString::Printf(TEXT("%02d:00"),H); }
 
+// Outside the 16:9 HUD container so an ultrawide viewport also fades to solid black.
+Widget HourCurtain(TWeakObjectPtr<AOfficeController> Owner)
+{
+    static const FSlateColorBrush White(FLinearColor::White);
+    FSlateFontInfo Digits = FCoreStyle::GetDefaultFontStyle("Regular",96);
+    Digits.LetterSpacing = 65;
+    return SNew(SBorder)
+        .Visibility_Lambda([Owner]{
+            return Owner.IsValid() && Owner->IsHourTransitionActive() ? EVisibility::Visible : EVisibility::Collapsed;
+        })
+        .BorderImage(&White).Padding(0)
+        .BorderBackgroundColor_Lambda([Owner]{
+            const float Alpha = Owner.IsValid() ? Owner->GetHourTransition().BlackOpacity() : 0.f;
+            return FSlateColor(FLinearColor(0,0,0,Alpha));
+        })
+        [
+            SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+            [
+                SNew(SBox).WidthOverride(1600).HeightOverride(900)
+                .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                [
+                    SNew(STextBlock).Font(Digits)
+                    .Text_Lambda([Owner]{
+                        return Owner.IsValid() ? FText::FromString(Hour(Owner->GetHourTransition().Hour)) : FText::GetEmpty();
+                    })
+                    .ColorAndOpacity_Lambda([Owner]{
+                        const float Alpha = Owner.IsValid() ? Owner->GetHourTransition().TimeOpacity() : 0.f;
+                        return FSlateColor(Bone.CopyWithNewOpacity(Alpha));
+                    })
+                ]
+            ]
+        ];
+}
+
 Widget Text(const FString& S, int32 Size = 16, FLinearColor Color = Bone, bool bBold = false)
 {
     return SNew(STextBlock).Text(FText::FromString(S)).AutoWrapText(true)
@@ -639,7 +673,9 @@ TSharedRef<SWidget> UOfficeView::RebuildWidget()
             [SNew(SScaleBox).Visibility(EVisibility::SelfHitTestInvisible).Stretch(EStretch::ScaleToFit)
                 [SAssignNew(Root,SBox).WidthOverride(1600).HeightOverride(900)]]
         +SOverlay::Slot()
-            [SAssignNew(TurnLayer,SBox).Visibility(EVisibility::SelfHitTestInvisible)];
+            [SAssignNew(TurnLayer,SBox).Visibility(EVisibility::SelfHitTestInvisible)]
+        +SOverlay::Slot()
+            [DeskUI::HourCurtain(Cast<AOfficeController>(GetOwningPlayer()))];
 }
 
 void UOfficeView::NativeConstruct()

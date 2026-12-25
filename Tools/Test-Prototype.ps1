@@ -46,6 +46,7 @@ if ($Scene -ne 'Room') {
         'Survivor.Model.SessionLifecycle', 'Survivor.Presentation.Routing', 'Survivor.Play.Walkthrough',
         'Survivor.Play.CueIntegration', 'Survivor.Model.PowerGrid', 'Survivor.Model.BoardAndRisk',
         'Survivor.Model.SurvivalDay', 'Survivor.Model.RoomInteractions', 'Survivor.Presentation.BuiltIn',
+        'Survivor.Presentation.HourTransition',
         'Survivor.Model.ResourceEconomy', 'Survivor.Model.PassiveMonitors', 'Survivor.Model.ResourceBands', 'Survivor.Play.ResourceVisibility',
         'Survivor.Model.EventPlan', 'Survivor.Model.EventBranches', 'Survivor.Model.StoryVariables',
         'Survivor.Model.CaseGeneration','Survivor.Model.CaseInvestigation'

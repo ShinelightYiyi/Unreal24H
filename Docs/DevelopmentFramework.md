@@ -13,7 +13,7 @@
 | Model · 会话与持久化 | [ShiftSession.h](../Source/EmptyProject/Model/ShiftSession.h) 与 [实现](../Source/EmptyProject/Model/ShiftSession.cpp) | 每个 GameInstance 一份 `UShiftSession`。提供只读快照和预览，管理场景绑定、双槽存档、恢复、调试隔离和结算通知 |
 | Controller · 玩家操作 | [OfficeController.cpp](../Source/EmptyProject/Controller/OfficeController.cpp) | `AOfficeController` 处理快捷键、鼠标射线、选人、面板、二次确认和指令分发。`AOfficeMode` 提供关卡配置入口 |
 | View · 界面 | [OfficeView.cpp](../Source/EmptyProject/View/OfficeView.cpp) | 默认 `UOfficeView` 用 UMG 承载 Slate。依据快照和预览显示信息，只在展示刷新时重建界面，按钮提交带版本号的意图 |
-| View · 场景与镜头 | [OfficeFixture.cpp](../Source/EmptyProject/View/OfficeFixture.cpp) 与 [OfficeCamera.cpp](../Source/EmptyProject/View/OfficeCamera.cpp) | `AOfficeFixture` 显示时钟、材料数量、工卡、纸袋和卡纸。`FOfficeCameraView` 处理固定机位、转头、黑场和默认报时音 |
+| View · 场景与镜头 | [OfficeFixture.cpp](../Source/EmptyProject/View/OfficeFixture.cpp) 与 [OfficeCamera.cpp](../Source/EmptyProject/View/OfficeCamera.cpp) | `AOfficeFixture` 显示时钟、材料数量、工卡、纸袋和卡纸。`FOfficeCameraView` 处理固定机位、转头、整点时间轴和新事件音，`UOfficeView` 在所有面板与转头箭头上方绘制黑幕和时间 |
 | View · 密室 | [RoomStage](../Source/EmptyProject/View/RoomStage.cpp) 和 [RoomHotspot](../Source/EmptyProject/View/OfficeFixture.h) | `ARoomHUD` 绘制可点击标记，`FRoomStage` 用快照刷新物资、包裹、线索、读数、警报和屏幕。相机、盒子和灯光均在关卡内可编辑 |
 
 **依赖方向**　Model 不引用 Controller、View、地图、鼠标或控件。Controller 把点击转换为请求，把变化通知 View。View 经控制器提交意图，通过会话读取数据。任何动画、音效和控件刷新都不能推动时间或发奖。
@@ -49,7 +49,11 @@
 
 **事件与续局。** 密室的 `DA_RoomProfile.EventStations` 和旧办公室的 `BP_OfficeMode.EventStations` 分别按事件 ID 配置待办所在面板，非法值回退到笔记本。样例将 `EVT_PRINT_03` 分配到打印机。耗时行动后关闭面板、留在当前区域。密室主视角通过 `EventStation()` 提示待办地点和事件名，点绑定物件才打开。终端停电时按同一查询回退至笔记本。物件面板不提供跨面板按钮。`SelectLead` 只处理终端翻页，案件板仅显示核验状态。换位置不会选择或取消事件。新局和续局均从主桌面开始，视角不进存档。没有 `OfficeZone.Door` 的旧办公室沿用原有桌面导航。
 
-**当前边界。** 已支持同图固定机位与独立演绎配置。需要新地图时新控制器可重新绑定当前会话，根据地图恢复初始机位和有效待办。尚无正式跨图素材、自动跨地图返回、非阻塞并行片段、每小时或跨轮播放次数配置。整点有阻塞演绎时，默认黑场与报时音由该演绎接替。需长期维持的场景状态从快照恢复。`OnDisplay` 与物件 `OnDisplayChanged` 可反复调用，不能用于发奖、推时或播放一次性桥段。
+**整点转场。** `AOfficeController::Present` 只对本次提交的 `HourAdvanced` 启动一次 `FHourTransition`。屏幕显示该结果中的目标小时。输入锁定后保留旧画面，全黑时刷新场景与 HUD，淡回后将暂存的事实交给演绎导演。时间、消耗、存档在提交时已结算，转场不再次调用模型。即时行为、续局、调试跳时和转头均不启动黑幕。
+
+同一小时出现 `EventTriggered` 或 `DeliveryArrived` 的 `FollowUp` 时发出一次信号，涵盖无选项的纯播报和预约回访。旧待办和普通交付不会触发。时长与音源见[机位与转场](AuthoringManual.md#机位与转场)。
+
+**当前边界。** 已支持同图固定机位与独立演绎配置。需要新地图时新控制器可重新绑定当前会话，根据地图恢复初始机位和有效待办。尚无正式跨图素材、自动跨地图返回、非阻塞并行片段、每小时或跨轮播放次数配置。需长期维持的场景状态从快照恢复。`OnDisplay` 与物件 `OnDisplayChanged` 可反复调用，不能用于发奖、推时或播放一次性桥段。
 
 ## 从一次点击到下一整点
 
@@ -128,6 +132,7 @@ flowchart TD
 | `Play.Walkthrough` | 离屏窗口中点击抢答、桌钟、补给架和电箱，拖放线索，验证错配、停电、复电、举报与交班 |
 | `Room.Walkthrough` | 悬停、拖出取消、逐帧核对箭头和右键转头方向、输入锁及目标机位，点击 10 个物件，覆盖拆袋、停复电、伏案休息、桌上吃喝、待办文字提示与手动转头处理、举报、收件与交班 |
 | `Room.Configured`、`Room.PrinterInspection` | 自定义箭头和曲线、时长、视野、硬切与淡入、入口改绑、中键与版本取消、快捷键、待办恢复、每轮一次、跳过与超时 |
+| `Presentation.HourTransition` | 纯黑、目标时间、事件音顺序，无事件与 24:00、零淡入淡出、跨帧去重 |
 | `Presentation.BuiltIn` | 内置片段、旧表优先、纯闪屏、禁用、异常资源和清理 |
 
 ## 密室物资与时间
