@@ -16,6 +16,21 @@
 
 namespace OfficePlay
 {
+void FViewLabels::Collect(TSharedRef<SWidget> Widget, bool bButton)
+{
+    if (!Widget->GetVisibility().IsVisible()) return;
+    if (Widget->GetType()=="STextBlock")
+    {
+        const FString Value=StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString()+TEXT("\n");
+        All+=Value;
+        if (bButton) Buttons+=Value;
+        return;
+    }
+    auto* Children=Widget->GetChildren();
+    for (int32 I=0; Children && I<Children->Num(); ++I)
+        Collect(Children->GetChildAt(I),bButton || Widget->GetType()=="SButton");
+}
+
 // The desk camera can pan before the test runs. Click the actual visible prop.
 bool FindStationClick(AOfficeController* P, EDeskStation Station, FVector2D& Fraction)
 {

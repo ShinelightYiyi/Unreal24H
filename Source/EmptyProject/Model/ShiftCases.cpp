@@ -263,7 +263,7 @@ void FShiftModel::RevealCases(FShiftResult& Out)
             S.CaseScenes.Add(Scene.Id);
             Run.CaseHours.Add(Scene.Id,S.Hour);
             Out.Add(EShiftFact::CaseRevealed,S.Hour,Scene.Id);
-            Note(TEXT("新案  /  ")+Scene.Label+TEXT("。去线索板查看档案。"),Out);
+            Note(TEXT("新案  /  ")+Scene.Label,Out);
         }
         for (int32 J=0;J<Scene.People.Num();++J)
         {

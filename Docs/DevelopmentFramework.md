@@ -43,11 +43,11 @@
 | `ResourceBandEntered` | `SanityNormal`、`SanityLow`、`SanityCritical`、`TrustNormal`、`TrustLow` | 比较一次提交前和结算后的区间，跨档只发最终区间。开局、读档、预览、同档、死亡和交班不发出 |
 | `ShiftEnded` | `Death`、`EndHour` | 结算完成，显示总结前 |
 
-**密室机位。** [白盒地图](../Content/Survivor/Maps/L_RoomBlockout.umap)用 `OfficeSeat` 标识主桌面，`OfficeZone.Door` 标识门口并启用密室导航。控制器用 `IsRoomTurnVisible` 统一判断当前能否转身。游戏界面和工作台共用[边缘箭头](../Source/EmptyProject/View/RoomTurnArrow.cpp)，按当前视角的 `Arrow` 配置绘制和响应点击。游戏中仅向控制器发出 `TurnRoom` 请求，工作台只切换预览。`TurnRoom` 再次检查可用性，读取当前视角的 `ReturnView`，与 `FocusZone` 共用 `NavigateTo`。传给 `TurnRoom` 的方向为左转 `-1` 或右转 `+1`。右键、快捷键、跨视角待办和排练自动沿出发视角的箭头方向转动。控制器只启用与 `ActiveZone` 相符的物件，过渡期间锁定点击。`OpenStation` 根据绑定选择视角，同一视角的面板直接打开。右键依次取消确认、关面板，门口再按一次回桌前。转身和开面板可分别触发 `ZoneEntered`、`StationOpened`，都不改变玩法版本。相机标签及摆放见[改表现](Prototype.md#改表现)。
+**密室机位。** [白盒地图](../Content/Survivor/Maps/L_RoomBlockout.umap)用 `OfficeSeat` 标识主桌面，`OfficeZone.Door` 标识门口并启用密室导航。控制器用 `IsRoomTurnVisible` 统一判断当前能否转身。游戏界面和工作台共用[边缘箭头](../Source/EmptyProject/View/RoomTurnArrow.cpp)，按当前视角的 `Arrow` 配置绘制和响应点击。游戏中仅向控制器发出 `TurnRoom` 请求，工作台只切换预览。`TurnRoom` 再次检查可用性，读取当前视角的 `ReturnView`，与 `FocusZone` 共用 `NavigateTo`。传给 `TurnRoom` 的方向为左转 `-1` 或右转 `+1`。右键、快捷键和排练自动沿出发视角的箭头方向转动。控制器只启用与 `ActiveZone` 相符的物件，过渡期间锁定点击。`OpenStation` 根据绑定选择视角，同一视角的面板直接打开。右键依次取消确认、关面板，门口再按一次回桌前。转身和开面板可分别触发 `ZoneEntered`、`StationOpened`，都不改变玩法版本。相机标签及摆放见[改表现](Prototype.md#改表现)。
 
 **转头与演绎。** 控制器按 `TurnRemaining` 锁定输入并驱动视图。[OfficeCamera.cpp](../Source/EmptyProject/View/OfficeCamera.cpp) 从目标机位读取转头时长与曲线，临时相机按有符号角度转动，同步调整俯仰和视野，位置变化集中在中段。转头完成立即切回关卡相机，销毁临时相机。淡入和停顿也结束后，控制器才分派到达与开面板的演绎。`BlendSeconds=0` 时直接抵达。新局、续局和重置直接使用主桌面机位。工作台[曲线预览](../Source/SurvivorEditor/Private/AuthoringTurn.cpp)与运行时共用 `FRoomTurnCurve::Evaluate` 和 `FRoomTransition::SignedTurnDegrees`，不改模型、存档或整点结算。
 
-**事件与续局。** 密室的 `DA_RoomProfile.EventStations` 和旧办公室的 `BP_OfficeMode.EventStations` 分别按事件 ID 配置待办所在面板，非法值回退到笔记本。样例将 `EVT_PRINT_03` 分配到打印机。耗时行动后关闭面板、留在当前区域，底栏提示待办。换位置不会选择或取消事件。新局和续局均从主桌面开始，视角不进存档。没有 `OfficeZone.Door` 的旧办公室沿用原有桌面导航。
+**事件与续局。** 密室的 `DA_RoomProfile.EventStations` 和旧办公室的 `BP_OfficeMode.EventStations` 分别按事件 ID 配置待办所在面板，非法值回退到笔记本。样例将 `EVT_PRINT_03` 分配到打印机。耗时行动后关闭面板、留在当前区域。密室主视角通过 `EventStation()` 提示待办地点和事件名，点绑定物件才打开。终端停电时按同一查询回退至笔记本。物件面板不提供跨面板按钮。`SelectLead` 只处理终端翻页，案件板仅显示核验状态。换位置不会选择或取消事件。新局和续局均从主桌面开始，视角不进存档。没有 `OfficeZone.Door` 的旧办公室沿用原有桌面导航。
 
 **当前边界。** 已支持同图固定机位与独立演绎配置。需要新地图时新控制器可重新绑定当前会话，根据地图恢复初始机位和有效待办。尚无正式跨图素材、自动跨地图返回、非阻塞并行片段、每小时或跨轮播放次数配置。整点有阻塞演绎时，默认黑场与报时音由该演绎接替。需长期维持的场景状态从快照恢复。`OnDisplay` 与物件 `OnDisplayChanged` 可反复调用，不能用于发奖、推时或播放一次性桥段。
 
@@ -126,7 +126,7 @@ flowchart TD
 | `Presentation.Routing` | 通配、排序、播放去重、跳过、超时收尾、取消、缺素材 |
 | `Play.CueIntegration` | 测试地图中临时创建门口机位与演绎表，检查接管输入、跳过、即时收件和待选项恢复 |
 | `Play.Walkthrough` | 离屏窗口中点击抢答、桌钟、补给架和电箱，拖放线索，验证错配、停电、复电、举报与交班 |
-| `Room.Walkthrough` | 悬停、拖出取消、逐帧核对箭头和右键转头方向、输入锁及目标机位，点击 10 个物件，覆盖拆袋、停复电、伏案休息、桌上吃喝、跨视角待办、举报、收件与交班 |
+| `Room.Walkthrough` | 悬停、拖出取消、逐帧核对箭头和右键转头方向、输入锁及目标机位，点击 10 个物件，覆盖拆袋、停复电、伏案休息、桌上吃喝、待办文字提示与手动转头处理、举报、收件与交班 |
 | `Room.Configured`、`Room.PrinterInspection` | 自定义箭头和曲线、时长、视野、硬切与淡入、入口改绑、中键与版本取消、快捷键、待办恢复、每轮一次、跳过与超时 |
 | `Presentation.BuiltIn` | 内置片段、旧表优先、纯闪屏、禁用、异常资源和清理 |
 

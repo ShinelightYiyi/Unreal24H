@@ -315,7 +315,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
     case EDeskVerb::OpenBag:
         for (FName Key : Data->Items->GetRowNames()) S.Stock.FindOrAdd(Key) += Data->Item(Key)->InBag;
         S.bBagOpen = true;
-        Note(TEXT("纸袋已拆。查看线索板，疑似情报可在终端核验。"),Out);
+        Note(TEXT("纸袋已拆，已收到案件通报。"),Out);
         break;
     case EDeskVerb::Collect:
         for (const auto& Entry : S.DoorStock)
@@ -353,7 +353,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
             S.Vitals.Sanity += Gain;
             Out.Add(EShiftFact::ClueMatched,S.Hour,Q.Evidence,Id).SanityGained = Gain;
             Note(Clue.Label + TEXT(" → ") + P->Label +
-                (Gain ? TEXT("   思绪逐渐清晰。") : TEXT("   材料已关联。")) + TEXT("关联不代表有罪，去终端核验。"),Out);
+                (Gain ? TEXT("   思绪逐渐清晰。") : TEXT("   材料已关联。")),Out);
         }
         break;
     }
@@ -398,7 +398,7 @@ void FShiftModel::Apply(const FDeskRequest& Q, const FDeskOffer& O, FShiftResult
         {
             Run.Verified.Add(Id);
             D.Clue = P->VerifyClue;
-            D.Text = TEXT("档案核验已回，去线索板比对材料。");
+            D.Text = TEXT("档案核验已回。");
         }
         else if (A.Verb == EDeskVerb::Consult) D.Clue = P->LockerClue;
         else

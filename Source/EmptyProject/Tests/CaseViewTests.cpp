@@ -27,6 +27,7 @@ public:
             return true;
         }
         auto Find=[&](const FString& Value){return FindCaseText(View->GetCachedWidget().ToSharedRef(),Value);};
+        auto Labels=[&]{return FViewLabels(View->GetCachedWidget().ToSharedRef());};
         auto ClickLabel=[&](const FString& Value)
         {
             const auto Point=LabelCenter(P,View->GetCachedWidget().ToSharedRef(),Value);
@@ -66,28 +67,56 @@ public:
                 Card->Supports.IsEmpty() && Card->MatchPersonIds.IsEmpty() && Find(Card->Body).IsValid() &&
                 Card->Body.Contains(TEXT("疑似")) && !S.CaseBriefs.FindRef("Plant").Contains(TEXT("已证实特征")))) break;
             BeforeCheck=Card->Body;
+            const auto Board=Labels();
+            Test.TestTrue(TEXT("Pending clue has a static status and no outbound controls"),
+                Find(TEXT("待核验")).IsValid() && !Board.Buttons.Contains(TEXT("核验")) &&
+                !Board.Buttons.Contains(TEXT("终端")) && !Board.Buttons.Contains(TEXT("电话")) &&
+                !Board.Buttons.Contains(TEXT("举报")) && !Board.Buttons.Contains(TEXT("处理待办")));
             Shot(TEXT("RoomPendingLead.png"));
             return false;
         }
         case 2:
-            if (!Test.TestTrue(TEXT("Click opens terminal on the right clue"),ClickLabel(TEXT("去终端核验")) &&
-                P->Screen==K::Terminal && P->SelectedLead==Lead && S.Hour==0 && S.CommitNo==1)) break;
+            P->SelectLead(Lead);
+            if (!Test.TestTrue(TEXT("Selecting the pending clue leaves the board open"),
+                P->Screen==K::Board && P->SelectedLead==Lead && S.Hour==0 && S.CommitNo==1)) break;
+            P->Back();
+            if (!Test.TestTrue(TEXT("Close board to the room"),P->Screen==K::Desk && P->ActiveZone=="Desk")) break;
             return false;
         case 3:
+        {
+            FVector2D Point;
+            if (!Test.TestTrue(TEXT("Click the terminal prop to verify the selected clue"),
+                FindStationClick(P,K::Terminal,Point) && Click(P,Point) &&
+                P->Screen==K::Terminal && P->SelectedLead==Lead && S.Hour==0 && S.CommitNo==1)) break;
+            return false;
+        }
+        case 4:
+        {
+            const auto Terminal=Labels();
+            Test.TestTrue(TEXT("Terminal has no search request or board shortcut"),
+                !Terminal.All.Contains(TEXT("申请搜查")) && !Terminal.Buttons.Contains(TEXT("线索板")) &&
+                !Terminal.Buttons.Contains(TEXT("整理证据")));
             if (!Test.TestTrue(TEXT("Terminal sends a lead, not a person"),ClickLabel(TEXT("核验此条情报    ·    即时")) &&
                 P->bConfirm && P->Pending.Subject.IsNone() && P->Pending.Evidence==Lead &&
                 Find(BeforeCheck).IsValid() && Find(TEXT("核验疑似情报")).IsValid())) break;
             P->Confirm();
             Test.TestTrue(TEXT("Queued without advancing the hour or revealing the result"),S.Hour==0 &&
                 !S.PendingConsult.IsEmpty() && P->Session->Clue(Lead) && P->Session->Clue(Lead)->Body==BeforeCheck);
+            const auto Sent=Labels();
+            Test.TestTrue(TEXT("Pending reply does not open or link to the clock"),P->Screen==K::Terminal &&
+                !Sent.Buttons.Contains(TEXT("等待回信")) && !Sent.Buttons.Contains(TEXT("翻页钟")));
+            P->Back();
+            P->OpenStation(K::Clock);
+            if (!Test.TestTrue(TEXT("Only opening the clock prepares the wait"),P->Screen==K::Clock && S.Hour==0)) break;
             P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
             if (P->bConfirm) P->Confirm();
             Next+=.3;
             return false;
-        case 4:
+        }
+        case 5:
             P->OpenStation(K::Board);
             return false;
-        case 5:
+        case 6:
         {
             const auto* Card=P->Session->Clue(Lead);
             Test.TestTrue(TEXT("Received a corrected or authenticated record with no hidden ownership"),S.Hour==1 && Card &&
@@ -99,13 +128,16 @@ public:
             Shot(TEXT("RoomCases.png"));
             return false;
         }
-        case 6:
+        case 7:
         {
             const auto* Person=P->Session->Person(Other);
             if (!Test.TestTrue(TEXT("Click newly public card"),Person && P->SelectedPerson!=Other && ClickLabel(Person->Label) &&
                 P->SelectedPerson==Other)) break;
+            P->Back();
             P->OpenStation(K::Phone);
             Test.TestTrue(TEXT("Phone follows selection"),Find(TEXT("指控材料    /    ")+Person->Label).IsValid());
+            Test.TestFalse(TEXT("Phone has no board shortcut"),Labels().Buttons.Contains(TEXT("线索板")));
+            P->Back();
             P->OpenStation(K::Terminal);
             Test.TestTrue(TEXT("Terminal follows selection"),Find(Person->Label).IsValid() && P->SelectedPerson==Other);
             P->Submit(P->Session->MakeRequest("Verify",Other,NAME_None));
@@ -113,6 +145,8 @@ public:
             if (!Test.TestTrue(TEXT("Confirmation keeps its case and person"),P->bConfirm && P->SelectedCase=="Plant" &&
                 P->Pending.Subject==Other && P->SelectedPerson==Other && Find(Person->Label).IsValid() && Find(S.CaseLabels.FindRef("Plant")).IsValid())) break;
             P->Confirm();
+            P->Back();
+            P->OpenStation(K::Clock);
             P->Submit(P->Session->MakeRequest("Wait",NAME_None,NAME_None));
             if (P->bConfirm) P->Confirm();
             Next+=.3;

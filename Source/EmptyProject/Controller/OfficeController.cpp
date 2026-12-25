@@ -400,6 +400,7 @@ void AOfficeController::OpenStation(EStation NewScreen)
     if (IsRoom() && !Zone.IsNone() && Zone != ActiveZone && !MoveTo(Zone)) return;
     Pressed.Reset();
     Screen = NewScreen;
+    if (!bRestoring && Screen == EStation::Board) Feedback.Reset();
     if (Screen == EStation::Notebook) NewRecords = 0;
     if (Screen != EStation::Desk) { Hovered.Reset(); HoverZone = NAME_None; Hover = EStation::Desk; CurrentMouseCursor = EMouseCursor::Default; }
     if (!bRestoring && Screen == EStation::Power)
@@ -462,6 +463,7 @@ void AOfficeController::SelectCase(FName SceneId)
     if (!CanInteract() || !bStarted || bConfirm || SelectedCase==SceneId ||
         !Session->Read().CaseScenes.Contains(SceneId)) return;
     SelectedCase = SceneId;
+    if (Screen == EStation::Board) Feedback.Reset();
     RefreshSelection();
     OnDisplay.Broadcast();
 }
@@ -477,11 +479,10 @@ void AOfficeController::SelectPerson(FName Person)
 
 void AOfficeController::SelectLead(FName Clue)
 {
-    if (!CanInteract() || !bStarted || bConfirm || (Screen!=EStation::Board && Screen!=EStation::Terminal) ||
+    if (!CanInteract() || !bStarted || bConfirm || Screen!=EStation::Terminal ||
         !UnverifiedLeads().Contains(Clue)) return;
     SelectedLead = Clue;
-    if (Screen==EStation::Board) OpenStation(EStation::Terminal);
-    else OnDisplay.Broadcast();
+    OnDisplay.Broadcast();
 }
 
 void AOfficeController::SelectLine(int32 Line)

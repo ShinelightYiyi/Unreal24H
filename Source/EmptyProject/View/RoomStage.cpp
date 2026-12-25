@@ -93,21 +93,14 @@ void ARoomHUD::DrawHUD()
         P->IsPresenting() || !Canvas || P->Turning()) return;
     const float Scale = FMath::Max(0.8f, Canvas->SizeX / 1440.f);
     const auto& Style = P->RoomProfile ? P->RoomProfile->Lighting : FRoomLighting{};
-    for (const AOfficeFixture* Prop : P->Props)
-    {
-        if (!IsValid(Prop) || !Prop->GetActorEnableCollision()) continue;
-        FVector2D Pixel;
-        if (!P->ProjectWorldLocationToScreen(Prop->GetActorLocation(),Pixel,true) ||
-            Pixel.X < 0 || Pixel.Y < 0 || Pixel.X >= Canvas->SizeX || Pixel.Y >= Canvas->SizeY) continue;
-        const bool bHot = P->Hovered.Get() == Prop;
-        const float R = Style.MarkerSize*(bHot ? 10.f/6.f : 1.f)*Scale;
-        const FLinearColor Ink = bHot ? Style.HoverColor : FLinearColor(.95f,.96f,.94f,.94f);
-        for (bool bOutline : {true,false})
-        {
-            const auto Color = bOutline ? FLinearColor(0,0,0,.78f) : Ink;
-            for (int32 X : {-1,1}) for (int32 Y : {-1,1})
-                DrawLine(Pixel.X+X*R,Pixel.Y,Pixel.X,Pixel.Y+Y*R,Color,(bOutline ? 4.f : 1.6f)*Scale);
-        }
-        if (bHot) DrawRect(Ink,Pixel.X-2*Scale,Pixel.Y-2*Scale,4*Scale,4*Scale);
-    }
+    const auto* Prop = P->Hovered.Get();
+    if (!IsValid(Prop) || !Prop->GetActorEnableCollision()) return;
+    FVector2D Pixel;
+    if (!P->ProjectWorldLocationToScreen(Prop->GetActorLocation(),Pixel,true) ||
+        Pixel.X < 0 || Pixel.Y < 0 || Pixel.X >= Canvas->SizeX || Pixel.Y >= Canvas->SizeY) return;
+    const float Size = Style.MarkerSize * Scale;
+    const float X = Pixel.X - Size * .5f;
+    const float Y = Pixel.Y - Size * .5f;
+    DrawRect(FLinearColor(0,0,0,.78f), X-Scale, Y-Scale, Size+2*Scale, Size+2*Scale);
+    DrawRect(Style.HoverColor, X, Y, Size, Size);
 }

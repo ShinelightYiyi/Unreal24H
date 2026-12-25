@@ -339,7 +339,7 @@ FWidget Evidence(TSharedRef<FBoardSelection> Board, FName Id, const FCaseClueRow
             .Font(FCoreStyle::GetDefaultFontStyle("Regular",14)).WrapTextAt(284.f)];
     if (Row.bNeedsVerification)
         Content->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0,9,0,0)
-            [Button(TEXT("去终端核验"),[Board,Id]{ if (auto* PC=Board->Owner.Get()) PC->SelectLead(Id); })];
+            [Label(TEXT("待核验"),13,Rust,true)];
     auto Slip = Block(Content, Row.bCanPin ? Cream : Paper, FMargin(15,16,15,13));
     Slip->SetToolTipText(FText::FromString(FString::Printf(TEXT("来源 %02d  ·  %s"), Source, *Row.Body)));
     if (!Row.bCanPin) return Note(Block(Slip,Shadow,FMargin(3)));
@@ -416,28 +416,13 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
     }
     else
     {
-        const TCHAR* Missing = PC->IsRoom() ? TEXT("到门口拆开纸袋") : TEXT("到补给架拆开纸袋");
+        const TCHAR* Missing = TEXT("暂无材料");
         if (S.bBagOpen) Missing = TEXT("等待新材料");
         Shelf->AddSlot().HAlign(HAlign_Center).Padding(8,30)
             [Label(Total ? TEXT("全部线索已归档") : Missing,16,Muted)];
     }
 
-    auto Footer = SNew(SHorizontalBox);
-    Footer->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,16,0)
-        [SNew(STextBlock).Text(FText::FromString(PC->Feedback)).ToolTipText(FText::FromString(PC->Feedback))
-            .Font(FCoreStyle::GetDefaultFontStyle("Regular",14)).ColorAndOpacity(Muted)
-            .OverflowPolicy(ETextOverflowPolicy::Ellipsis)];
-    if (!S.ActiveEvent.IsNone())
-        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("处理待办"),[PC]{PC->OpenStation(PC->EventStation());})];
-    if (!S.bBagOpen)
-        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)
-            [Button(PC->IsRoom() ? TEXT("门口") : TEXT("补给架"),[PC]{PC->OpenStation(PC->IsRoom() ? EDeskStation::Door : EDeskStation::Supplies);})];
-    else if (S.Power.bBlackout)
-        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("配电箱"),[PC]{PC->OpenStation(EDeskStation::Power);})];
-    else
-        Footer->AddSlot().AutoWidth().Padding(0,0,12,0)[Button(TEXT("终端"),[PC]{PC->OpenStation(EDeskStation::Terminal);})];
-    Footer->AddSlot().AutoWidth()[Button(TEXT("电话"),[PC]{PC->OpenStation(EDeskStation::Phone);},true)];
-
+    if (!PC->Feedback.IsEmpty()) Board->Hint = FText::FromString(PC->Feedback);
     const auto Brief = FText::FromString(S.CaseBriefs.FindRef(PC->SelectedCase));
     return SNew(SBox).WidthOverride(1460).HeightOverride(680)
     [
@@ -461,7 +446,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                                     .Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
                             ]
                             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-                                [Button(TEXT("关闭 ×"),[PC]{PC->Back();})],Frame,FMargin(22,0))
+                                [Button(TEXT("关闭"),[PC]{PC->Back();})],Frame,FMargin(22,0))
                     ]
                 ]
                 + SVerticalBox::Slot().AutoHeight().Padding(15,24,15,0).HAlign(bScrollable ? HAlign_Fill : HAlign_Center)
@@ -481,9 +466,7 @@ TSharedRef<SWidget> BuildClueBoard(AOfficeController* PC)
                         ]
                     ]
                 ]
-                + SVerticalBox::Slot().FillHeight(1).Padding(15,0,15,8)[Shelf]
-                + SVerticalBox::Slot().AutoHeight()
-                    [SNew(SBox).HeightOverride(62)[Block(Footer,Frame,FMargin(22,12))]]
+                + SVerticalBox::Slot().FillHeight(1).Padding(15,0,15,20)[Shelf]
             ],Cork,FMargin(0))
     ];
 }

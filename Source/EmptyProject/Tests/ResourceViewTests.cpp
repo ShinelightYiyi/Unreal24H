@@ -7,32 +7,7 @@
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
-#include "Widgets/Text/STextBlock.h"
-
-namespace
-{
-// Read the live player widgets instead of checking the author's simulation log.
-struct FResourceLabels
-{
-    FString All;
-    FString Buttons;
-
-    void Collect(TSharedRef<SWidget> Widget, bool bButton=false)
-    {
-        if (!Widget->GetVisibility().IsVisible()) return;
-        if (Widget->GetType()=="STextBlock")
-        {
-            const FString Value=StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString()+TEXT("\n");
-            All+=Value;
-            if (bButton) Buttons+=Value;
-            return;
-        }
-        auto* Children=Widget->GetChildren();
-        for (int32 I=0; Children && I<Children->Num(); ++I)
-            Collect(Children->GetChildAt(I),bButton || Widget->GetType()=="SButton");
-    }
-};
-}
+#include "Tests/OfficePlayHelpers.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FResourceVisibilityTest, "Survivor.Play.ResourceVisibility",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -71,9 +46,7 @@ bool FResourceVisibilityTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Independent portable devices"),!Mind.IsNone() && !Trust.IsNone())) return false;
     auto Read=[&]{
         P->OnDisplay.Broadcast();
-        FResourceLabels Result;
-        Result.Collect(Views[0]->GetCachedWidget().ToSharedRef());
-        return Result;
+        return OfficePlay::FViewLabels(Views[0]->GetCachedWidget().ToSharedRef());
     };
     auto Check=[&](const TCHAR* What,bool bMind,bool bTrust){
         auto Labels=Read();
@@ -115,7 +88,9 @@ bool FResourceVisibilityTest::RunTest(const FString&)
     TestTrue(TEXT("Risk on confirmation is private"),P->bConfirm && !Read().All.Contains(Risk));
     P->Back();
     P->Session->DebugEdit("Item",1,Mind);
-    TestTrue(TEXT("A monitor reveals risk on the same event"),Read().All.Contains(Risk));
+    const auto Monitored=Read();
+    TestTrue(TEXT("A monitor reveals risk on the same event"),Monitored.All.Contains(Risk));
+    TestFalse(TEXT("Low sanity does not add a board shortcut to an event"),Monitored.Buttons.Contains(TEXT("整理线索")));
     P->Back();
     P->Session->DebugEdit("Event",0,"CatDoor");
     P->OpenStation(P->EventStation());
