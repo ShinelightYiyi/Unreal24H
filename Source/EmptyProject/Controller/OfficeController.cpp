@@ -176,7 +176,7 @@ EStation AOfficeController::EventStation() const
     return EStation::Notebook;
 }
 
-void AOfficeController::Enter(const FShiftResult* Opening)
+void AOfficeController::Enter(const FShiftResult* Opening, bool bAnswered)
 {
     Director->Reset();
     ResetCamera();
@@ -194,7 +194,9 @@ void AOfficeController::Enter(const FShiftResult* Opening)
         IsRoom() ? TEXT("去门口拆开密封纸袋。") : TEXT("点 6 补给架，拆开密封纸袋。");
     if (Opening)
     {
-        if (!Opening->Feedback.IsEmpty()) Feedback = Opening->Feedback + TEXT("  ") + Feedback;
+        // The opening story stays in the notebook. Only surface an actual quiz result.
+        if (!Opening->Feedback.IsEmpty() && (bAnswered || !IsRoom()))
+            Feedback = IsRoom() ? Opening->Feedback : Opening->Feedback + TEXT("  ") + Feedback;
         TGuardValue<bool> Guard(bDispatching,true);
         Present(*Opening);
     }
@@ -242,7 +244,7 @@ void AOfficeController::StartOffice(int32 Answer)
     const auto* Settings=Session->Settings();
     const int32 Seed=Settings->EventRules.bRandomSeed && !bSandbox ?
         int32(FGuid::NewGuid().A & MAX_int32) : Settings->EventRules.FixedSeed;
-    if (Session->Start(StartingMemory,Seed,bSandbox,&Opening,{bFullDay,Answer})) Enter(&Opening);
+    if (Session->Start(StartingMemory,Seed,bSandbox,&Opening,{bFullDay,Answer})) Enter(&Opening,Answer!=INDEX_NONE);
     else Changed();
 }
 

@@ -124,7 +124,7 @@ private:
     void StartOffice(int32 Answer);
     void RefreshSelection();
     void Changed();
-    void Enter(const FShiftResult* Opening = nullptr);
+    void Enter(const FShiftResult* Opening = nullptr, bool bAnswered = false);
     void Commit(FDeskRequest Request);
     AOfficeFixture* Trace() const;
     void OnPresentationIdle();

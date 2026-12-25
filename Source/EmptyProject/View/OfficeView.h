@@ -20,4 +20,6 @@ public:
 private:
     TSharedPtr<SBox> Root;
     TSharedPtr<SBox> TurnLayer;
+    FString LastFeedback;
+    double FeedbackUntil = 0;
 };

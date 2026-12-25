@@ -95,7 +95,7 @@ flowchart TD
 2. **Model** 在 `Start` 生成 [FEventPlan](../Source/EmptyProject/Model/EventPlan.cpp)。完整 24 项 `Hours` 保存固定候选、随机名额、候选顺序和各风险选项的随机值。任务线按 ID 共享一次入选判定。候选绑定版本化配置的事件 ID，关系由 `Plan`、选项和回访引用决定。跨轮档案不持有计划。快玩和全天使用同一算法。
 3. **整点** 在处理完到期交付后，`Select` 使用此刻真实状态依次检查候选。一个主事件最多出现一次。该整点新到的常规情报在事件筛选后公开。触发时收取费用，存活才应用事件效果。成功选项在完成时修改变量与排除集合。失败保留选择和失败记录，不发成功奖励或预约回访。回访在预约时保存效果，到期执行。`LeadScene` 从已经公开的指定地点提前发放下一条未到期情报，`EarlyLeads` 保存来源。未拆袋、未公开或已发完时跳过。
 4. **任务变量** 由 [FStoryVariables](../Source/EmptyProject/Model/StoryVariables.cpp) 统一解析、校验、比较和更新。数值用百万分之一精度计算。`StoryValues`、`EventChoices`、`FailedEvents`、`Excluded` 和 `Seen` 随本轮保存。续局检验计划与设置、种子及记录的引用一致性，恢复已保存的结果。修改语义时同步提升 `RulesVersion`。
-5. **View** 只显示命中的事件与当前选择。暂停和交班可抄录种子，F1 调试页查看事件状态。工作台的候选和变量信息仅供作者使用。设置入口见[种子调度](AuthoringManual.md#种子调度)。
+5. **View** 只显示命中的事件与当前选择。暂停页可抄录种子，F1 调试页查看事件状态。工作台的候选和变量信息仅供作者使用。设置入口见[种子调度](AuthoringManual.md#种子调度)。
 
 ## 状态与数据
 

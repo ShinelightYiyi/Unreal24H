@@ -111,13 +111,11 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
     if (Power.Volts.Num() != 3 || !Rules.IsValid())
         return Switch(TEXT("仪表无信号    /    返回"), [PC] { PC->Back(); }, Steel);
     const FLinearColor Lamp = Power.bBlackout ? Alert : Power.bWarning ? Amber : Mint;
-    const TCHAR* Status = Power.bBlackout ? TEXT("已停电    /    恢复平衡以接通电源")
-        : Power.bWarning ? TEXT("电压失衡    /    下个整点将停电") : TEXT("供电正常    /    三路平衡");
+    const TCHAR* Status = Power.bBlackout ? TEXT("停电 · 调回绿区复电")
+        : Power.bWarning ? TEXT("下个整点停电") : TEXT("电压正常");
 
     auto Header = SNew(SHorizontalBox);
     Header->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("配电箱"), 28, Paper, true)];
-    Header->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(24,0)
-        [Label(TEXT("AC   /   03"), 15, Muted, true)];
     Header->AddSlot().AutoWidth().Padding(18,8)[SNew(SBox).WidthOverride(6)[Plate(SNullWidget::NullWidget, Lamp)]];
     Header->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Label(Status, 18, Lamp, true)];
     Header->AddSlot().AutoWidth().Padding(0,5)
@@ -126,11 +124,11 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
     auto Lines = SNew(SVerticalBox);
     auto Keys = SNew(SVerticalBox);
     auto Meters = SNew(SVerticalBox);
-    Lines->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(38)[Label(TEXT("01    选择线路"), 15, Muted, true)]];
+    Lines->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(38)[Label(TEXT("线路"), 15, Muted, true)]];
     Keys->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(38)
-        [Label(FString::Printf(TEXT("02    调压    /    L%d"), PC->SelectedLine + 1), 15, Amber, true)]];
+        [Label(FString::Printf(TEXT("调压    L%d"), PC->SelectedLine + 1), 15, Amber, true)]];
     Meters->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(38)
-        [Label(FString::Printf(TEXT("03    电压表        绿区   %d – %d V"),
+        [Label(FString::Printf(TEXT("安全范围    %d – %d V"),
             Rules.NominalVolts - Rules.StepVolts, Rules.NominalVolts + Rules.StepVolts), 15, Muted, true)]];
 
     const TCHAR* Names[] = { TEXT("一号线路"), TEXT("二号线路"), TEXT("三号线路") };
@@ -152,9 +150,8 @@ TSharedRef<SWidget> BuildPowerPanel(AOfficeController* PC)
     Controls->AddSlot().FillWidth(1)[Meters];
 
     auto Footer = SNew(SHorizontalBox);
-    Footer->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("调压不耗时"), 15, Mint, true)];
-    Footer->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(24,0,0,0)
-        [Label(PC->Feedback.IsEmpty() ? FString(TEXT("选中线路，升降电压，让三根指针回到绿区。")) : PC->Feedback, 15, Paper)];
+    Footer->AddSlot().FillWidth(1).VAlign(VAlign_Center)
+        [Label(TEXT("调压不耗时"),15,Muted)];
     if (Power.bDistorted)
         Footer->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,0,0)
             [Label(PC->Session->Read().bShowSanity ? TEXT("理智极低，读数可能失真") :
